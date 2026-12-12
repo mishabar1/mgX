@@ -70,3 +70,10 @@ This drives the **server and the wire protocol**. The Angular reconnect handler
 (`SignalrService.reconnected$` -> the views' refetch) is type-checked and built, but its
 runtime behaviour needs a browser; the suite covers the server half by reconnecting a raw
 client, re-watching, and asserting delivery resumes.
+
+## The language-model test
+
+`npm run e2e:llm` (after `dotnet build MG.Server.csproj`) starts its own server, pointed at a stand-in for
+OpenRouter that the test runs and scripts, and lets bots play The Resistance: the model's decisions are
+applied; a loyal bot is never told who the spies are; answers that are not JSON, have the wrong shape
+or come too late leave the game running on the built-in rules. It spends nothing.
