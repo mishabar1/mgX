@@ -214,9 +214,7 @@ export class MgThree{
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     this.css3dRenderer?.setSize(w, h);
-    this.composer?.setSize(w, h);
-    this.outlinePass?.setSize(w, h);
-    this.hoverOutlinePass?.setSize(w, h);
+    this.composer?.setSize(w, h);   // also resizes its passes, at the renderer's pixel ratio
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -344,6 +342,13 @@ export class MgThree{
     // Initialize renderer
     this.renderer = new THREE.WebGLRenderer({antialias: true});
     this.renderer.xr.enabled = true;
+    // RENDER QUALITY FOR THIS DEVICE. Draw at the screen's real pixel density: a phone or tablet
+    // has 2-3 physical pixels per CSS pixel, and without this it shows a soft, upscaled picture.
+    // Capped at 2 - the third step more than doubles the pixels drawn for a difference nobody
+    // sees on a board. A touch device also has no hover and a weaker GPU, so it gets no
+    // hover-glow pass and a smaller shadow map (both below).
+    const touchDevice = window.matchMedia('(pointer: coarse)').matches;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     // Soft shadows give the pieces contact/inter-piece shadows so they read as
     // separate 3D forms instead of one flat blob.
     this.renderer.shadowMap.enabled = true;
@@ -390,13 +395,15 @@ export class MgThree{
     this.composer.addPass(this.outlinePass);
 
     // Hover glow — a cyan contour on whatever clickable item the mouse is over.
-    this.hoverOutlinePass = new OutlinePass(new THREE.Vector2(w0, h0), this.scene, this.camera);
-    this.hoverOutlinePass.edgeStrength = 4;
-    this.hoverOutlinePass.edgeGlow = 0.5;
-    this.hoverOutlinePass.edgeThickness = 1.5;
-    this.hoverOutlinePass.visibleEdgeColor.set('#38d6ff');
-    this.hoverOutlinePass.hiddenEdgeColor.set('#0e4a5c');
-    this.composer.addPass(this.hoverOutlinePass);
+    if (!touchDevice) {
+      this.hoverOutlinePass = new OutlinePass(new THREE.Vector2(w0, h0), this.scene, this.camera);
+      this.hoverOutlinePass.edgeStrength = 4;
+      this.hoverOutlinePass.edgeGlow = 0.5;
+      this.hoverOutlinePass.edgeThickness = 1.5;
+      this.hoverOutlinePass.visibleEdgeColor.set('#38d6ff');
+      this.hoverOutlinePass.hiddenEdgeColor.set('#0e4a5c');
+      this.composer.addPass(this.hoverOutlinePass);
+    }
 
     this.composer.addPass(new OutputPass());   // re-apply tone-mapping + sRGB so the scene isn't dark
 
@@ -459,7 +466,8 @@ export class MgThree{
     const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
     keyLight.position.set(6, 12, 4);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    const shadowSize = touchDevice ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     keyLight.shadow.camera.near = 0.5;
     keyLight.shadow.camera.far = 60;
     keyLight.shadow.camera.left = -8;
