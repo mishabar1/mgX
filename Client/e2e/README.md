@@ -44,6 +44,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | redaction (ONW) | card attributes absent from **everyone**, own seat included |
 | reconnect | a fresh connection re-watches and receives updates again |
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
+| assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test
 

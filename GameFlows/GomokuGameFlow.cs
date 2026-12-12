@@ -16,7 +16,7 @@ namespace MG.Server.GameFlows
         internal class Assets
         {
             // White grid tile (thin border) — tiles abut into a seamless graph-paper grid.
-            internal static AssetData CELL = new TokenAssetData("gomoku/cell.png");
+            internal static AssetData CELL = new TokenAssetData("gomoku/cell.webp");
             // The marks, reusing the tic-tac-toe X / O models (tinted red / blue).
             internal static AssetData MARK_X = new ObjectAssetData("ticktacktoe/x.glb");
             internal static AssetData MARK_O = new ObjectAssetData("ticktacktoe/o.glb");

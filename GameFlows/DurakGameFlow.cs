@@ -27,7 +27,7 @@ namespace MG.Server.GameFlows
         internal class Assets
         {
             internal static AssetData TEXT = new Text3dAssetData("durak");
-            internal static AssetData TABLE = new TokenAssetData("durak/table.png");
+            internal static AssetData TABLE = new TokenAssetData("durak/table.webp");
         }
 
         private const double CARD_SCALE = 1.3;
@@ -721,24 +721,24 @@ namespace MG.Server.GameFlows
 
         private static string SuitSymbolFile(char suit) => suit switch
         {
-            'C' => "common/suits/club.png",
-            'D' => "common/suits/diamond.png",
-            'H' => "common/suits/heart.png",
-            _   => "common/suits/spade.png",
+            'C' => "common/suits/club.webp",
+            'D' => "common/suits/diamond.webp",
+            'H' => "common/suits/heart.webp",
+            _   => "common/suits/spade.webp",
         };
         private AssetData SuitAsset(char suit) => addAsset(new TokenAssetData(SuitSymbolFile(suit), SuitSymbolFile(suit)));
 
-        private AssetData ButtonBgAsset() => addAsset(new TokenAssetData("common/suits/button_bg.png", "common/suits/button_bg.png"));
+        private AssetData ButtonBgAsset() => addAsset(new TokenAssetData("common/suits/button_bg.webp", "common/suits/button_bg.webp"));
 
         private string BackUrl()
         {
             var key = GameData.Attributes.TryGetValue("cardBack", out var v) ? v : "red";
             return key switch
             {
-                "blue" => "common/back/blue-57.jpg",
-                "green" => "common/back/green-15.jpg",
-                "brown" => "common/back/brown-14.jpg",
-                _ => "common/back/red-56.jpg",
+                "blue" => "common/back/blue-57.webp",
+                "green" => "common/back/green-15.webp",
+                "brown" => "common/back/brown-14.webp",
+                _ => "common/back/red-56.webp",
             };
         }
     }

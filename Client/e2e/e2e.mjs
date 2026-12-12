@@ -472,6 +472,28 @@ async function main() {
                `${seatsWithScreen(redactedPush).length}/${seatCount} panels, ${roleKeys(redactedPush).length}/${seatCount} roles`);
   }
 
+  // ----------------------------------------------------------------- assets
+  // A game hands the client relative asset paths. A path with no file behind it is a piece that
+  // never appears or a sound that never plays, and nothing else reports it. So: start every game
+  // type and fetch every asset path found in its state, plus its cover image.
+  section('assets: every path a game hands out is served');
+  const types = (await api('/api/Game/GameTypes')).json;
+  const notServed = []; let assetPaths = 0;
+  for (const t of types) {
+    const g = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: t.type }, alice.token)).json;
+    await seatAndStart(g.id, alice, 99);
+    const state = (await api(`/api/Game/GetGameByID?GameId=${g.id}`, 'GET', null, alice.token)).text;
+    const paths = new Set([t.image]);
+    for (const m of state.matchAll(/"([^"|:]+\/[^"|:]+\.(?:webp|png|jpe?g|svg|glb|gltf|stl|obj|mp3))"/gi)) paths.add(m[1]);
+    for (const p of paths) {
+      assetPaths++;
+      if ((await fetch(BASE + '/games/' + p, { method: 'HEAD' })).status !== 200) notServed.push(`${t.type}: ${p}`);
+    }
+    await api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, alice.token);
+  }
+  ok('all of them are', assetPaths > 0 && notServed.length === 0, notServed.slice(0, 8).join(', '));
+  lines.push(`  info  ${assetPaths} asset paths over ${types.length} game types`);
+
   // cleanup
   for (const id of [gA.id, gR.id, gW.id, gB.id, gD.id, gK.id]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, alice.token).catch(() => {});
   for (const x of [A2, B, C]) await x.c.stop().catch(() => {});

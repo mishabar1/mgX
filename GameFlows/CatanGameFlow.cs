@@ -121,9 +121,9 @@ namespace MG.Server.GameFlows
         protected override Task Create()
         {
             addAsset(Assets.TEXT); addAsset(Assets.MARKER); addAsset(Assets.PIECE); addAsset(Assets.MAT);
-            foreach (var t in new[] { "wood", "sheep", "wheat", "brick", "ore", "desert", "sea" }) Img($"hex_{t}.png");
-            foreach (var n in new[] { 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 }) Img($"chip_{n}.png");
-            foreach (var p in new[] { "any", "wood", "sheep", "wheat", "brick", "ore" }) Img($"port_{p}.png");
+            foreach (var t in new[] { "wood", "sheep", "wheat", "brick", "ore", "desert", "sea" }) Img($"hex_{t}.webp");
+            foreach (var n in new[] { 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 }) Img($"chip_{n}.webp");
+            foreach (var p in new[] { "any", "wood", "sheep", "wheat", "brick", "ore" }) Img($"port_{p}.webp");
             foreach (var r in RES) Img($"res_{r}.svg");
             Img("robber.svg"); Img("dev_back.svg");
 
@@ -731,16 +731,16 @@ namespace MG.Server.GameFlows
 
             // sea mat + decorative sea ring
             addItem(Assets.MAT).SetPosition(0, -0.3, 0).SetScale(46, 0.3, 46).AddAttribute("tint", "0x1d3f63");
-            foreach (var (x, z) in SEA) addItem(Img("hex_sea.png")).SetPosition(x, -0.09, z).SetScale(SZ * 2.03, 1, SZ * 2.03);
+            foreach (var (x, z) in SEA) addItem(Img("hex_sea.webp")).SetPosition(x, -0.09, z).SetScale(SZ * 2.03, 1, SZ * 2.03);
 
             // land hexes + chips + robber
             int robber = int.Parse(Attr("robber") == "" ? "0" : Attr("robber"));
             for (int i = 0; i < HEXES.Count; i++)
             {
                 var (x, z) = HEXPOS[i];
-                addItem(Img($"hex_{Attr("terr:" + i)}.png")).SetPosition(x, 0, z).SetScale(SZ * 2.03, 1, SZ * 2.03).AddAttribute("hex", i.ToString());
+                addItem(Img($"hex_{Attr("terr:" + i)}.webp")).SetPosition(x, 0, z).SetScale(SZ * 2.03, 1, SZ * 2.03).AddAttribute("hex", i.ToString());
                 if (Attr("num:" + i) != "")
-                    addItem(Img($"chip_{Attr("num:" + i)}.png")).SetPosition(x, 0.08, z).SetScale(1.25, 1, 1.25);
+                    addItem(Img($"chip_{Attr("num:" + i)}.webp")).SetPosition(x, 0.08, z).SetScale(1.25, 1, 1.25);
             }
             addItem(Img("robber.svg")).SetPosition(HEXPOS[robber].x, 0.16, HEXPOS[robber].z + 0.8).SetScale(1.5, 1, 1.5);
 
@@ -750,7 +750,7 @@ namespace MG.Server.GameFlows
                 var (a, b) = PORTSPOTS[i];
                 double mx = (CPOS[a].x + CPOS[b].x) / 2, mz = (CPOS[a].z + CPOS[b].z) / 2;
                 double len = Math.Sqrt(mx * mx + mz * mz);
-                addItem(Img($"port_{Attr("port:" + i)}.png")).SetPosition(mx * (len + 1.6) / len, 0.02, mz * (len + 1.6) / len).SetScale(1.7, 1, 1.7);
+                addItem(Img($"port_{Attr("port:" + i)}.webp")).SetPosition(mx * (len + 1.6) / len, 0.02, mz * (len + 1.6) / len).SetScale(1.7, 1, 1.7);
             }
 
             // roads + buildings

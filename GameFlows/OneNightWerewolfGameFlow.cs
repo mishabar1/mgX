@@ -621,8 +621,8 @@ namespace MG.Server.GameFlows
         // trick), so the 3D scene itself never leaks a role.
         private static string A(string file) => "one_night_werewolf/" + file;
 
-        private AssetData BackAsset() => addAsset(new TokenAssetData(A("back.png"), A("back.png")));
-        private AssetData RoleAsset(string role) => addAsset(new TokenAssetData(A(role + ".jpg"), A("back.png")));
+        private AssetData BackAsset() => addAsset(new TokenAssetData(A("back.webp"), A("back.webp")));
+        private AssetData RoleAsset(string role) => addAsset(new TokenAssetData(A(role + ".webp"), A("back.webp")));
 
         private void Render()
         {
@@ -706,7 +706,7 @@ namespace MG.Server.GameFlows
                     {
                         string role = Orig(id);
                         s.Add(UiNode.Row(
-                            UiNode.Image(A(role + ".jpg"), 170),
+                            UiNode.Image(A(role + ".webp"), 170),
                             UiNode.Col(
                                 UiNode.Text_("You are the " + RoleName(role), TeamColor(role), 20, "big"),
                                 UiNode.Text_(RoleBlurb(role), "cbb493"),
@@ -801,13 +801,13 @@ namespace MG.Server.GameFlows
                             ? "stayed the " + RoleName(Cur(x))
                             : $"was dealt the {RoleName(Orig(x))} — ended as the {RoleName(Cur(x))}";
                         s.Add(UiNode.Row(
-                            UiNode.Image(A(Cur(x) + ".jpg"), 64),
+                            UiNode.Image(A(Cur(x) + ".webp"), 64),
                             UiNode.Text_($"{Name(x)}{mark} — {change}", x == id ? "ffe0a8" : null)));
                     }
                     s.Add(UiNode.Text_("Center cards:", "d9b98a"));
                     s.Add(UiNode.Row(Enumerable.Range(1, 3)
                         .Select(i => UiNode.Col(
-                            UiNode.Image(A(Cur("c" + i) + ".jpg"), 90),
+                            UiNode.Image(A(Cur("c" + i) + ".webp"), 90),
                             UiNode.Text_(RoleName(Cur("c" + i)))))
                         .ToArray()));
                     string log = GameData.Attributes.GetValueOrDefault("log", "");
@@ -822,7 +822,7 @@ namespace MG.Server.GameFlows
         {
             string role = Orig(id);
             s.Add(UiNode.Row(
-                UiNode.Image(A(role + ".jpg"), 90),
+                UiNode.Image(A(role + ".webp"), 90),
                 UiNode.Text_("Your dealt role: " + RoleName(role), TeamColor(role), 18, "big")));
 
             var sleep = UiNode.Button("Go back to sleep", nameof(Night), new() { { "act", "sleep" } }, null, "big");
@@ -919,7 +919,7 @@ namespace MG.Server.GameFlows
                 counts[r]++;
             }
             var tiles = firstSeen.Select(r => UiNode.Col(
-                UiNode.Image(A("token_" + r + ".png"), 54),
+                UiNode.Image(A("token_" + r + ".webp"), 54),
                 UiNode.Text_(RoleName(r) + (counts[r] > 1 ? " ×" + counts[r] : ""), "cbb493", 12)
             )).ToList();
 

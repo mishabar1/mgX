@@ -11,6 +11,7 @@ import {STLLoader} from 'three/examples/jsm/loaders/STLLoader.js';
 import {OBJLoader} from 'three/examples/jsm/loaders/OBJLoader.js';
 import {AnimationMixer, BufferGeometry, Line, Matrix4, Raycaster, TextureLoader, Vector3} from 'three';
 import {FontLoader} from 'three/examples/jsm/loaders/FontLoader.js';
+import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {InteractionManager} from '../services/mg.interaction.manager';
 // The input layer @pmndrs/uikit officially asks for. Its vanilla docs are explicit: "since three.js
 // ships no event system, no event system is available out of the box", and they point at exactly
@@ -320,12 +321,12 @@ export class MgThree{
     const loader = new THREE.CubeTextureLoader();
     // 'ft', 'bk', 'up', 'dn', 'rt', 'lf'
     const texture = loader.load([
-      'assets/skyboxes/afterrain/afterrain_ft.jpg',
-      'assets/skyboxes/afterrain/afterrain_bk.jpg',
-      'assets/skyboxes/afterrain/afterrain_up.jpg',
-      'assets/skyboxes/afterrain/afterrain_dn.jpg',
-      'assets/skyboxes/afterrain/afterrain_rt.jpg',
-      'assets/skyboxes/afterrain/afterrain_lf.jpg'
+      'assets/skyboxes/afterrain/afterrain_ft.webp',
+      'assets/skyboxes/afterrain/afterrain_bk.webp',
+      'assets/skyboxes/afterrain/afterrain_up.webp',
+      'assets/skyboxes/afterrain/afterrain_dn.webp',
+      'assets/skyboxes/afterrain/afterrain_rt.webp',
+      'assets/skyboxes/afterrain/afterrain_lf.webp'
     ]);
     texture.colorSpace = THREE.SRGBColorSpace;   // sky photos are sRGB too
     this.scene.background = texture;
@@ -539,7 +540,8 @@ export class MgThree{
     });
 
     // Instantiate a loader
-    this.gltfLoader = new GLTFLoader();
+    // The game models are meshopt-compressed .glb files (see CLAUDE.md, "Asset formats").
+    this.gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.stlLoader = new STLLoader();
     this.objLoader = new OBJLoader();
     this.textureLoader = new TextureLoader();

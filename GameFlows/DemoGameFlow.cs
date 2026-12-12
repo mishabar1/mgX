@@ -47,8 +47,8 @@ namespace MG.Server.GameFlows
         // derived and de-duplicated, so re-adding the same asset is harmless.
         //
         // The asset TYPES available (see Entities/AssetData.cs):
-        //   TokenAssetData(front[,back]) - a thin textured card/tile (needs an image under assets/games)
-        //   ObjectAssetData(url)         - a 3D model: .glb / .gltf / .obj / .stl
+        //   TokenAssetData(front[,back]) - a thin textured card/tile (a .webp image under GameContent/games)
+        //   ObjectAssetData(url)         - a 3D model: a meshopt-compressed .glb (.obj / .stl load too)
         //   Text3dAssetData(text)        - 3D text (default text; override per item with SetText)
         //   CylinderAssetData(key)       - a procedural round disc (no image needed) — tint per item
         //   ArrowAssetData(key)          - a procedural flat arrow
@@ -60,14 +60,14 @@ namespace MG.Server.GameFlows
             internal static AssetData TEXT  = new Text3dAssetData("demo");                 // captions
             internal static AssetData DISC  = new CylinderAssetData("demo");               // procedural, no file
             internal static AssetData MODEL = new ObjectAssetData("ticktacktoe/x.glb");    // a 3D model file
-            internal static AssetData CARD  = new TokenAssetData("common/back/red-56.jpg", // an image card, with a
-                                                                 "common/back/red-56.jpg");// separate back face
+            internal static AssetData CARD  = new TokenAssetData("common/back/red-56.webp", // an image card, with a
+                                                                 "common/back/red-56.webp");// separate back face
             // Three real playing cards, each with a proper BACK. Dropped into a panel as "item3d"
             // items with an "owner" attribute, they demonstrate the whole hand mechanic: the owner
             // sees the face, every other player sees the red back.
-            internal static AssetData CARD_A = new TokenAssetData("common/PNG-cards/ace_of_spades.png", "common/back/red-56.jpg");
-            internal static AssetData CARD_B = new TokenAssetData("common/PNG-cards/10_of_hearts.png", "common/back/red-56.jpg");
-            internal static AssetData CARD_C = new TokenAssetData("common/PNG-cards/7_of_clubs.png", "common/back/red-56.jpg");
+            internal static AssetData CARD_A = new TokenAssetData("common/PNG-cards/ace_of_spades.webp", "common/back/red-56.webp");
+            internal static AssetData CARD_B = new TokenAssetData("common/PNG-cards/10_of_hearts.webp", "common/back/red-56.webp");
+            internal static AssetData CARD_C = new TokenAssetData("common/PNG-cards/7_of_clubs.webp", "common/back/red-56.webp");
             internal static AssetData BEEP  = new SoundAssetData("ticktacktoe/beep.mp3");  // a short sound (ONCE)
             internal static AssetData MUSIC = new SoundAssetData("dnd/deutschland.mp3");   // a track to LOOP
             internal static AssetData DIE   = new DieAssetData("demo");                    // procedural numbered die
@@ -75,7 +75,7 @@ namespace MG.Server.GameFlows
             internal static AssetData PNL   = new PanelAssetData("demo");                   // a uikit UI panel, carried by an item
             internal static AssetData ARROW = new ArrowAssetData("demo");                  // procedural flat arrow
             internal static AssetData BLOCK = new TextBlockAssetData("demo");              // billboard text block
-            internal static AssetData HERO  = new ObjectAssetData("heroes/glTF/Warrior.gltf"); // a RIGGED model (has animation clips)
+            internal static AssetData HERO  = new ObjectAssetData("heroes/glTF/Warrior.glb"); // a RIGGED model (has animation clips)
         }
 
         // A colour palette for the "spawn a disc" panel demo. NOTE the format quirk you must know:

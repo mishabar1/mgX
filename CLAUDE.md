@@ -65,10 +65,22 @@ animation clips (`animpick` node), render text/images/buttons/inputs. The server
 Art/models/sounds + the fallback avatar heads live in `GameContent/` (`/games`, `/heads`), served by
 ASP.NET static files (`Program.cs`, with a permissive CORS header for the cross-origin 3D loader).
 The client points at them via `GAMES_BASE`/`HEADS_BASE` (`mg.three.ts`) = `environment.serverURL + '/games'|'/heads'`.
-Game flows emit **relative** asset paths (e.g. `"resistance/map.png"`, `"monsters/.../Dragon.gltf"`);
+Game flows emit **relative** asset paths (e.g. `"resistance/map.webp"`, `"monsters/.../Dragon.glb"`);
 the client prepends the base. Adding a game's assets = drop files in `GameContent/` (server only) —
 no client rebuild. Only generic client render assets stay in the client: `src/assets/fonts` (3D-text
 font) and `src/assets/skyboxes`. Angular's build ignores `src/assets/games|heads` (see `angular.json`).
+
+### Asset formats
+Players download every asset a game uses - on a phone too - so game art ships in web formats only:
+- **Images** (cards, tiles, boards, maps): `.webp`. From a PNG: quality 90, or lossless when that
+  comes out smaller (flat art). From a JPEG: quality 82. Vector art stays `.svg`.
+- **3D models**: one meshopt-compressed `.glb` per model, textures inside it as WebP. The client's
+  GLTF loaders carry the meshopt decoder (`mg.three.ts`, `thumb.service.ts`). Convert with:
+  `npx @gltf-transform/cli optimize in.gltf out.glb --compress meshopt --texture-compress webp
+  --flatten false --join false --instance false --palette false --simplify false
+  --prune-solid-textures false` (the `false` flags keep node names and the scene tree as they are).
+- **Sounds**: `.mp3`.
+`npm run e2e` checks that every asset path a game hands out exists on the server.
 
 ### Pragmatic secrecy note
 `GameData` is broadcast in full to every client, so "hidden" info (e.g. Resistance roles) is hidden

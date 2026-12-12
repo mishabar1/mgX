@@ -13,26 +13,26 @@ namespace MG.Server.GameFlows
         internal class Assets
         {
             // Wooden 8x8 board (grid + frame) as a flat textured tile — chess's OWN copy
-            // (chess/board_tex.png), independent of the checkers board. Scale is applied to
+            // (chess/board_tex.webp), independent of the checkers board. Scale is applied to
             // the board ITEM (a TOKEN renders as a 1x1 tile) → 8x8 grid inside a 1-unit frame.
-            internal static AssetData BOARD = new TokenAssetData("chess/board_tex.png");
+            internal static AssetData BOARD = new TokenAssetData("chess/board_tex.webp");
 
-            internal static AssetData KING_W = new ObjectAssetData("chess/king_w.gltf");
-            internal static AssetData QUEEN_W = new ObjectAssetData("chess/queen_w.gltf");
-            internal static AssetData ROOK_W = new ObjectAssetData("chess/rook_w.gltf");
-            internal static AssetData BISHOP_W = new ObjectAssetData("chess/bishop_w.gltf");
-            internal static AssetData KNIGHT_W = new ObjectAssetData("chess/knight_white.glb"); // only .glb exists for white knight
-            internal static AssetData PAWN_W = new ObjectAssetData("chess/pawn_w.gltf");
+            internal static AssetData KING_W = new ObjectAssetData("chess/king_w.glb");
+            internal static AssetData QUEEN_W = new ObjectAssetData("chess/queen_w.glb");
+            internal static AssetData ROOK_W = new ObjectAssetData("chess/rook_w.glb");
+            internal static AssetData BISHOP_W = new ObjectAssetData("chess/bishop_w.glb");
+            internal static AssetData KNIGHT_W = new ObjectAssetData("chess/knight_white.glb");
+            internal static AssetData PAWN_W = new ObjectAssetData("chess/pawn_w.glb");
 
-            internal static AssetData KING_B = new ObjectAssetData("chess/king_b.gltf");
-            internal static AssetData QUEEN_B = new ObjectAssetData("chess/queen_b.gltf");
-            internal static AssetData ROOK_B = new ObjectAssetData("chess/rook_b.gltf");
-            internal static AssetData BISHOP_B = new ObjectAssetData("chess/bishop_b.gltf");
-            internal static AssetData KNIGHT_B = new ObjectAssetData("chess/knight_black.gltf");
-            internal static AssetData PAWN_B = new ObjectAssetData("chess/pawn_b.gltf");
+            internal static AssetData KING_B = new ObjectAssetData("chess/king_b.glb");
+            internal static AssetData QUEEN_B = new ObjectAssetData("chess/queen_b.glb");
+            internal static AssetData ROOK_B = new ObjectAssetData("chess/rook_b.glb");
+            internal static AssetData BISHOP_B = new ObjectAssetData("chess/bishop_b.glb");
+            internal static AssetData KNIGHT_B = new ObjectAssetData("chess/knight_black.glb");
+            internal static AssetData PAWN_B = new ObjectAssetData("chess/pawn_b.glb");
 
             // yellow move-target marker (reused from tic-tac-toe), shown on a piece's legal squares
-            internal static AssetData MARKER = new ObjectAssetData("ticktacktoe/hover.gltf") { Scale = new V3(0.5) };
+            internal static AssetData MARKER = new ObjectAssetData("ticktacktoe/hover.glb") { Scale = new V3(0.5) };
 
             // 3D text used for the "whose turn" labels around the board edges.
             internal static AssetData TURN_TEXT = new Text3dAssetData("turn");

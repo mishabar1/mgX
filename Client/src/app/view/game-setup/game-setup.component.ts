@@ -53,7 +53,7 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
   get showDebug(): boolean { return typeof location !== 'undefined' && location.search.includes('debug'); }
   get cardBack(): string { return this.gameData?.attributes?.['cardBack'] || 'red'; }
   backFile(c: string): string {
-    return ({red: 'red-56.jpg', blue: 'blue-57.jpg', green: 'green-15.jpg', brown: 'brown-14.jpg'} as any)[c] || 'red-56.jpg';
+    return ({red: 'red-56.webp', blue: 'blue-57.webp', green: 'green-15.webp', brown: 'brown-14.webp'} as any)[c] || 'red-56.webp';
   }
   setCardBack(value: string) {
     this.dalService.setCardBack(this.gameId!, value).subscribe();

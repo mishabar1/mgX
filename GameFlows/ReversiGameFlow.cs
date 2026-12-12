@@ -15,7 +15,7 @@ namespace MG.Server.GameFlows
         {
             // Green Othello board (grid + hoshi dots) as a flat textured tile. Scale is applied
             // to the board ITEM (TOKENs render as a 1x1 tile), so the board is 8x8 world units.
-            internal static AssetData BOARD = new TokenAssetData("reversi/board.png");
+            internal static AssetData BOARD = new TokenAssetData("reversi/board.webp");
             // A true round disc, reused for discs and move markers (per-item scale + tint).
             internal static AssetData DISC = new CylinderAssetData("disc") { Scale = new V3(1) };
             internal static AssetData TURN_TEXT = new Text3dAssetData("turn");

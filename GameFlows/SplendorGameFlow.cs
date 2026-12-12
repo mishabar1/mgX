@@ -35,47 +35,47 @@ namespace MG.Server.GameFlows
             internal static AssetData TABLE   => new CylinderAssetData("spltable");
         }
         // real art (extracted from the print-and-play set): every card/noble/token has its own face
-        private AssetData CardArt(string art, int tier) => addAsset(new TokenAssetData($"splendor/cards/{art}", $"splendor/cards/back_t{tier}.png"));
-        private AssetData NobleArt(string art) => addAsset(new TokenAssetData($"splendor/nobles/{art}", "splendor/nobles/back.png"));
-        private AssetData TokArt(string c) => addAsset(new TokenAssetData($"splendor/tok_{c}.png"));
+        private AssetData CardArt(string art, int tier) => addAsset(new TokenAssetData($"splendor/cards/{art}", $"splendor/cards/back_t{tier}.webp"));
+        private AssetData NobleArt(string art) => addAsset(new TokenAssetData($"splendor/nobles/{art}", "splendor/nobles/back.webp"));
+        private AssetData TokArt(string c) => addAsset(new TokenAssetData($"splendor/tok_{c}.webp"));
 
         // ============================ the OFFICIAL deck (90 cards) ============================
         // Extracted card-by-card from the PnP set and verified against the official Splendor
         // distribution (each tier/bonus has exactly the official cost classes).
         // Row format: bonus : points : cost e#s#r#d#o : art file.
         private static readonly string[] DECK1 = {
-            "d:1:4#0#0#0#0:t1_09.png","d:0:2#1#1#0#1:t1_10.png","d:0:2#2#0#0#1:t1_11.png","d:0:0#1#0#3#1:t1_12.png",
-            "s:0:0#0#0#1#2:t1_13.png","s:0:0#0#0#0#3:t1_14.png","s:0:1#0#1#1#1:t1_15.png","s:0:2#0#0#0#2:t1_16.png",
-            "s:1:0#0#4#0#0:t1_17.png","s:0:1#0#2#1#1:t1_18.png","e:0:0#1#0#2#0:t1_19.png","e:0:0#0#3#0#0:t1_20.png",
-            "e:0:0#1#1#1#1:t1_21.png","s:0:2#0#2#1#0:t1_22.png","s:0:3#1#1#0#0:t1_23.png","e:0:0#2#2#0#0:t1_24.png",
-            "e:1:0#0#0#0#4:t1_25.png","e:0:0#1#1#1#2:t1_26.png","e:0:0#1#2#0#2:t1_27.png","e:0:1#3#0#1#0:t1_28.png",
-            "r:0:1#2#0#0#0:t1_29.png","r:0:0#0#0#3#0:t1_30.png","r:0:1#1#0#1#1:t1_31.png","r:0:0#0#2#2#0:t1_32.png",
-            "r:1:0#0#0#4#0:t1_33.png","r:0:1#1#0#2#1:t1_34.png","r:0:1#0#0#2#2:t1_35.png","r:0:0#0#1#1#3:t1_36.png",
-            "o:0:2#0#1#0#0:t1_37.png","o:0:3#0#0#0#0:t1_38.png","o:0:1#1#1#1#0:t1_39.png","o:0:2#0#0#2#0:t1_40.png",
-            "o:1:0#4#0#0#0:t1_41.png","o:0:1#2#1#1#0:t1_42.png","o:0:0#2#1#2#0:t1_43.png","o:0:1#0#3#0#1:t1_44.png",
-            "d:0:0#3#0#0#0:t1_45.png","d:0:0#0#2#0#1:t1_46.png","d:0:1#1#1#0#1:t1_47.png","d:0:0#2#0#0#2:t1_48.png",
+            "d:1:4#0#0#0#0:t1_09.webp","d:0:2#1#1#0#1:t1_10.webp","d:0:2#2#0#0#1:t1_11.webp","d:0:0#1#0#3#1:t1_12.webp",
+            "s:0:0#0#0#1#2:t1_13.webp","s:0:0#0#0#0#3:t1_14.webp","s:0:1#0#1#1#1:t1_15.webp","s:0:2#0#0#0#2:t1_16.webp",
+            "s:1:0#0#4#0#0:t1_17.webp","s:0:1#0#2#1#1:t1_18.webp","e:0:0#1#0#2#0:t1_19.webp","e:0:0#0#3#0#0:t1_20.webp",
+            "e:0:0#1#1#1#1:t1_21.webp","s:0:2#0#2#1#0:t1_22.webp","s:0:3#1#1#0#0:t1_23.webp","e:0:0#2#2#0#0:t1_24.webp",
+            "e:1:0#0#0#0#4:t1_25.webp","e:0:0#1#1#1#2:t1_26.webp","e:0:0#1#2#0#2:t1_27.webp","e:0:1#3#0#1#0:t1_28.webp",
+            "r:0:1#2#0#0#0:t1_29.webp","r:0:0#0#0#3#0:t1_30.webp","r:0:1#1#0#1#1:t1_31.webp","r:0:0#0#2#2#0:t1_32.webp",
+            "r:1:0#0#0#4#0:t1_33.webp","r:0:1#1#0#2#1:t1_34.webp","r:0:1#0#0#2#2:t1_35.webp","r:0:0#0#1#1#3:t1_36.webp",
+            "o:0:2#0#1#0#0:t1_37.webp","o:0:3#0#0#0#0:t1_38.webp","o:0:1#1#1#1#0:t1_39.webp","o:0:2#0#0#2#0:t1_40.webp",
+            "o:1:0#4#0#0#0:t1_41.webp","o:0:1#2#1#1#0:t1_42.webp","o:0:0#2#1#2#0:t1_43.webp","o:0:1#0#3#0#1:t1_44.webp",
+            "d:0:0#3#0#0#0:t1_45.webp","d:0:0#0#2#0#1:t1_46.webp","d:0:1#1#1#0#1:t1_47.webp","d:0:0#2#0#0#2:t1_48.webp",
         };
         private static readonly string[] DECK2 = {
-            "o:2:5#0#3#0#0:t2_09.png","d:2:0#0#5#0#0:t2_10.png","d:3:0#0#0#6#0:t2_11.png","d:1:0#3#3#2#0:t2_12.png",
-            "d:2:1#0#4#0#2:t2_13.png","d:1:3#0#2#0#2:t2_14.png","s:3:6#0#0#0#0:t2_15.png","s:2:5#0#0#0#0:t2_16.png",
-            "d:2:0#0#5#0#3:t2_17.png","s:1:0#3#0#2#2:t2_18.png","s:1:2#0#3#3#0:t2_19.png","s:2:0#2#0#4#1:t2_20.png",
-            "s:2:3#5#0#0#0:t2_21.png","e:2:5#0#0#0#0:t2_22.png","e:3:6#0#0#0#0:t2_23.png","e:1:0#3#0#2#2:t2_24.png",
-            "e:1:2#0#3#3#0:t2_25.png","e:2:0#2#0#4#1:t2_26.png","e:2:3#5#0#0#0:t2_27.png","r:2:0#0#0#0#5:t2_28.png",
-            "r:3:0#0#6#0#0:t2_29.png","r:1:0#0#2#2#3:t2_30.png","r:2:2#4#0#1#0:t2_31.png","r:1:0#3#2#0#3:t2_32.png",
-            "r:2:0#0#0#3#5:t2_33.png","o:2:0#0#0#0#5:t2_34.png","o:3:0#0#0#0#6:t2_35.png","o:1:2#2#0#3#0:t2_36.png",
-            "o:2:4#1#2#0#0:t2_37.png","o:1:3#0#0#3#2:t2_38.png",
+            "o:2:5#0#3#0#0:t2_09.webp","d:2:0#0#5#0#0:t2_10.webp","d:3:0#0#0#6#0:t2_11.webp","d:1:0#3#3#2#0:t2_12.webp",
+            "d:2:1#0#4#0#2:t2_13.webp","d:1:3#0#2#0#2:t2_14.webp","s:3:6#0#0#0#0:t2_15.webp","s:2:5#0#0#0#0:t2_16.webp",
+            "d:2:0#0#5#0#3:t2_17.webp","s:1:0#3#0#2#2:t2_18.webp","s:1:2#0#3#3#0:t2_19.webp","s:2:0#2#0#4#1:t2_20.webp",
+            "s:2:3#5#0#0#0:t2_21.webp","e:2:5#0#0#0#0:t2_22.webp","e:3:6#0#0#0#0:t2_23.webp","e:1:0#3#0#2#2:t2_24.webp",
+            "e:1:2#0#3#3#0:t2_25.webp","e:2:0#2#0#4#1:t2_26.webp","e:2:3#5#0#0#0:t2_27.webp","r:2:0#0#0#0#5:t2_28.webp",
+            "r:3:0#0#6#0#0:t2_29.webp","r:1:0#0#2#2#3:t2_30.webp","r:2:2#4#0#1#0:t2_31.webp","r:1:0#3#2#0#3:t2_32.webp",
+            "r:2:0#0#0#3#5:t2_33.webp","o:2:0#0#0#0#5:t2_34.webp","o:3:0#0#0#0#6:t2_35.webp","o:1:2#2#0#3#0:t2_36.webp",
+            "o:2:4#1#2#0#0:t2_37.webp","o:1:3#0#0#3#2:t2_38.webp",
         };
         private static readonly string[] DECK3 = {
-            "d:3:3#3#5#0#3:t3_09.png","s:5:0#3#0#7#0:t3_10.png","e:4:3#6#0#3#0:t3_11.png","d:4:0#0#0#0#7:t3_12.png",
-            "d:5:0#0#0#3#7:t3_13.png","d:4:0#0#3#3#6:t3_14.png","s:4:0#0#0#7#0:t3_15.png","s:4:0#3#0#6#3:t3_16.png",
-            "r:3:3#5#0#3#3:t3_17.png","s:3:3#0#3#3#5:t3_18.png","e:4:0#7#0#0#0:t3_19.png","e:3:0#3#3#5#3:t3_20.png",
-            "e:5:3#7#0#0#0:t3_21.png","r:4:7#0#0#0#0:t3_22.png","r:5:7#0#3#0#0:t3_23.png","r:4:6#3#3#0#0:t3_24.png",
-            "o:4:0#0#7#0#0:t3_25.png","o:5:0#0#7#0#3:t3_26.png","o:4:3#0#6#0#3:t3_27.png","o:3:5#3#3#3#0:t3_28.png",
+            "d:3:3#3#5#0#3:t3_09.webp","s:5:0#3#0#7#0:t3_10.webp","e:4:3#6#0#3#0:t3_11.webp","d:4:0#0#0#0#7:t3_12.webp",
+            "d:5:0#0#0#3#7:t3_13.webp","d:4:0#0#3#3#6:t3_14.webp","s:4:0#0#0#7#0:t3_15.webp","s:4:0#3#0#6#3:t3_16.webp",
+            "r:3:3#5#0#3#3:t3_17.webp","s:3:3#0#3#3#5:t3_18.webp","e:4:0#7#0#0#0:t3_19.webp","e:3:0#3#3#5#3:t3_20.webp",
+            "e:5:3#7#0#0#0:t3_21.webp","r:4:7#0#0#0#0:t3_22.webp","r:5:7#0#3#0#0:t3_23.webp","r:4:6#3#3#0#0:t3_24.webp",
+            "o:4:0#0#7#0#0:t3_25.webp","o:5:0#0#7#0#3:t3_26.webp","o:4:3#0#6#0#3:t3_27.webp","o:3:5#3#3#3#0:t3_28.webp",
         };
         // the 10 official nobles: requirement e#s#r#d#o : art file (all give 3 points)
         private static readonly string[] NOBLES = {
-            "0#0#0#4#4:n0.png","0#3#0#3#3:n1.png","0#4#0#4#0:n2.png","0#0#3#3#3:n3.png","3#0#3#0#3:n4.png",
-            "3#3#0#3#0:n5.png","3#3#3#0#0:n6.png","4#0#4#0#0:n7.png","0#0#4#0#4:n8.png","4#4#0#0#0:n9.png",
+            "0#0#0#4#4:n0.webp","0#3#0#3#3:n1.webp","0#4#0#4#0:n2.webp","0#0#3#3#3:n3.webp","3#0#3#0#3:n4.webp",
+            "3#3#0#3#0:n5.webp","3#3#3#0#0:n6.webp","4#0#4#0#0:n7.webp","0#0#4#0#4:n8.webp","4#4#0#0#0:n9.webp",
         };
 
         // ============================ lifecycle ============================

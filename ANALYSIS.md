@@ -107,7 +107,7 @@ public    override async Task<bool> PlayAI(PlayerData p, Random rnd);
 [GameAction] public async Task MyMove(ExecuteActionData data) { ... }
 ```
 
-Assets: drop files in `GameContent/games/<name>/`, emit **relative** paths. No client rebuild.
+Assets: drop files in `GameContent/games/<name>/`, emit **relative** paths. No client rebuild. Images are `.webp`, models are meshopt-compressed `.glb` (CLAUDE.md, "Asset formats").
 
 > The step-by-step comment at the top of `DemoGameFlow.cs:17,30-35` is **out of date** — it still tells you to edit `games-list.component.html` and to build the control panel as client HTML. Both are wrong now.
 
@@ -181,8 +181,8 @@ Bonus bug: `mg.game.ts:1369-1370` removes the `'click'` listener twice instead o
 ### 5.9 🟡 Unbounded memory
 `_undo` keeps one full `GameData` copy per undoable move for as long as the game is in memory (by design: undo goes all the way back to the start). `mgThree.animationMixers` is append-only. Nothing trims.
 
-### 5.10 🟡 Missing client assets + a broken dev/prod split
-`angular.json:32-38` declares `src/favicon.ico` and `src/assets/**` — **neither exists**. So `assets/env.js` (`index.html:9`), six skybox JPGs (`mg.three.ts:280`) and `Roboto-msdf.json/.png` (`mg.game.ts:27,709`) all 404 into the SPA index.html fallback. Separately, `environment.development.ts:3` hardcodes `production: true`, so there's no runtime dev/prod distinction; budgets are raised to 100 MB; there's no lazy loading; and `debug-view.component.ts:61` ships a live `debugger` statement.
+### 5.10 🟡 A broken dev/prod split
+`environment.development.ts:3` hardcodes `production: true`, so there's no runtime dev/prod distinction; budgets are raised to 100 MB; there's no lazy loading; and `debug-view.component.ts:61` ships a live `debugger` statement.
 
 Also: `mg.game.ts:667` fetches the TEXT3D font from **`threejs.org`** at render time — a third-party CDN on the hot path.
 
@@ -218,7 +218,6 @@ Zero `catchError` in `dal.service.ts`; no error callback at any call site. A fai
 7. Pull the duplicated helpers into `BaseGameFlow` / an `AttrCodec` mixin (~300 lines deleted, and new games get them free).
 8. Implement `MgThree.dispose()` / `MgGame.dispose()` properly (§5.7).
 9. Add a test project — even 20 tests over `ChessRules`, `CheckersRules`, `DurakRules`, `ReversiRules`, `GomokuRules` would pay for itself immediately; they're already cleanly separated and pure.
-10. Fix the `src/assets` gap so skyboxes/fonts stop 404-ing (§5.10).
 
 ---
 

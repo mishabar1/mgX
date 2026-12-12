@@ -1,14 +1,15 @@
 import { Injectable } from '@angular/core';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GAMES_BASE } from './mg.three';
 
-// Renders a glb/gltf model (under assets/games) to a framed PNG data URL, for UI thumbnails.
+// Renders a game model (a .glb under GameContent/games) to a framed PNG data URL, for UI thumbnails.
 // Standalone (own loader + tiny offscreen renderer) so pages without a 3D scene can use it.
 // Results are cached by URL.
 @Injectable({ providedIn: 'root' })
 export class ThumbService {
-  private loader = new GLTFLoader();
+  private loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   private renderer?: THREE.WebGLRenderer;
   private cache: { [url: string]: string } = {};
 

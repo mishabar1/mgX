@@ -16,43 +16,42 @@ namespace MG.Server.GameFlows
         internal class Assets
         {
             internal static AssetData TEXT = new Text3dAssetData("dnd");
-            internal static AssetData BUTTON = new TokenAssetData("common/suits/button_bg.png", "common/suits/button_bg.png");
+            internal static AssetData BUTTON = new TokenAssetData("common/suits/button_bg.webp", "common/suits/button_bg.webp");
             internal static AssetData PAWN = new CylinderAssetData("pawn"); // a player's character token
         }
 
         // Selectable scenes (map images) and monster models.
         private static readonly (string label, string url)[] SCENES =
         {
-            ("Scene 1", "dnd/map_1_0.png"), ("Scene 2", "dnd/map_1_1.png"),
-            ("Scene 3", "dnd/map_1_2.png"), ("Scene 4", "dnd/map_1_3.png"), ("Scene 5", "dnd/map2.jpg"),
+            ("Scene 1", "dnd/map_1_0.webp"), ("Scene 2", "dnd/map_1_1.webp"),
+            ("Scene 3", "dnd/map_1_2.webp"), ("Scene 4", "dnd/map_1_3.webp"), ("Scene 5", "dnd/map2.webp"),
         };
-        // Quaternius "Ultimate Monsters" pack (CC0), under Client/src/assets/games/monsters.
-        // The glTFs embed their geometry and share Atlas_Monsters.png in the same folder.
+        // Quaternius "Ultimate Monsters" pack (CC0), under GameContent/games/monsters.
         private static readonly (string label, string url)[] MONSTERS =
         {
-            ("Dragon",  "monsters/Flying/glTF/Dragon.gltf"),
-            ("Demon",   "monsters/Flying/glTF/Demon.gltf"),
-            ("Ghost",   "monsters/Flying/glTF/Ghost.gltf"),
-            ("Golem",   "monsters/Flying/glTF/Goleling.gltf"),
-            ("Ooze",    "monsters/Blob/glTF/GreenBlob.gltf"),
-            ("Cactoro", "monsters/Blob/glTF/Cactoro.gltf"),
+            ("Dragon",  "monsters/Flying/glTF/Dragon.glb"),
+            ("Demon",   "monsters/Flying/glTF/Demon.glb"),
+            ("Ghost",   "monsters/Flying/glTF/Ghost.glb"),
+            ("Golem",   "monsters/Flying/glTF/Goleling.glb"),
+            ("Ooze",    "monsters/Blob/glTF/GreenBlob.glb"),
+            ("Cactoro", "monsters/Blob/glTF/Cactoro.glb"),
         };
         private static readonly string[] CHAR_COLORS =
         { "0xE03131", "0x1971C2", "0x2F9E44", "0xF08C00", "0x9C36B5", "0x0CA678" };
 
-        // Quaternius "RPG Character Pack" (CC0), under Client/src/assets/games/heroes.
+        // Quaternius "RPG Character Pack" (CC0), under GameContent/games/heroes.
         // Each seat is fixed to one class; the model is used for the seat avatar AND the token.
         private static readonly (string label, string url)[] HEROES =
         {
-            ("Warrior", "heroes/glTF/Warrior.gltf"),
-            ("Wizard",  "heroes/glTF/Wizard.gltf"),
-            ("Rogue",   "heroes/glTF/Rogue.gltf"),
-            ("Cleric",  "heroes/glTF/Cleric.gltf"),
-            ("Ranger",  "heroes/glTF/Ranger.gltf"),
-            ("Monk",    "heroes/glTF/Monk.gltf"),
+            ("Warrior", "heroes/glTF/Warrior.glb"),
+            ("Wizard",  "heroes/glTF/Wizard.glb"),
+            ("Rogue",   "heroes/glTF/Rogue.glb"),
+            ("Cleric",  "heroes/glTF/Cleric.glb"),
+            ("Ranger",  "heroes/glTF/Ranger.glb"),
+            ("Monk",    "heroes/glTF/Monk.glb"),
         };
 
-        // Music (loop) + one-shot SFX the DM can play for everyone. Files under assets/games.
+        // Music (loop) + one-shot SFX the DM can play for everyone. Files under GameContent/games.
         private static readonly (string label, string url, bool loop)[] SOUNDS =
         {
             ("Deutschland", "dnd/deutschland.mp3", true),

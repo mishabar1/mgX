@@ -63,9 +63,9 @@ namespace MG.Server.GameFlows
 
         // Character-card art (themed): allies = resistance (up to 6), axis = spies (up to 4).
         private static readonly string[] ALLY =
-            { "ally-1-en.jpg", "ally-2-en.jpg", "ally-3-en.jpg", "ally-4-en.jpg", "ally-5.jpg", "ally-6-en.jpg" };
+            { "ally-1-en.webp", "ally-2-en.webp", "ally-3-en.webp", "ally-4-en.webp", "ally-5.webp", "ally-6-en.webp" };
         private static readonly string[] AXIS =
-            { "axis-1-en.jpg", "axis-2-en.jpg", "axis-3-en.jpg", "axis-4.jpg" };
+            { "axis-1-en.webp", "axis-2-en.webp", "axis-3-en.webp", "axis-4.webp" };
 
         public ResistanceGameFlow(GameData gameData) : base(gameData)
         {
@@ -507,7 +507,7 @@ namespace MG.Server.GameFlows
         // ============================ rendering (minimal 3D) ============================
         // The real interface is the per-player HTML console. In the 3D scene we simply lay the
         // game's map/tableau flat on the table as a backdrop.
-        private AssetData MapAsset() => addAsset(new TokenAssetData("resistance/map.png"));
+        private AssetData MapAsset() => addAsset(new TokenAssetData("resistance/map.webp"));
 
         private void Render()
         {
@@ -525,21 +525,21 @@ namespace MG.Server.GameFlows
         // =====================================================================================
         private static string A(string file) => "resistance/" + file;   // relative asset path (client prepends its games base)
 
-        // Centres of the mission hexes 01..05, in PERCENT of map.png (measured on the art).
+        // Centres of the mission hexes 01..05, in PERCENT of map.webp (measured on the art).
         private static readonly (double x, double y)[] HEX =
             { (11.5, 51.5), (19.0, 16.5), (55.3, 27.5), (41.5, 73.5), (86.5, 39.0) };
 
         // The mission map with server-positioned markers layered on top ("item over item"):
-        // target.png = the mission being played NOW, x.png (allied) = succeeded, a.png (axis) = failed.
+        // target.webp = the mission being played NOW, x.webp (allied) = succeeded, a.webp (axis) = failed.
         private UiNode MapNode()
         {
-            var map = UiNode.Image(A("map.png"), null, "full");
+            var map = UiNode.Image(A("map.webp"), null, "full");
             var res = Results;
             bool over = GameData.Attributes.ContainsKey("over");
             for (int m = 1; m <= 5; m++)
             {
-                if (m <= res.Count) map.WithOverlay(A(res[m - 1] == "S" ? "x.png" : "a.png"), HEX[m - 1].x, HEX[m - 1].y, 12);
-                else if (m == MissionNum && !over) map.WithOverlay(A("target.png"), HEX[m - 1].x, HEX[m - 1].y, 13.5);
+                if (m <= res.Count) map.WithOverlay(A(res[m - 1] == "S" ? "x.webp" : "a.webp"), HEX[m - 1].x, HEX[m - 1].y, 12);
+                else if (m == MissionNum && !over) map.WithOverlay(A("target.webp"), HEX[m - 1].x, HEX[m - 1].y, 13.5);
             }
             return map;
         }
@@ -613,8 +613,8 @@ namespace MG.Server.GameFlows
                 s.Add(TeamListNode());
                 if (!GameData.Attributes.ContainsKey("vote:" + id))
                     s.Add(UiNode.Row(
-                        UiNode.Button("Approve", nameof(Vote), new() { { "vote", "approve" } }, A("support-en.jpg"), "ok votebtn"),
-                        UiNode.Button("Reject", nameof(Vote), new() { { "vote", "reject" } }, A("reject-en.jpg"), "no votebtn")));
+                        UiNode.Button("Approve", nameof(Vote), new() { { "vote", "approve" } }, A("support-en.webp"), "ok votebtn"),
+                        UiNode.Button("Reject", nameof(Vote), new() { { "vote", "reject" } }, A("reject-en.webp"), "no votebtn")));
                 else
                     s.Add(UiNode.Note($"You voted {Attr("vote:" + id)}. Waiting… ({VoteCount()}/{n} voted)"));
             }
@@ -625,8 +625,8 @@ namespace MG.Server.GameFlows
                 bool onTeam = Team.Contains(id);
                 if (onTeam && !GameData.Attributes.ContainsKey("mcard:" + id))
                 {
-                    var btns = new List<UiNode> { UiNode.Button("Support", nameof(Mission), new() { { "card", "success" } }, A("succeed-en.jpg"), "ok votebtn") };
-                    if (IsSpy(id)) btns.Add(UiNode.Button("Sabotage", nameof(Mission), new() { { "card", "fail" } }, A("fail-en.jpg"), "no votebtn"));
+                    var btns = new List<UiNode> { UiNode.Button("Support", nameof(Mission), new() { { "card", "success" } }, A("succeed-en.webp"), "ok votebtn") };
+                    if (IsSpy(id)) btns.Add(UiNode.Button("Sabotage", nameof(Mission), new() { { "card", "fail" } }, A("fail-en.webp"), "no votebtn"));
                     s.Add(UiNode.Row(btns.ToArray()));
                 }
                 else if (onTeam) s.Add(UiNode.Note($"Card submitted. Waiting… ({MissionCount()}/{Team.Count})"));

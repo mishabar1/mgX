@@ -11,7 +11,7 @@ namespace MG.Server.GameFlows
     // =====================================================================================
     // SMALL WORLD — full core rules, 2..5 players, server-authoritative.
     //
-    //  * The BOARD is ONE token item (the scanned map, downscaled: smallworld/map_N.jpg).
+    //  * The BOARD is ONE token item (the scanned map, downscaled: smallworld/map_N.webp).
     //    Regions are pure SERVER data, loaded from GameContent/games/smallworld/regions_N.json
     //    (produced by the offline segmentation pipeline: id, terrain, symbols, adjacency,
     //    isBorder, and a centre point in PERCENT of the image). Everything clickable is a
@@ -208,9 +208,9 @@ namespace MG.Server.GameFlows
                 new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
                     .AddAttribute("type", "p" + (i + 1)).SetCameraPosition(0, 36, 22).SetAvatarPosition(0, 0, 34);
             // pre-register the art so a persisted game always resolves its assets
-            for (int n = 2; n <= 5; n++) Img($"map_{n}.jpg");
-            foreach (var r in RACES) { Img($"races/{r.Key}.png"); Img($"races/{r.Key}_declined.png"); }
-            foreach (var p in POWERS) Img($"powers/{p.Key}.png");
+            for (int n = 2; n <= 5; n++) Img($"map_{n}.webp");
+            foreach (var r in RACES) { Img($"races/{r.Key}.webp"); Img($"races/{r.Key}_declined.webp"); }
+            foreach (var p in POWERS) Img($"powers/{p.Key}.webp");
             return Task.CompletedTask;
         }
 
@@ -807,7 +807,7 @@ namespace MG.Server.GameFlows
             // felt + the board itself (ONE token item; regions are server data)
             addItem(Assets.MAT).SetPosition(0, -0.4, 0).SetScale(MAPW + 10, 0.3, mh + 10)
                 .AddAttribute("tint", "0x14281c");
-            addItem(Img($"map_{MapPlayers}.jpg")).SetPosition(0, 0, 0).SetScale(MAPW, 1, mh)
+            addItem(Img($"map_{MapPlayers}.webp")).SetPosition(0, 0, 0).SetScale(MAPW, 1, mh)
                 .AddAttribute("board", "1");
 
             // Camera pulls back far enough to frame the whole board for every seat.
@@ -959,8 +959,8 @@ namespace MG.Server.GameFlows
                             int price = i;
                             bool can = purse >= price;
                             var row = UiNode.Row(
-                                UiNode.Image($"smallworld/races/{race.Key}.png", 54),
-                                UiNode.Image($"smallworld/powers/{pow.Key}.png", 54),
+                                UiNode.Image($"smallworld/races/{race.Key}.webp", 54),
+                                UiNode.Image($"smallworld/powers/{pow.Key}.webp", 54),
                                 UiNode.Col(
                                     UiNode.Text_($"{pow.Name} {race.Name}", "ffffff", 16, "big"),
                                     UiNode.Text_($"{race.Tokens + pow.Tokens} tokens"
@@ -1018,8 +1018,8 @@ namespace MG.Server.GameFlows
             {
                 var r = R(RaceOf(id)); var p = P(PowerOf(id));
                 kids.Add(UiNode.Row(
-                    UiNode.Image($"smallworld/races/{r.Key}.png", 44),
-                    UiNode.Image($"smallworld/powers/{p.Key}.png", 44),
+                    UiNode.Image($"smallworld/races/{r.Key}.webp", 44),
+                    UiNode.Image($"smallworld/powers/{p.Key}.webp", 44),
                     UiNode.Col(UiNode.Text_($"{p.Name} {r.Name}", "ffffff", 15, "big"),
                                UiNode.Text_($"{Num("hand:" + id)} in hand · "
                                             + $"{ActiveRegions(id).Count()} regions", "94a3b8", 13))));
@@ -1028,7 +1028,7 @@ namespace MG.Server.GameFlows
             {
                 var dr = R(Attr("drace:" + id));
                 kids.Add(UiNode.Row(
-                    UiNode.Image($"smallworld/races/{dr.Key}_declined.png", 34),
+                    UiNode.Image($"smallworld/races/{dr.Key}_declined.webp", 34),
                     UiNode.Text_($"{dr.Name} in decline · {DeclinedRegions(id).Count()} regions", "94a3b8", 13)));
             }
             if (kids.Count == 0) kids.Add(UiNode.Note("No race yet — pick a combo."));

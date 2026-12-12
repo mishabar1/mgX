@@ -17,7 +17,7 @@ namespace MG.Server.GameFlows
             // Wooden 8x8 checkerboard (grid + wooden frame) as a flat textured tile. Scale is
             // applied to the board ITEM (a TOKEN renders as a 1x1 tile) → an 8x8 grid inside a
             // 1-unit frame that carries the turn / score text.
-            internal static AssetData BOARD = new TokenAssetData("checkers/board.png");
+            internal static AssetData BOARD = new TokenAssetData("checkers/board.webp");
             // A true round disc, reused for men, kings' crowns, and move markers (scale + tint).
             internal static AssetData PIECE = new CylinderAssetData("disc") { Scale = new V3(1) };
             internal static AssetData TURN_TEXT = new Text3dAssetData("turn");

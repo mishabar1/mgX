@@ -10,9 +10,9 @@ namespace MG.Server.GameFlows
     {
         internal class Assets
         {
-            //internal static AssetData BOARD = new TokenAssetData("BOARD", "ticktacktoe/board.png");
+            //internal static AssetData BOARD = new TokenAssetData("BOARD", "ticktacktoe/board.webp");
             internal static AssetData BOARD = new ObjectAssetData("ticktacktoe/board.glb") { Scale = new V3(3) };
-            internal static AssetData HOVER = new ObjectAssetData("ticktacktoe/hover.gltf") { Scale = new V3(0.8) };
+            internal static AssetData HOVER = new ObjectAssetData("ticktacktoe/hover.glb") { Scale = new V3(0.8) };
             internal static AssetData X = new ObjectAssetData( "ticktacktoe/x.glb");
             internal static AssetData O = new ObjectAssetData( "ticktacktoe/o.glb");
 
