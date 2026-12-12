@@ -41,6 +41,9 @@ import { GAMES_BASE } from './mg.three';
 // and sized from its frustum, then docked to the edges of the view; in VR they ride the player's
 // hand, where screen edges mean nothing. The SERVER only names an edge, per panel, via
 // UiNode.Panel(dock, ...) — 'right' (the default) | 'left' | 'top' | 'bottom'.
+// On an upright screen (a phone held in portrait) there is no room for a side column, so the
+// panels become full-width sheets instead: 'top' ones under the top edge, the rest above the
+// bottom edge (see placePortrait).
 //
 // There is deliberately no world-anchored placement: nothing has asked for a panel pinned to the
 // table rather than the view, and an unused second placement mode is a second thing to keep
@@ -378,6 +381,10 @@ interface PanelSpec {
 const HUD_DIST = 2;
 /** How wide a panel is when carried in VR, in metres. */
 const HAND_WIDTH = 0.42;
+/** Height of the app's HTML chrome at the top of the game view (toolbar row + magnifier button), in CSS px. */
+const PORTRAIT_TOP_CHROME_PX = 92;
+/** How far up the 3D view moves on an upright screen while a bottom sheet is showing: a fifth of its height. */
+const PORTRAIT_VIEW_SHIFT = 0.2;
 /** How tall a hand-carried panel may get before it scrolls, in metres. */
 const HAND_MAX_HEIGHT = 0.30;
 
@@ -500,6 +507,13 @@ function setMaxHeightPx(p: Pane, v: number) {
   if (!isFinite(v) || v <= 0 || Math.abs(v - p.maxHPx) < 0.5) return;
   p.maxHPx = v;
   p.root.setProperties({ maxHeight: v });
+}
+
+/** And for the authored width, which differs between a landscape and a portrait view. */
+function setWidthPx(p: Pane, v: number) {
+  if (p.wPx === v) return;
+  p.wPx = v;
+  p.root.setProperties({ width: v });
 }
 
 /**
@@ -719,7 +733,7 @@ export class MgPanel3d {
       }
     }
 
-    if (!specs.length) { this.clear(); this.group.visible = false; return false; }
+    if (!specs.length) { this.clear(); this.setViewShift(0); this.group.visible = false; return false; }
     this.group.visible = true;
 
     // Rebuild PER PANEL, not per screen. A click usually changes one panel (the DM's die roll does
@@ -955,6 +969,7 @@ export class MgPanel3d {
     this.placeWorld();
 
     const screenPanes = this.panes.filter(p => p.anchor === 'screen');
+    if (!screenPanes.length || this.attachedTo) this.setViewShift(0);
     if (!screenPanes.length) return;
 
     if (this.attachedTo) { this.placeOnHand(screenPanes); return; }
@@ -966,6 +981,9 @@ export class MgPanel3d {
     if (!cam?.isPerspectiveCamera) return;
     const viewH = 2 * HUD_DIST * Math.tan((cam.fov * Math.PI / 180) / 2);   // world height at that depth
     const viewW = viewH * cam.aspect;
+    if (cam.aspect < 1) { this.placePortrait(screenPanes, viewW, viewH); return; }
+    this.setViewShift(0);
+    for (const p of screenPanes) setWidthPx(p, widthFor(p.dock));
     const margin = viewW * 0.015;
     const gap = viewH * 0.02;
 
@@ -1023,6 +1041,64 @@ export class MgPanel3d {
         }
         p.group.position.set(x, y, -HUD_DIST);
         p.group.rotation.set(0, 0, 0);
+      }
+    }
+  }
+
+  /** How far the 3D view is pushed up, as a fraction of its height (0 = not at all). */
+  private viewShift = 0;
+  private setViewShift(s: number) {
+    if (s === this.viewShift) return;
+    this.viewShift = s;
+    const cam = this.mgThree.camera as THREE.PerspectiveCamera;
+    if (!cam?.isPerspectiveCamera) return;
+    // In units of the view's own height, so it holds at any canvas size. The width has to be the
+    // aspect: setViewOffset() overwrites camera.aspect with fullWidth / fullHeight.
+    if (s) cam.setViewOffset(cam.aspect, 1, 0, s, cam.aspect, 1); else cam.clearViewOffset();
+  }
+
+  /**
+   * An upright screen: every panel is a sheet as wide as the view. A side column there would be
+   * 30% of a phone's width - a 520px panel squeezed into about 115 - and nobody can read that.
+   *
+   * 'top' panels stack under the top edge, below the app's own toolbar; all the others stack
+   * above the bottom edge. Both in the order the game listed them. Every panel is laid out at
+   * the side-panel width, wide strips included, so one authored px is the same size everywhere
+   * and a strip's rows wrap instead of shrinking.
+   *
+   * The bottom sheets cover the lower part of the view, which is where the table's centre is. So
+   * while there is one, the whole 3D view is pushed up (setViewShift) and the table sits in the
+   * part of the screen that is still free.
+   */
+  private placePortrait(panes: Pane[], viewW: number, viewH: number) {
+    this.setViewShift(panes.some(p => p.dock !== 'top') ? PORTRAIT_VIEW_SHIFT : 0);
+    // The panels hang off the camera, so the push moves them too. Take it back out.
+    const shift = this.viewShift * viewH;
+    const margin = viewW * 0.03;
+    const gap = viewH * 0.01;
+    const px = (viewW - 2 * margin) / PANEL_PX_SIDE;
+    // The toolbar and the magnifier button are HTML over the top of the canvas.
+    const canvasH = this.mgThree.renderer?.domElement?.clientHeight || 1;
+    const chrome = viewH * Math.min(0.2, PORTRAIT_TOP_CHROME_PX / canvasH);
+
+    for (const top of [true, false]) {
+      const group = panes.filter(p => (p.dock === 'top') === top);
+      if (!group.length) continue;
+      // What the stack may cover, shared between its panels. More content than that scrolls.
+      const allowH = viewH * (top ? 0.25 : 0.45) / group.length;
+      for (const p of group) {
+        setWidthPx(p, PANEL_PX_SIDE);
+        setPixelSize(p, px);
+        setMaxHeightPx(p, allowH / p.px);
+      }
+      const height = (p: Pane) => Math.min((measuredHeightPx(p) ?? p.maxHPx) * p.px, allowH);
+      const total = group.reduce((a, p) => a + height(p), 0) + gap * (group.length - 1);
+      let cursor = top ? viewH / 2 - chrome : -viewH / 2 + margin + total;   // the stack's top edge
+      for (const p of group) {
+        const h = height(p);
+        p.group.position.set(0, cursor - h / 2 - shift, -HUD_DIST);
+        p.group.rotation.set(0, 0, 0);
+        cursor -= h + gap;
       }
     }
   }

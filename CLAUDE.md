@@ -21,7 +21,9 @@ generic renderer would be rewritten — no game would change.
   button actions via `executeActionArgs`. The panel is real geometry in the scene, not HTML — a DOM
   overlay is invisible to a headset, so this is what makes every game's UI work in VR unchanged.
   Where each panel sits is the CLIENT's business; the server only names an edge, per panel, with
-  `UiNode.Panel(dock, …)` where dock = `right` (default) | `left` | `top` | `bottom`. The optional
+  `UiNode.Panel(dock, …)` where dock = `right` (default) | `left` | `top` | `bottom`. On an upright
+  screen (a phone in portrait) the client turns them into full-width sheets: `top` under the top
+  edge, the others above the bottom edge. The optional
   `panelMode` attribute (`full` | `side`) is only a hint to trim the app's own bottom chrome for a
   content-heavy panel — it no longer changes the panel's layout.
   Rebuilt every action via the `BaseGameFlow.RefreshScreens()` hook (override it per game).
