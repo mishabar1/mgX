@@ -1045,6 +1045,14 @@ export class MgGame{
     if (new_game.attributes) this.gameData.attributes = new_game.attributes;
     this.refreshDefenderBadges();
 
+    // keep every seat's panel tree current. The panel is drawn again from gameData whenever a model
+    // finishes loading or a panel widget changes locally, and without this it went back to the
+    // tree the page was loaded with - the panel showed an old phase of the game.
+    forEach(new_game.players, (p: PlayerData) => {
+      const seat = find(this.gameData.players, x => x.id === p.id);
+      if (seat) seat.screen = p.screen;
+    });
+
     // server may re-position the camera mid-game (e.g. pull back over a growing board)
     this.applyServerCamera(new_game);
 
