@@ -418,12 +418,15 @@ namespace MG.Server.GameFlows
         // background AI-timer tick can't interleave with a SignalR action and corrupt state.
         private readonly System.Threading.SemaphoreSlim _turnLock = new(1, 1);
 
-        // Snapshots taken just before each real move, for undo/takeback. The full history is
-        // kept so you can undo repeatedly, all the way back to the start of the game.
+        // Snapshots taken just before each real move, for undo/takeback: the last UndoDepth of
+        // them. You can undo repeatedly, that many moves back, and a long game's history does not
+        // go on growing in memory.
+        private const int UndoDepth = 100;
         private readonly List<GameData> _undo = new();
         protected void SaveUndoPoint()
         {
             _undo.Add(GameData.DeepCopy());
+            if (_undo.Count > UndoDepth) _undo.RemoveAt(0);
         }
 
         /// <summary>

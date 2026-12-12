@@ -179,7 +179,7 @@ Bonus bug: `mg.game.ts:1369-1370` removes the `'click'` listener twice instead o
 `UndoLastMove` restores only `Table, Attributes, Winners, CurrentTurnId, GameStatus` — not `player.Hand`/`Table`/`Screen` — and never calls `RefreshScreens()`, so panels stay pre-undo for every game that overrides it. **Catan, Carcassonne, Splendor, ONW and D&D never call `SaveUndoPoint()` at all**, so the undo button is a silent no-op there. Small World saves 8 undo points but has no `AfterUndo()`.
 
 ### 5.9 🟡 Unbounded memory
-`_undo` keeps one full `GameData` copy per undoable move for as long as the game is in memory (by design: undo goes all the way back to the start). `mgThree.animationMixers` is append-only. Nothing trims.
+`mgThree.animationMixers` is append-only: a mixer stays in the list after its model is gone. (`_undo` is capped: the last 100 moves, `UndoDepth` in `BaseGameFlow.cs`.)
 
 ### 5.10 🟡 A broken dev/prod split
 `environment.development.ts:3` hardcodes `production: true`, so there's no runtime dev/prod distinction; budgets are raised to 100 MB; there's no lazy loading; and `debug-view.component.ts:61` ships a live `debugger` statement.
