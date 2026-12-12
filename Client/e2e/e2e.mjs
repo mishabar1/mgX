@@ -472,6 +472,26 @@ async function main() {
                `${seatsWithScreen(redactedPush).length}/${seatCount} panels, ${roleKeys(redactedPush).length}/${seatCount} roles`);
   }
 
+  // --------------------------------------------------------------- presence
+  // A pose (pointer / head / hands) is not game state: the hub stores nothing and only passes it
+  // on to the OTHER connections watching that game.
+  section('presence: a pose reaches the other watchers of that game, and nobody else');
+  const gP = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'TIK_TAK_TOE' }, alice.token)).json;
+  const poses = { sender: [], watcher: [], outsider: [] };
+  A2.c.on('Presence', p => poses.sender.push(p));
+  B.c.on('Presence', p => poses.watcher.push(p));
+  C.c.on('Presence', p => poses.outsider.push(p));
+  await A2.c.invoke('WatchGame', gP.id);
+  await B.c.invoke('WatchGame', gP.id);
+  await A2.c.invoke('Presence', gP.id, { seat: 'seat-1', ptr: [1, 2, 3] });
+  await sleep(400);
+  ok('another watcher of the game receives it, unchanged',
+     poses.watcher.length === 1 && poses.watcher[0].seat === 'seat-1' && poses.watcher[0].ptr?.join() === '1,2,3',
+     JSON.stringify(poses.watcher).slice(0, 120));
+  ok('the sender does not get its own pose back', poses.sender.length === 0, `got ${poses.sender.length}`);
+  ok('a connection that is not watching the game gets nothing', poses.outsider.length === 0, `got ${poses.outsider.length}`);
+  await api('/api/Game/DeleteGame', 'POST', { gameId: gP.id }, alice.token);
+
   // ----------------------------------------------------------------- assets
   // A game hands the client relative asset paths. A path with no file behind it is a piece that
   // never appears or a sound that never plays, and nothing else reports it. So: start every game

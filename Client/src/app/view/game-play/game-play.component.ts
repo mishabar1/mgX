@@ -15,6 +15,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 // import {InteractionManager} from 'three.interactive';
 import {SignalrService} from '../../services/SignalrService';
 import {MgPanel3d, PanelSource} from '../../bl/mg.panel3d';
+import {MgPresence} from '../../bl/mg.presence';
 import { HttpClient } from '@angular/common/http';
 import {DALService} from '../../dal/dal.service';
 import {GameData} from '../../entities/game.data';
@@ -141,6 +142,10 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
       }
     });
 
+    // Live presence: the other players' pointers, heads and hands (mg.presence.ts).
+    this.signalRService.hubConnection?.off('Presence');
+    this.signalRService.hubConnection?.on('Presence', pose => this.presence?.receive(pose));
+
     this.signalRService.hubConnection?.off('GameUpdated');
     this.signalRService.hubConnection?.on('GameUpdated', data => {
       console.log('GameUpdated', data);
@@ -261,6 +266,8 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
   ngOnDestroy(): void {
     this.signalRService.hubConnection?.off('GameUpdated');
     this.signalRService.hubConnection?.off('GameDeleted');
+    this.signalRService.hubConnection?.off('Presence');
+    if (this.presence) { this.mgThree?.removeFrameHook(this.presence.tick); this.presence.dispose(); }
     this.signalRService.unwatchGame(this.gameId);
     this.voice.leave();   // drop out of the voice call when leaving the game view
     this.disposePanel3d();   // unregister the in-scene panel's clickables before the scene goes
@@ -302,6 +309,11 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
       this.mgThree=new MgThree();
       this.mgThree.initThree(this.rendererContainer.nativeElement,()=>{
         this.mgGame.loadGame(this.mgThree,this.generalService.User!);
+        this.presence = new MgPresence(this.mgThree,
+          () => this.mgGame?.playerData?.id || '',
+          seatId => this.mgGame.seatTint(seatId),
+          pose => this.signalRService.sendPresence(this.gameId!, pose));
+        this.mgThree.addFrameHook(this.presence.tick);
         this.setupServerPanel();   // generic server-driven panel: renders PlayerData.Screen for any game
       });
     });
@@ -319,6 +331,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
   // tomorrow and only mg.panel3d.ts is rewritten; the games never change.
   private panelSeatId = '';
   private panel3d?: MgPanel3d;
+  private presence?: MgPresence;
 
   // The control panel is drawn IN THE SCENE (see mg.panel3d.ts), so there is no HTML to build here
   // any more — this just kicks off the first panel render.

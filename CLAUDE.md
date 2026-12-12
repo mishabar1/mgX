@@ -72,6 +72,13 @@ the client prepends the base. Adding a game's assets = drop files in `GameConten
 no client rebuild. Only generic client render assets stay in the client: `src/assets/fonts` (3D-text
 font) and `src/assets/skyboxes`. Angular's build ignores `src/assets/games|heads` (see `angular.json`).
 
+### Live presence
+Where the other players' pointers, heads and hands are right now. NOT game state: nothing is
+stored and no game flow sees it. A client sends its pose to the hub (`NotificationHub.Presence`),
+which only relays it to the others watching that game; `bl/mg.presence.ts` sends mine (ten times
+a second, when it changed) and draws theirs in the seat's colour - on a screen the point of the
+table under the mouse or finger, in a headset the head and both hands.
+
 ### Asset formats
 Players download every asset a game uses - on a phone too - so game art ships in web formats only:
 - **Images** (cards, tiles, boards, maps): `.webp`. From a PNG: quality 90, or lossless when that

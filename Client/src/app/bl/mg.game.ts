@@ -331,7 +331,13 @@ export class MgGame{
 
   // The colour to tint the head: resolve the name's colour word(s) as a CSS colour when
   // possible (so "Chartreuse Fox" is literally chartreuse), else a stable hash of the name.
-  nameColor(p: PlayerData): number {
+  /** A seat's colour, for anything drawn on that player's behalf (live presence). */
+  seatTint(seatId: string): number {
+    const p = find(this.gameData?.players, x => x.id === seatId);
+    return p ? this.nameColor(p) : 0xffffff;
+  }
+
+    nameColor(p: PlayerData): number {
     const parts = (p.name || '').trim().split(/\s+/);
     const colorWord = parts.slice(0, -1).join('');       // everything but the animal
     const css = this.cssColorToHex(colorWord);

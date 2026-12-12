@@ -153,6 +153,12 @@ export class SignalrService {
     this.send("ExecuteAction", data);
   }
 
+  // Live presence (mg.presence.ts): my pointer / head / hands, relayed to the others in the game.
+  // Sent ten times a second, so while the connection is down it is dropped without a word.
+  sendPresence(gameId: string, pose: any) {
+    if (this.hubConnection?.state === 'Connected') this.send('Presence', gameId, pose);
+  }
+
   // Invoke an action from a UI (the DM console) with key/value params instead of a clicked
   // 3D item — server reads these from ExecuteActionData.args.
   executeActionArgs(gameId: string, playerId: string, actionId: string, args: {[k: string]: string}) {

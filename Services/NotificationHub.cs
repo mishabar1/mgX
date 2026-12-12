@@ -186,6 +186,15 @@ namespace MG.Server.Services
         }
 
         // ============================================================
+        // Live presence: where a player's pointer, head and hands are right now.
+        // NOT game state. Nothing is stored and no rule reads it - the hub only passes a pose on
+        // to everyone else watching the same game. What a pose holds is the client's business
+        // (Client/src/app/bl/mg.presence.ts).
+        // ============================================================
+        public Task Presence(string gameId, object pose)
+            => Clients.OthersInGroup(DataRepository.GameGroup(gameId)).SendAsync("Presence", pose);
+
+        // ============================================================
         // Voice chat (WebRTC) signaling.
         // The hub only RELAYS the WebRTC handshake between browsers — the audio itself
         // flows peer-to-peer, never through the server. One "voice room" per game.
