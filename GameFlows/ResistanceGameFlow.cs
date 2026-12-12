@@ -1,11 +1,15 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using MG.Server.Controllers;
 using MG.Server.Database;
 using MG.Server.Entities;
+using MG.Server.Services;
 
 namespace MG.Server.GameFlows
 {
@@ -140,6 +144,10 @@ namespace MG.Server.GameFlows
         [GameAction] public async Task Mission(ExecuteActionData d)      { DoMission(d.Player!.Id, Arg(d, "card") == "fail"); await Task.CompletedTask; }
 
         // ============================ AI ============================
+        // A bot decides three things: the team it proposes as leader, its vote, and (a spy on a
+        // mission) its card. With a language model switched on (Services/Llm.cs) the model
+        // decides, knowing exactly what that seat knows and nothing more; without one, or when
+        // it is late or answers nonsense, the built-in rules below decide. Bots do not talk.
         public override bool IsAITurn(PlayerData player)
         {
             if (GameData.Attributes.ContainsKey("over")) return false;
@@ -154,30 +162,163 @@ namespace MG.Server.GameFlows
             }
         }
 
-        public override async Task<bool> PlayAI(PlayerData player, Random rnd)
+        /// <summary>What a bot thought, and the moment of the game it thought it about.</summary>
+        private sealed record Thought(string moment, JsonElement? answer);
+
+        // The moment a decision belongs to. If the game has moved on while the bot was thinking,
+        // the thought is dropped.
+        private string Moment() => $"{Phase}|{MissionNum}|{VoteTrack}|{Leader}|{Attr("team")}|{Attr("hist").Length}";
+
+        protected override Func<Task<object?>>? PrepareAI(PlayerData player)
+        {
+            if (!IsAITurn(player) || Phase == "reveal") return null;   // looking at one's role takes no thought
+            var id = player.Id;
+            string phase = Phase, moment = Moment();
+
+            // The question, if this is a decision the model makes. A loyal player on a mission
+            // has no choice to make.
+            string? question = null; object? schema = null;
+            var letters = Occupied().Select(Letter).ToArray();
+            if (Llm.On && phase == "team")
+            {
+                int size = TeamSize(Occupied().Count, MissionNum);
+                question = $"You are the leader of mission {MissionNum}. Choose exactly {size} players for the team (you may include yourself). "
+                         + "Answer as JSON: {\"why\": one short sentence, \"team\": the letters of the players you choose}.";
+                schema = Schema("team", new { type = "array", items = new { type = "string", @enum = letters } });
+            }
+            else if (Llm.On && phase == "vote")
+            {
+                question = $"Leader {Letter(Leader)} proposes this team for mission {MissionNum}: {string.Join(", ", Team.Select(Letter))}. Vote on it. "
+                         + "Answer as JSON: {\"why\": one short sentence, \"vote\": \"approve\" or \"reject\"}.";
+                schema = Schema("vote", new { type = "string", @enum = new[] { "approve", "reject" } });
+            }
+            else if (Llm.On && phase == "mission" && IsSpy(id))
+            {
+                var res = Results;
+                question = $"You are on the team of mission {MissionNum}: {string.Join(", ", Team.Select(Letter))}. Play your card in secret. "
+                         + $"If this mission succeeds the Resistance has {res.Count(r => r == "S") + 1} of the 3 it needs; if it fails the spies have {res.Count(r => r == "F") + 1} of 3"
+                         + (FailsNeeded(Occupied().Count, MissionNum) == 2 ? " (this mission fails only with two sabotage cards). " : ". ")
+                         + "Answer as JSON: {\"why\": one short sentence, \"card\": \"success\" or \"sabotage\"}.";
+                schema = Schema("card", new { type = "string", @enum = new[] { "success", "sabotage" } });
+            }
+            string brief = question == null ? "" : Brief(id) + "\n\n" + question;
+            int pause = Random.Shared.Next(900, 2600);   // nobody at a table answers in no time
+
+            return async () =>
+            {
+                var clock = Stopwatch.StartNew();
+                JsonElement? answer = question == null ? null : await Llm.Ask("resistance." + phase, Rules, brief, schema!);
+                if (clock.ElapsedMilliseconds < pause) await Task.Delay(pause - (int)clock.ElapsedMilliseconds);
+                return new Thought(moment, answer);
+            };
+        }
+
+        protected override async Task<bool> PlayAI(PlayerData player, Random rnd, object? thought)
         {
             await Task.CompletedTask;
             if (!IsAITurn(player)) return false;
             var id = player.Id;
+            JsonElement? answer = thought is Thought t && t.moment == Moment() ? t.answer : null;
             switch (Phase)
             {
                 case "reveal":
                     DoAck(id);
                     break;
                 case "team":
-                    GameData.Attributes["team"] = string.Join(",", AiPickTeam(id, rnd));
+                    GameData.Attributes["team"] = string.Join(",", TeamFrom(answer) ?? AiPickTeam(id, rnd));
                     DoPropose(id);
                     break;
                 case "vote":
-                    DoVote(id, AiVoteApprove(id, rnd));
+                    DoVote(id, Word(answer, "vote") switch { "approve" => true, "reject" => false, _ => AiVoteApprove(id, rnd) });
                     break;
                 case "mission":
-                    DoMission(id, AiSabotage(id, rnd));
+                    DoMission(id, IsSpy(id) && (Word(answer, "card") switch { "sabotage" => true, "success" => false, _ => AiSabotage(id, rnd) }));
                     break;
             }
             return true;
         }
 
+        // ---- what the model is told ----
+        private const string Rules =
+            "You are one of the players in a game of The Resistance, a hidden-role board game. You play to win for your own side.\n"
+          + "The game: some players are secretly spies, the rest are loyal to the Resistance. Spies know each other; a loyal player knows only their own role.\n"
+          + "There are up to five missions. Each round the leader proposes a team of the required size, then everyone votes on it at once: "
+          + "a strict majority approves it, otherwise the lead passes to the next player. Five rejected teams in a row and the spies win.\n"
+          + "An approved team plays cards in secret: a loyal player always plays success, a spy chooses success or sabotage. "
+          + "One sabotage fails the mission (where stated, two are needed). Three successful missions: the Resistance wins. Three failed: the spies win.\n"
+          + "Play like a strong human player. If you are loyal: work out who the spies are from the public record - who was on failed missions, "
+          + "who proposed and who approved those teams - and keep them off missions; a team that needs a fifth vote in a row must not be rejected. "
+          + "If you are a spy: you win only by failing three missions, so staying hidden is worth nothing once the Resistance wins. "
+          + "Propose and vote as a loyal player plausibly would and get a spy onto every mission you can. On a mission, sabotage unless there is a clear reason not to: "
+          + "another spy on the same team who will (two sabotage cards on one mission give both away), or a first mission where you would be the only suspect. "
+          + "When the Resistance already has two missions you must sabotage, or the game is lost.\n"
+          + "Answer with JSON only.";
+
+        private static object Schema(string field, object type) => new
+        {
+            type = "object",
+            properties = new Dictionary<string, object> { { "why", new { type = "string" } }, { field, type } },
+            required = new[] { "why", field },
+            additionalProperties = false,
+        };
+
+        // Players are named to the model by a letter, in seating order: names can repeat or be odd.
+        private string Letter(string id) => ((char)('A' + Math.Max(0, Occupied().IndexOf(id)))).ToString();
+
+        /// <summary>Everything this seat knows: its role, and the public record of the game so far.</summary>
+        private string Brief(string id)
+        {
+            var occ = Occupied();
+            int n = occ.Count;
+            var s = new StringBuilder();
+            s.AppendLine("Players, in seating order (the lead passes in this order): "
+                + string.Join(", ", occ.Select(x => Letter(x) + " " + Name(x) + (x == id ? " (you)" : ""))) + ".");
+            s.AppendLine(IsSpy(id)
+                ? $"You are {Letter(id)}. Your secret role: SPY. The spies are: {string.Join(", ", occ.Where(IsSpy).Select(Letter))}. Everyone else is loyal."
+                : $"You are {Letter(id)}. Your secret role: LOYAL. {SpyCount(n)} of the other players are spies; you do not know which.");
+            s.AppendLine("Team size for missions 1 to 5: " + string.Join(", ", Enumerable.Range(1, 5).Select(m => TeamSize(n, m)))
+                + (FailsNeeded(n, 4) == 2 ? ". Mission 4 fails only with two sabotages." : "."));
+
+            var results = Results;
+            s.AppendLine($"Score: {results.Count(r => r == "S")} missions succeeded (the Resistance wins at 3), {results.Count(r => r == "F")} failed (the spies win at 3).");
+            var record = Attr("hist").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            if (record.Length > 0) s.AppendLine("The record so far:");
+            foreach (var rec in record)
+            {
+                var f = rec.Split('|');
+                if (f[0] == "P")
+                {
+                    var votes = f[7].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => v.Split(':')).ToList();
+                    s.AppendLine($"- Mission {f[1]}: leader {Letter(f[2])} proposed {string.Join(", ", f[3].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Letter))}"
+                        + $" - {(f[4] == "1" ? "approved" : "rejected")} {f[5]}-{f[6]}"
+                        + $" (approve: {string.Join(", ", votes.Where(v => v[1] == "1").Select(v => Letter(v[0])))};"
+                        + $" reject: {string.Join(", ", votes.Where(v => v[1] == "0").Select(v => Letter(v[0])))}).");
+                }
+                else if (f[0] == "M")
+                    s.AppendLine($"- Mission {f[1]} outcome: {(f[2] == "1" ? "SUCCESS" : "FAILED")}, sabotage cards played: {f[3]}.");
+            }
+            s.Append($"Now: mission {MissionNum}. Teams rejected in a row in this round: {VoteTrack} of 5.");
+            return s.ToString();
+        }
+
+        // ---- reading the model's answer; anything unusable is null and the rules decide ----
+        private static string? Word(JsonElement? answer, string field)
+            => answer is JsonElement a && a.ValueKind == JsonValueKind.Object
+               && a.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        private List<string>? TeamFrom(JsonElement? answer)
+        {
+            if (answer is not JsonElement a || a.ValueKind != JsonValueKind.Object
+                || !a.TryGetProperty("team", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+            var occ = Occupied();
+            var team = list.EnumerateArray()
+                .Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : "")
+                .Select(l => l.Length == 1 ? l[0] - 'A' : -1)
+                .Where(i => i >= 0 && i < occ.Count).Select(i => occ[i]).Distinct().ToList();
+            return team.Count == TeamSize(occ.Count, MissionNum) ? team : null;
+        }
+
+        // ---- the built-in rules: what a bot does without a model ----
         // Leader picks a team of the required size, always including self. A SPY leader fills at
         // random (guaranteeing a spy on the mission). A RESISTANCE leader prefers the least-suspected
         // players (those not seen on a failed mission).

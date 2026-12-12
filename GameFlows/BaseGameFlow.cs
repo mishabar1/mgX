@@ -728,14 +728,37 @@ namespace MG.Server.GameFlows
         /// <summary>Play the AI's move (if any) and broadcast the result.</summary>
         public async Task RunAITurn(PlayerData player, Random rnd)
         {
+            // Thinking comes first and happens OUTSIDE the lock: asking a language model takes
+            // seconds, and the table must stay live meanwhile. What to think about is read under
+            // the lock, so the game cannot change under the reader.
+            Func<Task<object?>>? think;
+            await _turnLock.WaitAsync();
+            try { think = PrepareAI(player); }
+            finally { _turnLock.Release(); }
+            object? thought = think == null ? null : await think();
+
             await _turnLock.WaitAsync();
             try
             {
-                if (await PlayAI(player, rnd))
+                if (await PlayAI(player, rnd, thought))
                     await AfterAction();
             }
             finally { _turnLock.Release(); }
         }
+
+        /// <summary>
+        /// An AI that thinks before it moves (asks a language model, Services/Llm.cs): return the
+        /// thinking to do, as a function that touches nothing of the game - everything it needs is
+        /// read here, under the lock. Its result is handed to PlayAI. Null: move at once.
+        /// </summary>
+        protected virtual Func<Task<object?>>? PrepareAI(PlayerData player) => null;
+
+        /// <summary>
+        /// Make one AI move with what PrepareAI's function returned. The game may have moved on
+        /// while the AI was thinking: check it is still this player's turn, and that the thought
+        /// is about the game as it is now.
+        /// </summary>
+        protected virtual Task<bool> PlayAI(PlayerData player, Random rnd, object? thought) => PlayAI(player, rnd);
 
         /// <summary>Make one AI move. Returns true if a move was made.
         /// Default: pick a random clickable item and run its action.</summary>

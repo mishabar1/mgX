@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     environment:
       ConnectionStrings__DefaultConnection: Data Source=/data/mgx.db
+      # The OpenRouter key of the AI players. Kept in /opt/mgx/.env on the host, never in the
+      # repository; without it they play by their built-in rules.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     volumes:
       - mgx-data:/data
 

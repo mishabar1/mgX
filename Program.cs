@@ -12,6 +12,9 @@ using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// The language model AI players may ask (Services/Llm.cs). Off without OPENROUTER_API_KEY.
+MG.Server.Services.Llm.Configure(builder.Configuration);
+
 // Quiet the noisy EF Core SQL logging (every SELECT/UPDATE was printed at Info).
 // Only surface EF warnings/errors; the rest of the app keeps its default levels.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);

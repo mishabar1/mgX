@@ -482,8 +482,9 @@ async function main() {
     for (const seat of rFinal.attributes.order.split(',').slice(0, 2)) await actR('ToggleTeam', { seat });
     await actR('ProposeTeam', {});
   }
-  await sleep(4000);                               // the bots vote
+  // The bots propose and vote, each after a short pause of its own.
   let rv = await viewR();
+  for (let i = 0; i < 40 && !(rv.attributes.phase === 'vote' && texts(rv).includes('Voted 4/5')); i++) { await sleep(500); rv = await viewR(); }
   ok('while the table votes, nobody else\'s vote is on the wire', rv.attributes.phase === 'vote' && voteKeys(rv).length === 0,
      `phase ${rv.attributes.phase}, votes visible: ${JSON.stringify(voteKeys(rv))}`);
   await actR('Vote', { vote: 'approve' });

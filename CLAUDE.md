@@ -66,6 +66,18 @@ user (`UserData.Lang`, `POST /api/User/SetLang`) and is chosen on the games list
 - The client's own screens (login, games list, voice controls): `bl/i18n.service.ts`.
 - 3D games and their settings page are English, left to right, whatever the user's language.
 
+### AI players and the language model
+An AI seat is driven by an `AIAgent` timer that calls the flow: `IsAITurn`, then `RunAITurn`. A flow
+whose AI should think first overrides `PrepareAI` (read what the seat knows, under the game's lock,
+and return the thinking as a function) and `PlayAI(player, rnd, thought)` (apply the result, if the
+game is still where it was). The thinking runs outside the lock, so the table stays live.
+`Services/Llm.cs` is the language model, through OpenRouter: `Llm.Ask(task, system, user, schema)`
+returns JSON that keeps to the schema, or null (off, late, refused) - the flow always has rules of
+its own to fall back on. The key is the environment variable `OPENROUTER_API_KEY` (never in the
+repository; on the Droplet in `/opt/mgx/.env`); without it the model is off. The model is the
+setting `Llm:Model`. Every call is logged with its time, tokens and cost. The Resistance is the
+reference: a bot is told its own role and the public record, and answers with its team, vote or card.
+
 ### Adding a new game = server only
 1. `GameData.cs`: add a `GameTypeEnum` const.
 2. `BaseGameFlow.cs`: add a `GameCatalog()` line (button appears) + a `CreateGame()` / `PrettyName()` case;

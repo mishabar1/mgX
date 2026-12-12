@@ -1,6 +1,6 @@
 {
   "name": "mgx",
-  "version": "0.0.91",
+  "version": "0.0.92",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -8,7 +8,8 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "e2e": "node e2e/e2e.mjs",
-    "e2e:persistence": "node e2e/persistence.mjs"
+    "e2e:persistence": "node e2e/persistence.mjs",
+    "e2e:llm": "node e2e/llm.mjs"
   },
   "private": true,
   "dependencies": {

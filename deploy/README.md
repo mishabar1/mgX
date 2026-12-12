@@ -30,3 +30,12 @@ Ubuntu LTS image, paste `cloud-init.yml` as User data, then point the `mg.mishab
 The Droplet does not re-download these two files. After changing them, copy the new version to
 `/opt/mgx` on the Droplet and run `docker compose up -d` there. Caddy reads `Caddyfile` only when
 it starts, so after changing that file also run `docker compose restart caddy`.
+
+
+## The AI players' language model
+
+AI players ask a language model through OpenRouter when the container has `OPENROUTER_API_KEY`
+(`docker-compose.yml` passes it on from the host). The key lives only in `/opt/mgx/.env` on the
+Droplet, one line: `OPENROUTER_API_KEY=...` (`chmod 600`). After changing it:
+`cd /opt/mgx && docker compose up -d`. Without the key the AI players use their built-in rules.
+The server log says which at start (`[llm] on, model ...` / `[llm] off`) and logs every call.
