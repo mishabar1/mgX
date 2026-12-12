@@ -146,7 +146,7 @@ async function main() {
      ['assassin', 'morgana'].includes(at['char:' + order[1]]) ? !!at.aim : at.aim === order[1],
      `aim ${at.aim}, B is ${order[1]} (${at['char:' + order[1]]})`);
   ok('the holder of the Lady of the Lake is asked whom to examine', asked.some(a => a.user.includes('You hold the Lady of the Lake')));
-  ok('and is told afterwards what she showed', asked.some(a => a.user.includes('The Lady of the Lake showed you for certain')));
+  ok('and is told afterwards what she showed', asked.some(a => a.user.includes('The Lady of the Lake showed you: ')));
   await game.end();
 }
 

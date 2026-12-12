@@ -53,6 +53,8 @@ namespace MG.Server.Entities
     //   Vars     - CSS custom properties, e.g. { "x": "50%" } is --x: 50% on the element
     //   Id + Toggle - a node with Toggle = "<id>" shows / hides the node with that Id when
     //              clicked (it gets the class "open"). View state only: the server is not told.
+    //              Closing a node also closes what was opened inside it: the nodes whose Id is
+    //              its Id, a dot, and more ("mine" closes "mine.role").
     //   Disabled - a button that is shown but cannot be pressed
     //   "voice"  - where the platform's voice-chat controls go on this screen (without one they
     //              sit in a corner over the game)

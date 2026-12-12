@@ -294,3 +294,7 @@ button.rs-pl:active .rs-av { transform: scale(.94); }
 .rs-mine .rs-idcard { width: 110px; height: 138px; }
 .rs-mine .rs-idcard .ic { font-size: 60px; }
 .rs-mine .rs-big { font-size: 34px; }
+.rs-mine .rs-secret { width: 100%; }
+.rs-mine .rs-h1 { justify-content: center; text-align: center; }
+.rs-mine .rs-locked, .rs-mine .rs-role { gap: 10px; padding: 6px 0 4px; }
+.rs-mine .rs-locked { padding-top: 28px; }

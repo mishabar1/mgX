@@ -50,7 +50,8 @@ The server decides everything in both.
   one node becomes one element with the classes `t-<type>`, `s-<style keyword>` and the node's
   own `Class`. The look is the game's own stylesheet (`BaseGameFlow.Css`, a file under
   `GameContent/games/<game>/`); a game without one gets the plain look. `Vars` become CSS custom
-  properties; a node with `Toggle` opens and closes the node with that `Id` (view state only).
+  properties; a node with `Toggle` opens and closes the node with that `Id` (view state only; closing
+  `x` also closes `x.<anything>`).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
   (`Args["on"]`), `@back`, and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
@@ -158,4 +159,5 @@ A game that keeps secrets sets `HasHiddenInfo`. Each viewer then gets a copy of 
 `RedactFor` applied to it — on the SignalR push and on the REST fetch alike
 (`DataRepository.ViewFor`) — so another seat's role or cards are not on the wire at all.
 What a player was told in secret stays one tap away for the whole game: in The Resistance and Avalon the
-top line has a "my role" button that opens it again (`RoleFacts`, built for that viewer only).
+top line has a "my role" button that opens it again (`RoleFacts`, built for that viewer only). It opens
+locked, like at the start: first the warning that nobody else should see the screen, then the role.

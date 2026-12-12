@@ -131,6 +131,8 @@ export class Game2dComponent implements OnInit, OnDestroy {
     if (n.toggle) {
       ev.stopPropagation();
       if (!this.opened.delete(n.toggle)) this.opened.add(n.toggle);
+      // closing a node closes what was opened inside it (ids that continue its id after a dot)
+      else for (const id of [...this.opened]) if (id.startsWith(n.toggle + '.')) this.opened.delete(id);
       return;
     }
     if (!n.action || n.disabled) return;

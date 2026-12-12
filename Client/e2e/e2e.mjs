@@ -470,6 +470,7 @@ async function main() {
      `phase went ${phaseBefore} -> ${phaseAfter} (expected reveal -> team)`);
   ok('once seen, the role stays one tap away: a button and a sheet of the player\'s own',
      !texts(rBefore).includes('rs-mybtn') && texts(rFinal).includes('rs-mybtn') && texts(rFinal).includes('rs-mine'));
+  ok('and it opens locked: the warning first, the role after a second tap', texts(rFinal).includes('"toggle":"mine.role"') && texts(rFinal).includes('"id":"mine.role"'));
   ok('the acting player still sees their own role after the action',
      roleKeys(rFinal).includes('role:' + seatR.seatId), `roles: ${JSON.stringify(roleKeys(rFinal))}`);
   ok('and still sees no other seat\'s role', roleKeys(rFinal).length === 1, `roles: ${JSON.stringify(roleKeys(rFinal))}`);
@@ -659,6 +660,9 @@ async function main() {
           ok(`${tag}: she cannot be turned on a player who has used her`, (await view(alice)).attributes.phase === 'lady');
         }
         await act(holder, 'LadyLook', { seat: other.seat });
+        const asked = await view(other);
+        ok(`${tag}: the player she is turned on passes a loyalty card (${ladies})`, asked.attributes.phase === 'ladyPass' && actions(asked).includes('LadyPass') && !actions(await view(holder)).includes('LadyPass'));
+        await act(other, 'LadyPass', { card: evil[other.seat] ? 'good' : 'evil' });   // the wrong one: an ordinary player has no such choice
         const bystander = five.find(u => u !== holder && u !== other), hv = await view(holder), ov = await view(bystander);
         ok(`${tag}: her holder learns the true side of the player, in secret (${ladies})`,
            hv.attributes.phase === 'ladySeen' && hv.attributes['know:' + holder.seat]?.endsWith(other.seat + '=' + (evil[other.seat] ? '1' : '0'))

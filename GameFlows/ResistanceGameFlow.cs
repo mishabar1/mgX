@@ -198,7 +198,7 @@ namespace MG.Server.GameFlows
                          + "Answer as JSON: {\"why\": one short sentence, \"vote\": \"approve\" or \"reject\"}.";
                 schema = Schema("vote", new { type = "string", @enum = new[] { "approve", "reject" } });
             }
-            else if (Llm.On && phase == "mission" && IsSpy(id))
+            else if (Llm.On && phase == "mission" && CardRule(id) == "any")
             {
                 var res = Results;
                 question = $"You are on the team of mission {MissionNum}: {string.Join(", ", Team.Select(Letter))}. Play your card in secret. "
@@ -238,7 +238,7 @@ namespace MG.Server.GameFlows
                     DoVote(id, Word(answer, "vote") switch { "approve" => true, "reject" => false, _ => AiVoteApprove(id, rnd) });
                     break;
                 case "mission":
-                    DoMission(id, IsSpy(id) && (Word(answer, "card") switch { "sabotage" => true, "success" => false, _ => AiSabotage(id, rnd) }));
+                    DoMission(id, CardRule(id) == "any" && (Word(answer, "card") switch { "sabotage" => true, "success" => false, _ => AiSabotage(id, rnd) }));
                     break;
             }
             return true;
@@ -442,11 +442,14 @@ namespace MG.Server.GameFlows
             GameData.Attributes["phase"] = "team";
         }
 
+        /// <summary>The cards a seat may play on the mission: "any", or only "success" / only "fail".</summary>
+        protected virtual string CardRule(string id) => IsSpy(id) ? "any" : "success";
+
         protected void DoMission(string id, bool fail)
         {
             if (Phase != "mission" || !Team.Contains(id)) return;
             if (GameData.Attributes.ContainsKey("mcard:" + id)) return;
-            if (fail && !IsSpy(id)) fail = false;                          // resistance always supports
+            fail = CardRule(id) switch { "fail" => true, "success" => false, _ => fail };   // not everyone has a choice
             GameData.Attributes["mcard:" + id] = fail ? "fail" : "success";
 
             var team = Team;
@@ -665,6 +668,8 @@ namespace MG.Server.GameFlows
             protected virtual UiNode? LobbyOptions() => null;
             /// <summary>A screen for a phase this game does not have. Null: not mine.</summary>
             protected virtual List<UiNode?>? PhaseScreen(string phase) => null;
+            /// <summary>A class on a player's tile for something the whole table knows about that player.</summary>
+            protected virtual string TileClass(string id) => "";
             /// <summary>Why the game cannot start yet although enough players sit (shown on the start button). Null: it can.</summary>
             protected virtual string? StartBlocker(int players) => null;
             /// <summary>The player has opened their role, and the game is on: from then on it stays one tap away.</summary>
@@ -708,7 +713,7 @@ namespace MG.Server.GameFlows
             {
                 var p = action == null ? B("rs-pl") : Btn("rs-pl", "", action, new() { { "seat", id } });
                 p.Text = null;
-                p.Class = ("rs-pl " + (id == me ? "me " : "") + cls).Trim();
+                p.Class = string.Join(" ", new[] { "rs-pl", id == me ? "me" : "", TileClass(id), cls }.Where(x => x != ""));
                 return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", g.Name(id)));
             }
 
@@ -739,8 +744,9 @@ namespace MG.Server.GameFlows
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
                 frame.Add(Rules());
-                if (RoleSeen)   // the player's own role again, private: a sheet only they can open
-                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, RoleFacts().Prepend(Close("mine")).ToArray())).SetId("mine"));
+                if (RoleSeen)   // the player's own role again: a sheet only they can open, and it opens locked, like at the start
+                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, Close("mine"),
+                        B("rs-secret", null, Locked("mine.role"), B("rs-center rs-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
                 return new List<UiNode> { B(RootClass, null, frame) };
             }
 
@@ -867,21 +873,18 @@ namespace MG.Server.GameFlows
 
             // ---- the secret role: closed until the player opens it ----
             protected virtual List<UiNode?> Secret()
-            {
-                string name = g.Name(me!);
-                var open = Btn("rs-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles("role");
+                => new List<UiNode?> { Top(false), B("rs-secret", null, Locked("role"), RoleCard()).SetId("role") };
 
-                var locked = B("rs-center rs-locked", null,
-                    Label(string.Format(Tx("eyesOnly"), name)),
+            /// <summary>The closed side of the role: a warning, and the button that opens the node with that id.</summary>
+            protected UiNode Locked(string opens)
+                => B("rs-center rs-locked", null,
+                    Label(string.Format(Tx("eyesOnly"), g.Name(me!))),
                     Ic("lock", "rs-lock"),
                     UiNode.T("rs-h1", Tx("classified")),
                     UiNode.T("rs-p", L("Make sure no one is watching your screen. Reveal your role when you're ready.",
                                        "Убедитесь, что никто не смотрит на ваш экран. Откройте роль, когда будете готовы.",
                                        "ודא שאף אחד לא מסתכל על המסך שלך. חשוף את התפקיד כשתהיה מוכן.")),
-                    open);
-
-                return new List<UiNode?> { Top(false), B("rs-secret", null, locked, RoleCard()).SetId("role") };
-            }
+                    Btn("rs-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles(opens));
 
             // Everyone around the middle, the viewer at the bottom.
             protected UiNode Ring(Func<string, UiNode> tile, UiNode core)
@@ -1035,8 +1038,8 @@ namespace MG.Server.GameFlows
                     UiNode.T("rs-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
                     UiNode.T("rs-p", Tx("cardHelp"))).Add(progress));
                 s.Add(B("rs-pair cards", null,
-                    Tile("yes", "check", Tx("success"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != ""),
-                    Tile("no", "x", Tx("sabotage"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || !g.IsSpy(me!))));
+                    Tile("yes", "check", Tx("success"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != "" || g.CardRule(me!) == "fail"),
+                    Tile("no", "x", Tx("sabotage"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || g.CardRule(me!) == "success")));
                 s.Add(UiNode.T("rs-foot-note", played == ""
                     ? L("Cards are shuffled before the reveal", "Карты перемешиваются перед вскрытием", "הקלפים מעורבבים לפני החשיפה")
                     : L("Card played. Waiting for the rest of the team.", "Карта сыграна. Ждём остальных.", "הקלף שוחק. ממתינים לשאר הצוות.")));

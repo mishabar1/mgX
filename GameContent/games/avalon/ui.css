@@ -41,3 +41,13 @@
 .rs.av .ic-res { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3zM8 9l2 2 2-3 2 3 2-2v5.5H8V9z'/%3E%3C/svg%3E"); }
 .rs.av .ic-spy { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 22 12 12 22 2 12 12 2zm0 5c-2 2.5-2 7.5 0 10 2-2.5 2-7.5 0-10z'/%3E%3C/svg%3E"); }
 
+
+/* ---- the Lancelots' allegiance cards, one per quest; the Revealer once he is known ---- */
+.rs-optbox .rs-label { margin-top: 4px; }
+.rs-alleg { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.rs-al { width: 26px; height: 22px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--mute); }
+.rs-al.switch { color: var(--amber); border-color: var(--amber); }
+.rs-al.none { color: var(--faint); border-style: dashed; }
+.rs-al.cur { box-shadow: 0 0 0 2px rgba(230, 184, 74, .25); }
+.rs-pl.revealed .rs-av { border-color: var(--red); box-shadow: 0 0 0 2px rgba(239, 68, 68, .25); }
+.rs-pl.revealed .rs-pl-n { color: var(--red); }
