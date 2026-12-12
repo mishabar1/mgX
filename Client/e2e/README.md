@@ -38,13 +38,14 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | routing isolation | a watcher of game A gets A and nothing else; a watcher of B gets nothing from A |
 | lobby | no list ping on a mid-game move; still pinged on create and delete |
 | authorization | a user still cannot act on someone else's seat |
-| redaction (Resistance) | own role visible, other seats' roles/cards absent, only own panel sent |
+| redaction (Resistance) | own role visible, other seats' roles absent; the viewer gets a 2D screen and no seat carries a panel |
 | redaction (REST) | same over `GetGameByID`, as the player / as an outsider / anonymous |
 | games list | no item tree, no assets, no secrets in `GetGamesList` |
 | redaction (ONW) | card attributes absent from **everyone**, own seat included |
 | reconnect | a fresh connection re-watches and receives updates again |
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
 | presence | a pose is relayed to the other watchers of that game; not back to the sender, not to anyone else |
+| modes + languages | the catalog and the list name each game's mode; a 2D room seats its creator; host and visitor get different waiting rooms; the same room reads in English, Russian or Hebrew per viewer, on fetch and on push |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test

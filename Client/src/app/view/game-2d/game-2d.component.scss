@@ -1,0 +1,79 @@
+/* The 2D client. These rules are global (ViewEncapsulation.None), so everything is under .g2d. */
+
+.g2d {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+}
+
+/* The platform's voice controls, over the game, in the corner where reading starts. */
+.g2d-voice {
+  position: fixed;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 20;
+}
+
+/* ---- the plain look: a game that brings no stylesheet of its own ---- */
+.g2d-base {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 16px 48px;
+  background: #12161d;
+  color: #e6e9ee;
+  font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+
+  > * { width: 100%; max-width: 520px; }
+
+  .t-title { font-size: 28px; font-weight: 800; letter-spacing: 2px; text-align: center; }
+  .t-note { color: #93a4b8; font-size: 14px; }
+  .t-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .t-col, .t-box { display: flex; flex-direction: column; gap: 8px; }
+  .s-big { font-weight: 700; }
+
+  .t-button {
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: #2a3340;
+    color: #f1f5f9;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &.s-big { padding: 14px 20px; font-size: 17px; }
+    &.s-ok { background: #1f8a5b; }
+    &.s-no { background: #b23b3b; }
+    &.s-primary { background: #d98a2b; color: #1b1206; }
+    &.s-cur { background: #d98a2b; color: #1b1206; }
+    &.s-ghost { background: transparent; border-color: #445064; }
+    &:disabled { opacity: .55; cursor: default; }
+  }
+
+  .s-pill, .s-chip {
+    display: inline-block;
+    width: auto;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #2a3340;
+    font-size: 14px;
+
+    &.s-ok { background: #1d4a35; color: #9fe0bd; }
+    &.s-no { background: #4a2323; color: #f0a8a8; }
+    &.s-cur { background: #d98a2b; color: #1b1206; font-weight: 700; }
+  }
+  .s-pill { min-width: 44px; padding: 8px 0; text-align: center; font-size: 18px; font-weight: 700; }
+
+  .t-banner {
+    padding: 14px 16px;
+    border-radius: 12px;
+    text-align: center;
+    font-size: 20px;
+    font-weight: 800;
+
+    &.s-win { background: #17493a; color: #a6efd0; }
+    &.s-lose { background: #4d1f1f; color: #ffb4b4; }
+  }
+}

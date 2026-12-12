@@ -19,6 +19,14 @@ namespace MG.Server.Entities
         // game flow's MinPlayers at creation; the client uses it to gate the Start button.
         public int MinPlayers { get; set; }
 
+        /// <summary>"3D" or "2D" (GameModeEnum) - which of the two clients draws this game.</summary>
+        public string Mode => BaseGameFlow.ModeOf(GameType);
+
+        // 2D games only, and only on the copy sent to one viewer (DataRepository.ViewFor): the
+        // whole screen that viewer sees, in their language, and the game's stylesheet.
+        public List<UiNode>? Screen { get; set; }
+        public string? Css { get; set; }
+
         public LocationData Observer { get; set; }
 
         [JsonIgnore] public BaseGameFlow GameFlow { get; set; }
@@ -140,6 +148,14 @@ namespace MG.Server.Entities
         public const string CAMERA = "camera";
         /// <summary>On the owner's VR controller; outside VR this behaves as CAMERA.</summary>
         public const string HAND = "hand";
+    }
+
+    public class GameModeEnum
+    {
+        /// <summary>A 3D scene, panels included. English only. Opens in VR.</summary>
+        public const string D3 = "3D";
+        /// <summary>Plain HTML, drawn from GameData.Screen. English, Russian and Hebrew.</summary>
+        public const string D2 = "2D";
     }
 
     public class GameStatusEnum

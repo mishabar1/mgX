@@ -1,0 +1,45 @@
+@if (allowed) {
+  <div class="voice-panel">
+
+    @if (voice.joined && voice.captionsOn && voice.transcript.length) {
+      <div class="voice-transcript">
+        @for (line of voice.transcript.slice(-6); track $index) {
+          <div class="tline"><b>{{ line.name }}:</b> {{ line.text }}</div>
+        }
+      </div>
+    }
+
+    <div class="voice-controls">
+      @if (!voice.joined) {
+        <button class="voice-btn join" (click)="join()">
+          <i class="pi pi-microphone"></i> {{ t('voice.join') }}
+        </button>
+      } @else {
+        <!-- who's in the call; the ring lights up on whoever is talking -->
+        <span class="voice-chip" [class.speaking]="voice.selfSpeaking" [class.muted]="voice.muted">
+          <i class="pi pi-user"></i> {{ t('voice.you') }}
+        </span>
+        @for (p of voice.participants; track p.id) {
+          <span class="voice-chip" [class.speaking]="p.speaking">{{ p.name }}</span>
+        }
+
+        <button class="voice-btn" (click)="voice.toggleMute()" [class.muted]="voice.muted">
+          <i class="pi" [ngClass]="voice.muted ? 'pi-volume-off' : 'pi-microphone'"></i>
+          {{ voice.muted ? t('voice.unmute') : t('voice.mute') }}
+        </button>
+        @if (voice.transcriptSupported) {
+          <button class="voice-btn cc" (click)="voice.toggleCaptions()" [class.on]="voice.captionsOn" [title]="t('voice.cc')">
+            <i class="pi pi-align-left"></i> CC
+          </button>
+        }
+        <button class="voice-btn leave" (click)="voice.leave()">
+          <i class="pi pi-phone"></i> {{ t('voice.leave') }}
+        </button>
+      }
+    </div>
+
+    @if (voice.error) {
+      <div class="voice-error">{{ voice.error }}</div>
+    }
+  </div>
+}

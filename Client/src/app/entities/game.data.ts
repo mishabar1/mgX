@@ -3,6 +3,7 @@ import { PlayerData } from "./player.data";
 import {AssetData} from './asset.data';
 import {find} from 'lodash';
 import {LocationData} from './location.data';
+import type {UiNode} from '../bl/mg.panel3d';
 
 export class GameData {
 
@@ -18,6 +19,11 @@ export class GameData {
   players!: PlayerData[];
   winners?: PlayerData[];
   minPlayers?: number;   // required occupied seats before the game can start
+
+  mode?: string;         // '3D' (game-play view) | '2D' (game-2d view)
+  // 2D games: this viewer's whole screen, in their language, and the game's stylesheet.
+  screen?: UiNode[];
+  css?: string;
 
   observer!:LocationData;
 

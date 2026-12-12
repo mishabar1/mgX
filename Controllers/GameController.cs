@@ -25,7 +25,7 @@ namespace MG.Server.Controllers
         {
             _logger.LogTrace("GetGamesList");
 
-            return Ok(await _gameBL.GetAllGames());
+            return Ok(await _gameBL.GetAllGames(CallerUserId));
         }
 
         // The catalog of creatable games (type/label/icon). The client's "Create a game" list is

@@ -4,6 +4,7 @@ import {RouteNames} from '../../app-routing.module';
 import {SignalrService} from '../../services/SignalrService';
 import {DALService} from '../../dal/dal.service';
 import {GeneralService} from '../../bl/general.service';
+import {I18nService} from '../../bl/i18n.service';
 
 @Component({
     selector: 'app-home-view',
@@ -20,6 +21,7 @@ constructor(private router: Router,
             private generalService:GeneralService,
             private signalRService: SignalrService,
             private activatedRoute: ActivatedRoute,
+            private i18n: I18nService,
             private dalService: DALService) {
 
   this.usernameModel =  generalService.User? generalService.User.name! : "";
@@ -47,6 +49,7 @@ constructor(private router: Router,
       next: res => {
         //store token + user (also persists to localStorage for next time)
         this.generalService.setAuth(res.token, res.user);
+        this.i18n.apply();   // this user's language
         this.signalRService.startConnection(res.user.id);
 
         // navigate
@@ -54,7 +57,7 @@ constructor(private router: Router,
       },
       // Without this the request just failed silently and the screen sat there doing nothing.
       error: err => {
-        this.error = err?.error?.error || 'Could not sign in. Is the server running?';
+        this.error = err?.error?.error || this.i18n.t('home.error');
       }
     })
 

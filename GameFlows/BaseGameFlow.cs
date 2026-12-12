@@ -27,7 +27,40 @@ namespace MG.Server.GameFlows
         // list is built from (type + label + PrimeNG icon). Adding a game = add a line here (plus the
         // CreateGame/AttachGameFlow cases). The client needs no change.
         // type + label + PrimeNG icon (fallback) + a cover image (relative to the games asset base).
-        public record GameTypeInfo(string type, string label, string icon, string image);
+        public record GameTypeInfo(string type, string label, string icon, string image)
+        {
+            public string mode => ModeOf(type);
+        }
+
+        // ---------------------------------------------------------------------
+        // TWO MODES. A game is either 3D (a scene; everything in it is 3D, panels included, because
+        // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
+        // languages). The server still decides everything in both.
+        // ---------------------------------------------------------------------
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE };
+        public static string ModeOf(string? gameType)
+            => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
+        public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
+
+        /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>
+        public virtual string? Css => null;
+
+        /// <summary>
+        /// 2D: the whole screen one viewer sees, in their language. <paramref name="userId"/> is
+        /// null for somebody who is not signed in; a user with no seat is a spectator.
+        /// Read the live GameData here; never change it.
+        /// </summary>
+        public virtual List<UiNode>? Screen2D(string? userId, string lang) => null;
+
+        /// <summary>One text in the viewer's language.</summary>
+        protected static string T(string lang, string en, string ru, string he)
+            => lang == "ru" ? ru : lang == "he" ? he : en;
+
+        /// <summary>The result line of a finished game, for the games list.</summary>
+        public virtual string ResultText(string lang) => GameData.Attributes.GetValueOrDefault("result", "");
+
+        /// <summary>True when each viewer gets a payload of their own (DataRepository.ViewFor).</summary>
+        public bool PerViewer => HasHiddenInfo || Is2D;
         public static List<GameTypeInfo> GameCatalog() => new()
         {
             new(GameTypeEnum.TIK_TAK_TOE, "Tic-Tac-Toe",         "pi pi-th-large",   "covers/tictactoe.svg"),

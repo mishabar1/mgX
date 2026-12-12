@@ -74,6 +74,15 @@ namespace MG.Server.BL
             return new LoginResult { Token = token, User = user };
         }
 
+        internal async Task<object> SetLang(string? userId, string lang)
+        {
+            var user = _dataRepository.Users.Find(u => u.Id == userId);
+            if (user == null || !UserData.Langs.Contains(lang)) return new { error = "unknown user or language" };
+            user.Lang = lang;
+            await _dataRepository.SaveUsers();
+            return new { ok = true, lang };
+        }
+
         internal Task TensofFlowTest()
         {
             // DISABLED during .NET 10 upgrade — TensorFlow.NET packages removed. See note at top of file.

@@ -9,6 +9,7 @@ import {GeneralService} from '../../bl/general.service';
 import {ConfirmationService} from 'primeng/api';
 import {GAMES_BASE} from '../../bl/mg.three';
 import {Subscription} from 'rxjs';
+import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
 
 @Component({
     selector: 'app-games-list',
@@ -24,7 +25,9 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
   gameTypes: {type: string, label: string, icon: string, image: string}[] = [];   // creatable games, from the server
   assetsBase = GAMES_BASE;   // cover images are hosted by the server
   user!:UserData;
+  langs = LANGS;
   constructor(public signalRService: SignalrService,
+              public i18n: I18nService,
               private router: Router,
               private generalService: GeneralService,
               private zone: NgZone,
@@ -91,6 +94,18 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
     this.router.navigate([RouteNames.Home]);
   }
 
+  // The language of this user, for the whole app. The list is fetched again because the server
+  // writes the result lines of finished 2D games in it.
+  setLang(lang: Lang) {
+    this.i18n.set(lang, () => this.updateGamesList());
+  }
+
+  // A 2D game has one view for everything, the waiting room included; a 3D game has its
+  // settings page and its scene.
+  private view(game: GameData, started: boolean): string {
+    return game.mode === '2D' ? RouteNames.Game2d : started ? RouteNames.GamePlay : RouteNames.GameSetup;
+  }
+
   updateGamesList(){
     this.dalService.getGamesList().subscribe(list=>{
       this.games=list;
@@ -98,24 +113,24 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
   }
   createGame(gameType:string) {
     this.dalService.createGame(this.user.id,gameType).subscribe((game)=>{
-      this.router.navigate([RouteNames.GameSetup,game.id]);
+      this.router.navigate([this.view(game, false), game.id]);
     });
   }
 
   // Result text (e.g. "White wins!" / "X wins!" / "It's a tie.") for finished games.
   endedResult(game: GameData): string {
-    return String(game.gameStatus) === 'ENDED' ? (game.attributes?.result || 'Finished') : '';
+    return String(game.gameStatus) === 'ENDED' ? (game.attributes?.result || this.i18n.t('list.finished')) : '';
   }
 
-  // Participants, e.g. "A (white) vs AI (black)".
+  // Participants, e.g. "A (white) vs AI (black)"; three or more are a plain list.
   playersLabel(game: GameData): string {
-    return (game.players || [])
-      .filter(p => p.type !== 'EMPTY_SEAT')          // hide untaken/open seats
+    const seated = (game.players || []).filter(p => p.type !== 'EMPTY_SEAT');   // hide untaken/open seats
+    return seated
       .map(p => {
-        const who = p.user?.name || (p.type === 'AI' ? 'AI' : 'open');
+        const who = p.user?.name || this.i18n.t(p.type === 'AI' ? 'list.ai' : 'list.openSeat');
         const seat = p.attributes?.['type'];
         return seat ? `${who} (${seat})` : who;
-      }).join(' vs ');
+      }).join(seated.length > 2 ? ', ' : this.i18n.t('list.vs'));
   }
 
   setup(game: GameData) {
@@ -126,11 +141,7 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
   // otherwise to its settings.
   openGame(game: GameData) {
     const s = String(game.gameStatus);
-    if (s === 'PLAY' || s === 'ENDED') {
-      this.router.navigate([RouteNames.GamePlay, game.id]);
-    } else {
-      this.router.navigate([RouteNames.GameSetup, game.id]);
-    }
+    this.router.navigate([this.view(game, s === 'PLAY' || s === 'ENDED'), game.id]);
   }
 
 
@@ -141,11 +152,11 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
     const n = this.games.length;
     if (!n) return;
     this.confirmationService.confirm({
-      header: 'Delete all games',
-      message: `Delete all ${n} game${n === 1 ? '' : 's'} on the server? This can't be undone.`,
+      header: this.i18n.t('list.delAllTitle'),
+      message: this.i18n.t('list.delAllMsg', [n]),
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: `Delete all ${n}`,
-      rejectLabel: 'Cancel',
+      acceptLabel: this.i18n.t('list.delAllOk', [n]),
+      rejectLabel: this.i18n.t('cancel'),
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.dalService.deleteAllGames().subscribe({
@@ -159,11 +170,11 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
 
   delete(game: GameData) {
     this.confirmationService.confirm({
-      header: 'Delete game',
-      message: `Delete "${game.name}"? This can't be undone.`,
+      header: this.i18n.t('list.delTitle'),
+      message: this.i18n.t('list.delMsg', [game.name]),
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Delete',
-      rejectLabel: 'Cancel',
+      acceptLabel: this.i18n.t('list.delete'),
+      rejectLabel: this.i18n.t('cancel'),
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.dalService.deleteGame(game.id).subscribe()

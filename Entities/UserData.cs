@@ -11,6 +11,10 @@ namespace MG.Server.Entities
            
         }
 
+        /// <summary>The language this user reads 2D games in: "en", "ru" or "he".</summary>
+        public string Lang { get; set; } = "en";
+        public static readonly string[] Langs = { "en", "ru", "he" };
+
         // ------------------------------------------------------------------------------
         // STABLE IDENTITY.
         //

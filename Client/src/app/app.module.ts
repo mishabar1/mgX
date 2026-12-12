@@ -23,6 +23,9 @@ import { providePrimeNG } from 'primeng/config';
 import Aura from '@primeuix/themes/aura';
 import { DALService } from './dal/dal.service';
 import { GeneralService } from './bl/general.service';
+import { TPipe } from './bl/i18n.service';
+import { Game2dComponent } from './view/game-2d/game-2d.component';
+import { VoicePanelComponent } from './comps/voice-panel/voice-panel.component';
 
 // A login saved in this browser is only a name; the server may not have that user (its user list
 // can be newer than the browser's copy), and it gives seats only to users it knows. So before the
@@ -46,7 +49,10 @@ function restoreLogin(): Promise<void> {
         GameSetupComponent,
         GamePlayComponent,
         EditorComponent,
-        DebugViewComponent
+        DebugViewComponent,
+        Game2dComponent,
+        VoicePanelComponent,
+        TPipe
     ],
     bootstrap: [AppComponent], imports: [BrowserModule,
         FormsModule,

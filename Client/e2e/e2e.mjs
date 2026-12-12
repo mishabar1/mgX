@@ -73,9 +73,16 @@ function publicPanels(seat) {
   return (seat?.screen || []).filter(n => (n.type || '') === 'panel'
     && (n.anchor || '') === 'world' && (n.visibility || '') === 'public');
 }
-const cardKeys  = g => Object.keys(g?.attributes || {}).filter(k => k.startsWith('card:'));
 const origKeys  = g => Object.keys(g?.attributes || {}).filter(k => k.startsWith('orig:') || k.startsWith('cur:'));
 const seatsWithScreen = g => (g?.players || []).filter(p => p.screen && p.screen.length).map(p => p.id);
+// 2D games: every text of a viewer's screen, and every action its buttons carry.
+const texts = g => JSON.stringify(g?.screen || []);
+function actions(g) {
+  const out = [];
+  const w = n => { if (!n) return; if (n.action) out.push(n.action); (n.children || []).forEach(w); };
+  (g?.screen || []).forEach(w);
+  return out;
+}
 
 // Seat a game: first seat -> human `owner`, remaining seats -> AI. Then start.
 async function seatAndStart(gameId, owner, aiCount) {
@@ -178,9 +185,9 @@ async function main() {
   if (push) {
     ok('viewer still sees their OWN role', roleKeys(push).includes('role:' + seatR.seatId), `roles present: ${JSON.stringify(roleKeys(push))}`);
     ok('viewer sees NO other seat\'s role', roleKeys(push).length === 1, `roles present: ${JSON.stringify(roleKeys(push))}`);
-    ok('viewer sees NO other seat\'s role card', cardKeys(push).every(k => k === 'card:' + seatR.seatId), `cards present: ${JSON.stringify(cardKeys(push))}`);
-    ok('only the viewer\'s own panel is sent', JSON.stringify(seatsWithScreen(push)) === JSON.stringify([seatR.seatId]),
-       `seats with a screen: ${JSON.stringify(seatsWithScreen(push))}`);
+    ok('a 2D game: the payload says so and carries this viewer\'s screen',
+       push.mode === '2D' && Array.isArray(push.screen) && push.screen.length > 0, 'mode ' + push.mode);
+    ok('no seat carries a panel of its own', seatsWithScreen(push).length === 0);
   }
   ok('the other game\'s watcher received nothing from the Resistance game', B.inbox.gameUpdated.length === 0);
 
@@ -190,7 +197,8 @@ async function main() {
   ok('GET as the seated player: no other roles', roleKeys(mine).length === 1, `roles: ${JSON.stringify(roleKeys(mine))}`);
   const asBob = (await api(`/api/Game/GetGameByID?GameId=${gR.id}`, 'GET', null, bob.token)).json;
   ok('GET as an outsider: zero roles', roleKeys(asBob).length === 0, `roles: ${JSON.stringify(roleKeys(asBob))}`);
-  ok('GET as an outsider: zero panels', seatsWithScreen(asBob).length === 0);
+  ok('GET as an outsider: a spectator screen with no role in it',
+     (asBob.screen || []).length > 0 && !texts(asBob).includes('You are'), texts(asBob).slice(0, 120));
   const anon = (await api(`/api/Game/GetGameByID?GameId=${gR.id}`)).json;
   ok('GET with NO token: zero roles', roleKeys(anon).length === 0, `roles: ${JSON.stringify(roleKeys(anon))}`);
 
@@ -468,9 +476,51 @@ async function main() {
   const redactedPush = A2.inbox.gameUpdated.filter(g => g.id === gR.id).pop();
   if (redactedPush) {
     const seatCount = (redactedPush.players || []).length;
-    lines.push(`  info  redacted Resistance push: ${JSON.stringify(redactedPush).length} bytes, ` +
-               `${seatsWithScreen(redactedPush).length}/${seatCount} panels, ${roleKeys(redactedPush).length}/${seatCount} roles`);
+    lines.push('  info  redacted Resistance push: ' + JSON.stringify(redactedPush).length + ' bytes, '
+               + roleKeys(redactedPush).length + '/' + seatCount + ' roles');
   }
+
+  // ------------------------------------------------------- 2D mode + languages
+  section('two modes: a 2D game is one screen per viewer, in the viewer\'s language');
+  const typeList = (await api('/api/Game/GameTypes')).json;
+  ok('the catalog names each game\'s mode',
+     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '3D');
+  ok('the games list names it too',
+     (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
+  ok('a 3D game carries no screen', fetched.mode === '3D' && !fetched.screen, 'mode ' + fetched.mode);
+
+  const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
+  const viewL = async who => (await api('/api/Game/GetGameByID?GameId=' + gL.id, 'GET', null, who.token)).json;
+  const lobbyA = await viewL(alice), lobbyB = await viewL(bob);
+  ok('whoever creates a 2D room is seated in it',
+     lobbyA.players[0].type === 'HUMAN' && lobbyA.players[0].user?.id === alice.user.id);
+  ok('the host\'s waiting room offers bots and voice, and no start before five players',
+     actions(lobbyA).includes('@ai') && actions(lobbyA).includes('@voice') && !actions(lobbyA).includes('@start'), actions(lobbyA).join());
+  ok('a visitor\'s waiting room offers a seat and nothing of the host\'s',
+     actions(lobbyB).includes('@join') && !actions(lobbyB).includes('@ai'), actions(lobbyB).join());
+
+  ok('English by default', texts(lobbyB).includes('THE RESISTANCE'), texts(lobbyB).slice(0, 80));
+  const setRu = (await api('/api/User/SetLang', 'POST', { lang: 'ru' }, bob.token)).json;
+  const ruB = await viewL(bob);
+  ok('a user who chose Russian reads the same room in Russian',
+     setRu?.ok === true && texts(ruB).includes('СОПРОТИВЛЕНИЕ') && !texts(ruB).includes('THE RESISTANCE'), texts(ruB).slice(0, 80));
+  ok('and the other viewer still reads English', texts(await viewL(alice)).includes('THE RESISTANCE'));
+  await api('/api/User/SetLang', 'POST', { lang: 'he' }, bob.token);
+  ok('Hebrew too', texts(await viewL(bob)).includes('המחתרת'));
+  ok('an unknown language is refused', !!(await api('/api/User/SetLang', 'POST', { lang: 'xx' }, bob.token)).json?.error);
+  ok('the language is kept with the user', (await login('E2E_Bob')).user.lang === 'he');
+
+  // the push: each watcher gets the screen in their own language
+  await A2.c.invoke('WatchGame', gL.id);
+  await B.c.invoke('WatchGame', gL.id);
+  clear(A2, B);
+  await api('/api/Game/JoinGame', 'POST', { gameId: gL.id, playerId: lobbyA.players[1].id, user: null, type: 'AI' }, alice.token);
+  await sleep(700);
+  const pushA = A2.inbox.gameUpdated.filter(g => g.id === gL.id).pop(), pushB = B.inbox.gameUpdated.filter(g => g.id === gL.id).pop();
+  ok('one change, two pushes, two languages',
+     !!pushA && !!pushB && texts(pushA).includes('THE RESISTANCE') && texts(pushB).includes('המחתרת'));
+  await api('/api/User/SetLang', 'POST', { lang: 'en' }, bob.token);
+  await api('/api/Game/DeleteGame', 'POST', { gameId: gL.id }, alice.token);
 
   // --------------------------------------------------------------- presence
   // A pose (pointer / head / hands) is not game state: the hub stores nothing and only passes it
@@ -504,7 +554,7 @@ async function main() {
     await seatAndStart(g.id, alice, 99);
     const state = (await api(`/api/Game/GetGameByID?GameId=${g.id}`, 'GET', null, alice.token)).text;
     const paths = new Set([t.image]);
-    for (const m of state.matchAll(/"([^"|:]+\/[^"|:]+\.(?:webp|png|jpe?g|svg|glb|gltf|stl|obj|mp3))"/gi)) paths.add(m[1]);
+    for (const m of state.matchAll(/"([^"|:]+\/[^"|:]+\.(?:webp|png|jpe?g|svg|glb|gltf|stl|obj|mp3|css|woff2))"/gi)) paths.add(m[1]);
     for (const p of paths) {
       assetPaths++;
       if ((await fetch(BASE + '/games/' + p, { method: 'HEAD' })).status !== 200) notServed.push(`${t.type}: ${p}`);

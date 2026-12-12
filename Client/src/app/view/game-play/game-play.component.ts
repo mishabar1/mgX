@@ -56,6 +56,7 @@ import {VoiceService} from '../../bl/voice.service';
     styleUrls: ['./game-play.component.scss'],
     providers: [UnsubscriberService],
     changeDetection: ChangeDetectionStrategy.Eager,
+    host: {dir: 'ltr'},   // a 3D game is English only, whatever the user's language
     standalone: false
 })
 export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
@@ -111,15 +112,6 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
     const last = this.mgGame?.gameData?.attributes?.['lastHumanActor'];
     return !!me && !!last && me === last;
   }
-  // Show the voice panel only if the game allows it AND (spectators allowed OR you're a player).
-  get voiceAllowed(): boolean {
-    const a = this.mgGame?.gameData?.attributes;
-    if (!a || !a['allowVoice']) return false;
-    return !!a['voiceSpectators'] || this.isPlayer;
-  }
-  joinVoice() { this.voice.join(this.gameId!, this.generalService.User?.name || 'player'); }
-  leaveVoice() { this.voice.leave(); }
-  toggleMute() { this.voice.toggleMute(); }
 
   ngOnInit() {
 

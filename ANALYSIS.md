@@ -47,7 +47,7 @@ BaseData<T>            Id, Name, Attributes: Dictionary<string,string>   ← the
  │                     Text, AnimationIdx, Items (children), ParentItemId
  ├─ AssetData          polymorphic: TOKEN | OBJECT | SOUND | TEXT3D | TEXTBLOCK | CYLINDER | ARROW | DIE
  └─ LocationData / UserData
-UiNode (not BaseData)  the server-driven 2D panel tree
+UiNode (not BaseData)  the server-driven UI tree: a 3D game's panels, a 2D game's whole screen
 ```
 
 **Everything game-specific is a string in `Attributes`.** Turn state, roles, board encodings, hidden info — all CSV-in-a-dictionary. That is what makes adding a game a single-file exercise, and it is also the single biggest source of the runtime `FormatException`/`KeyNotFoundException` risk listed in §5.
@@ -225,7 +225,8 @@ Zero `catchError` in `dal.service.ts`; no error callback at any call site. A fai
 |---|---|
 | Where's the turn state? | `GameData.CurrentTurnId`, or `Attributes["turn"]` (BoardGameFlow games), or derived roles (Durak/Resistance/ONW) |
 | Where's the 3D scene built? | The game flow's `StartGame()` / `Render()` — `GameData.Table` + `player.Hand` / `player.Table` |
-| Where's the 2D panel built? | `RefreshScreens()` → `player.Screen` (`List<UiNode>`); rendered by `MgPanel3d.build()` |
+| Where's a 3D game's panel built? | `RefreshScreens()` → `player.Screen` (`List<UiNode>`); rendered by `MgPanel3d.build()` |
+| Where's a 2D game's screen built? | `Screen2D(userId, lang)` in the game flow, once per viewer; rendered by `view/game-2d` |
 | How does a click reach the server? | `ItemData.ClickActions[playerId or ""] = "<ActionName>"` → SignalR `ExecuteAction` → reflection to the `[GameAction]` method |
 | Where do assets live? | `GameContent/games/**` and `GameContent/heads/**`, served at `/games` and `/heads` |
 | Where's state persisted? | JSON documents in SQLite (`Store` table: `users`, and `game:<id>` per game). Production: `/data/mgx.db` on a Docker volume; local dev: the OS temp dir |

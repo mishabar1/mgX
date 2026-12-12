@@ -28,6 +28,15 @@ namespace MG.Server.Controllers
             return Ok(result);
         }
 
+        // The language the signed-in user reads 2D games in. The user is the one in the token.
+        [HttpPost("SetLang")]
+        public async Task<IActionResult> SetLang(SetLangData data)
+        {
+            _logger.LogTrace("SetLang");
+            var userId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            return Ok(await _userBL.SetLang(userId, data.lang));
+        }
+
         [HttpGet("TensofFlowTest")]
         public async Task<IActionResult> TensofFlowTest()
         {
@@ -40,5 +49,10 @@ namespace MG.Server.Controllers
     public class LoginData
     {
         public string name { get; set; }
+    }
+
+    public class SetLangData
+    {
+        public string lang { get; set; }
     }
 }

@@ -62,6 +62,8 @@ export type UiNode = {
   item?: any;                          // type 'item3d': a real 3D item (an ItemData) in a slot
   at?: { x: number, y: number, z: number }; rot?: { x: number, y: number, z: number };
   worldWidth?: number;
+  // 2D games only (game-2d.component.ts); see UiNode.cs
+  class?: string; vars?: { [k: string]: string }; toggle?: string; disabled?: boolean;
 };
 
 /**

@@ -1,0 +1,32 @@
+@if (game) {
+  <div class="g2d" [class.g2d-base]="!game.css" [attr.dir]="i18n.dir" [attr.lang]="i18n.lang">
+    <ng-container *ngTemplateOutlet="nodes; context: {$implicit: game.screen}"></ng-container>
+  </div>
+  <div class="g2d-voice" [attr.dir]="i18n.dir">
+    <app-voice-panel [game]="game" [isPlayer]="!!mySeat"></app-voice-panel>
+  </div>
+}
+
+<!-- One node, one element; its children the same way. -->
+<ng-template #nodes let-list>
+  @for (n of list; track $index) {
+    @switch (kind(n)) {
+      @case ('button') {
+        <button type="button" [class]="cls(n)" [ngStyle]="css(n)" [disabled]="n.disabled" (click)="click(n, $event)">
+          @if (n.url) { <img [src]="src(n.url)" alt=""> }
+          @if (n.text) { <span>{{ n.text }}</span> }
+          <ng-container *ngTemplateOutlet="nodes; context: {$implicit: n.children}"></ng-container>
+        </button>
+      }
+      @case ('image') {
+        <img [class]="cls(n)" [ngStyle]="css(n)" [src]="src(n.url)" [alt]="n.text || ''" (click)="click(n, $event)">
+      }
+      @default {
+        <div [class]="cls(n)" [ngStyle]="css(n)" (click)="click(n, $event)">
+          @if (n.text) { <span>{{ n.text }}</span> }
+          <ng-container *ngTemplateOutlet="nodes; context: {$implicit: n.children}"></ng-container>
+        </div>
+      }
+    }
+  }
+</ng-template>

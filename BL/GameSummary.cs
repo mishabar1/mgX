@@ -19,13 +19,14 @@ namespace MG.Server.BL
         public string GameType { get; set; }
         public string GameStatus { get; set; }
         public string CreatorId { get; set; }
+        public string Mode { get; set; }
 
         /// <summary>Only "result" — never the game's full attribute bag (roles, cards, board state).</summary>
         public Dictionary<string, string> Attributes { get; set; } = new();
 
         public List<SeatSummary> Players { get; set; } = new();
 
-        public static GameSummary Of(GameData g)
+        public static GameSummary Of(GameData g, string lang)
         {
             var s = new GameSummary
             {
@@ -34,14 +35,14 @@ namespace MG.Server.BL
                 GameType = g.GameType,
                 GameStatus = g.GameStatus,
                 CreatorId = g.CreatorId,
+                Mode = g.Mode,
             };
 
             // The list shows a result line only for a finished game.
-            if (g.GameStatus == GameStatusEnum.ENDED
-                && g.Attributes != null
-                && g.Attributes.TryGetValue("result", out var result))
+            if (g.GameStatus == GameStatusEnum.ENDED && g.GameFlow != null)
             {
-                s.Attributes["result"] = result;
+                var result = g.GameFlow.ResultText(lang);
+                if (!string.IsNullOrEmpty(result)) s.Attributes["result"] = result;
             }
 
             foreach (var p in g.Players ?? new List<PlayerData>())

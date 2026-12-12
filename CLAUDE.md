@@ -15,7 +15,7 @@ generic renderer would be rewritten — no game would change.
   `GameData.Attributes` + the item tree; actions are `[GameAction]` methods dispatched over SignalR.
 - **The 3D scene** → the server builds `GameData.Table` / `player.Hand` / `player.Table` as `ItemData`
   (asset + position/scale/rotation/attributes). The client renders whatever items it's given.
-- **The 2D panel / control UI** → the server builds `PlayerData.Screen` (a `UiNode` tree:
+- **The panel / control UI of a 3D game** → the server builds `PlayerData.Screen` (a `UiNode` tree:
   title/text/image/model/button/select/input/check/checks/banner/log/animpick/row/col). The client
   has ONE generic renderer (`MgPanel3d.build()` in `bl/mg.panel3d.ts`) that draws it and dispatches
   button actions via `executeActionArgs`. The panel is real geometry in the scene, not HTML — a DOM
@@ -39,12 +39,38 @@ generic renderer would be rewritten — no game would change.
 - **Per-game setup options** → generic attributes the server sets, e.g. `noAvatars=1` (no seated
   figures), `usesCardBack=1` (offer card-back chooser). No game type is ever hard-coded in the client.
 
+### Two modes: 3D and 2D
+A game is one or the other (`BaseGameFlow.ModeOf`; sent as `GameData.Mode` and in the catalog).
+The server decides everything in both.
+- **3D** — a scene. Everything in it is 3D, the panels included, because the game also opens in
+  VR. English only. Views: `game-setup` (seats and settings) and `game-play`.
+- **2D** — plain HTML, no scene. Each viewer gets ONE screen, `GameData.Screen`: a `UiNode` tree
+  the game builds in `Screen2D(userId, lang)` for that viewer, in that viewer's language — the
+  waiting room, the game and the end alike. The client has one generic renderer (`view/game-2d`):
+  one node becomes one element with the classes `t-<type>`, `s-<style keyword>` and the node's
+  own `Class`. The look is the game's own stylesheet (`BaseGameFlow.Css`, a file under
+  `GameContent/games/<game>/`); a game without one gets the plain look. `Vars` become CSS custom
+  properties; a node with `Toggle` opens and closes the node with that `Id` (view state only).
+  A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
+  the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
+  (`Args["on"]`), `@back`.
+  Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
+
+### Languages
+English, Russian and Hebrew; Hebrew turns the page right-to-left. The language belongs to the
+user (`UserData.Lang`, `POST /api/User/SetLang`) and is chosen on the games list.
+- 2D games: the server writes every text for the viewer. In a flow: `T(lang, en, ru, he)`.
+- The client's own screens (login, games list, voice controls): `bl/i18n.service.ts`.
+- 3D games and their settings page are English, left to right, whatever the user's language.
+
 ### Adding a new game = server only
 1. `GameData.cs`: add a `GameTypeEnum` const.
-2. `BaseGameFlow.cs`: add a `GameCatalog()` line (button appears) + a `CreateGame()` / `PrettyName()` case.
+2. `BaseGameFlow.cs`: add a `GameCatalog()` line (button appears) + a `CreateGame()` / `PrettyName()` case;
+   a 2D game also goes into `Games2D`.
 3. `DataRepository.cs`: add an `AttachGameFlow()` case (so saved games reload).
-4. New `GameFlows/<Name>GameFlow.cs : BaseGameFlow`: build the scene + `RefreshScreens()` panel +
-   any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`).
+4. New `GameFlows/<Name>GameFlow.cs : BaseGameFlow`. 3D: build the scene + `RefreshScreens()` panel +
+   any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`). 2D: `Screen2D()` and,
+   for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
 
 No client file is touched. See `GameFlows/DemoGameFlow.cs` for a heavily-commented reference of
 every capability (adding items to board/hand/table/panel + interactions).
@@ -67,7 +93,7 @@ animation clips (`animpick` node), render text/images/buttons/inputs. The server
 Art/models/sounds + the fallback avatar heads live in `GameContent/` (`/games`, `/heads`), served by
 ASP.NET static files (`Program.cs`, with a permissive CORS header for the cross-origin 3D loader).
 The client points at them via `GAMES_BASE`/`HEADS_BASE` (`mg.three.ts`) = `environment.serverURL + '/games'|'/heads'`.
-Game flows emit **relative** asset paths (e.g. `"resistance/map.webp"`, `"monsters/.../Dragon.glb"`);
+Game flows emit **relative** asset paths (e.g. `"durak/table.webp"`, `"monsters/.../Dragon.glb"`);
 the client prepends the base. Adding a game's assets = drop files in `GameContent/` (server only) —
 no client rebuild. Only generic client render assets stay in the client: `src/assets/fonts` (3D-text
 font) and `src/assets/skyboxes`. Angular's build ignores `src/assets/games|heads` (see `angular.json`).
@@ -101,7 +127,7 @@ Players download every asset a game uses - on a phone too - so game art ships in
 - **Sounds**: `.mp3`.
 `npm run e2e` checks that every asset path a game hands out exists on the server.
 
-### Pragmatic secrecy note
-`GameData` is broadcast in full to every client, so "hidden" info (e.g. Resistance roles) is hidden
-in the UI only, not on the wire. True per-player redaction would plug in at
-`DataRepository.HubGameUpdated` (per-user SignalR groups already exist). Not yet implemented.
+### Hidden information
+A game that keeps secrets sets `HasHiddenInfo`. Each viewer then gets a copy of the game with
+`RedactFor` applied to it — on the SignalR push and on the REST fetch alike
+(`DataRepository.ViewFor`) — so another seat's role or cards are not on the wire at all.

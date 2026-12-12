@@ -22,9 +22,10 @@ namespace MG.Server.BL
         // screen reads five scalars, each seat's name/type and the result line for a finished
         // game; nothing else. Project exactly that: it is both the leak fix and by a wide margin
         // the biggest payload cut in the app.
-        internal async Task<List<GameSummary>> GetAllGames()
+        internal async Task<List<GameSummary>> GetAllGames(string? userId)
         {
-            return _dataRepository.Games.Select(GameSummary.Of).ToList();
+            var lang = _dataRepository.LangOf(userId);
+            return _dataRepository.Games.Select(g => GameSummary.Of(g, lang)).ToList();
         }
 
 
@@ -41,15 +42,7 @@ namespace MG.Server.BL
         /// An unauthenticated caller gets userId == null, holds no seats, and therefore sees
         /// none of the per-seat secrets — the safe default.
         /// </summary>
-        internal GameData ViewFor(GameData game, string? userId)
-        {
-            var flow = game.GameFlow;
-            if (flow == null || !flow.HasHiddenInfo) return game;
-
-            var view = game.DeepCopy();
-            flow.RedactFor(view, userId);
-            return view;
-        }
+        internal GameData ViewFor(GameData game, string? userId) => _dataRepository.ViewFor(game, userId);
 
         internal async Task<GameData> CreateGame(CreateGameData data)
         {

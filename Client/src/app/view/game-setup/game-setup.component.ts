@@ -18,6 +18,7 @@ import {GAMES_BASE} from '../../bl/mg.three';
     styleUrls: ['./game-setup.component.scss'],
     providers: [UnsubscriberService],
     changeDetection: ChangeDetectionStrategy.Eager,
+    host: {dir: 'ltr'},   // the settings page of a 3D game: English only, like the game
     standalone: false
 })
 export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, OnChanges {

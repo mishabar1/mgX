@@ -27,6 +27,11 @@ export class DALService{
     return this.http.post<LoginResult>(this.baseUserUrl + `/Login`,{name});
   }
 
+  // The language the signed-in user reads 2D games in (kept on the server, with the user).
+  setLang(lang: string): Observable<any> {
+    return this.http.post<any>(this.baseUserUrl + `/SetLang`, {lang});
+  }
+
   getGameById(gameId:string): Observable<GameData> {
     return this.http.get<GameData>(this.baseGameUrl + `/GetGameByID?GameId=${gameId}`);
   }

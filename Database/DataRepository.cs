@@ -74,7 +74,7 @@ namespace MG.Server.Database
             // FAST PATH — nothing to hide (12 of 14 games). One shared payload, zero copies:
             // exactly what this did before redaction existed.
             var flow = game.GameFlow;
-            if (flow == null || !flow.HasHiddenInfo)
+            if (flow == null || !flow.PerViewer)
             {
                 await Hub.Clients.Group(GameGroup(game.Id)).SendAsync("GameUpdated", game);
                 return;
@@ -87,14 +87,38 @@ namespace MG.Server.Database
             // the same view, and the group handles the fan-out).
             //
             // If nobody is watching, this sends nothing at all.
+            // A 2D game goes the same way for another reason: its screen is written in the
+            // viewer's own language.
             foreach (var userId in NotificationHub.WatcherUserIds(game.Id))
             {
-                var view = game.DeepCopy();          // private copy; RedactFor mutates it
-                flow.RedactFor(view, userId);
                 await Hub.Clients.Group(NotificationHub.GameUserGroup(game.Id, userId))
-                                 .SendAsync("GameUpdated", view);
+                                 .SendAsync("GameUpdated", ViewFor(game, userId));
             }
         }
+
+        /// <summary>
+        /// The game as ONE viewer may see it: secrets of other seats removed, and for a 2D game
+        /// the screen built for this viewer in their language. Used by the SignalR push and by
+        /// the REST fetch alike, so the two can never disagree.
+        /// An unknown or signed-out viewer holds no seat and reads English.
+        /// </summary>
+        internal GameData ViewFor(GameData game, string? userId)
+        {
+            var flow = game.GameFlow;
+            if (flow == null || !flow.PerViewer) return game;
+
+            var view = game.DeepCopy();          // private copy; RedactFor mutates it
+            flow.RedactFor(view, userId);
+            if (flow.Is2D)
+            {
+                view.Css = flow.Css;
+                view.Screen = flow.Screen2D(userId, LangOf(userId));
+            }
+            return view;
+        }
+
+        internal string LangOf(string? userId)
+            => Users.Find(u => u.Id == userId)?.Lang ?? "en";
 
         internal async Task HubGamesUpdated(GameData game)
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MG.Server.Entities
 {
@@ -42,6 +43,19 @@ namespace MG.Server.Entities
     //   "log"    - multi-line block      (Text, Color, Size, Bg)
     //   "space"  - vertical gap          (Size)
     // Anything unknown renders as plain text, so adding a game can't crash the client.
+    //
+    // 2D GAMES (GameData.Mode == "2D") are drawn as plain HTML by Client/src/app/view/game-2d.
+    // The tree is the same, and the look comes from the game's OWN stylesheet (BaseGameFlow.Css,
+    // a file under GameContent/games): every node becomes one element carrying the class
+    // "t-<type>", one "s-<keyword>" per Style keyword, and whatever the game put in Class.
+    //   "box"    - a plain container     (Children, Class)
+    //   Class    - the game's own CSS class(es)
+    //   Vars     - CSS custom properties, e.g. { "x": "50%" } is --x: 50% on the element
+    //   Id + Toggle - a node with Toggle = "<id>" shows / hides the node with that Id when
+    //              clicked (it gets the class "open"). View state only: the server is not told.
+    //   Disabled - a button that is shown but cannot be pressed
+    //   An Action starting with "@" is the platform's, not the game's: "@back" (games list),
+    //   "@join" / "@ai" / "@leave" (Args["seat"]), "@start", "@restart".
     //
     // Style keywords that pick a FILL colour (button / banner / chip): ok, no, primary, team,
     // win, lose, cur. Anything else falls through to a neutral fill, so the server can invent a
@@ -89,6 +103,12 @@ namespace MG.Server.Entities
         public bool Checked { get; set; }         // for "check"
         public string? Confirm { get; set; }      // for "button": window.confirm(text) before dispatching
         public List<string>? Gather { get; set; } // for "button": select ids to read into args[id]
+
+        // ---- 2D games only (see the header) ----
+        public string? Class { get; set; }
+        public Dictionary<string, string>? Vars { get; set; }
+        public string? Toggle { get; set; }
+        public bool Disabled { get; set; }
 
         // for "image": small images layered ON TOP of the base image (markers/badges), positioned
         // in PERCENT of the base image so they stay glued to the right spot at any render size.
@@ -206,6 +226,18 @@ namespace MG.Server.Entities
         public static UiNode Banner(string text, string style) => new UiNode { Type = "banner", Text = text, Style = style };
         public static UiNode Log(string text) => new UiNode { Type = "log", Text = text };
         public static UiNode Space(double px = 8) => new UiNode { Type = "space", Size = px };
+
+        // ---- 2D games: an element, its class, and what is inside it ----
+        public static UiNode Box(string cls, params UiNode?[] kids)
+            => new UiNode { Type = "box", Class = cls, Children = kids.Where(k => k != null).Select(k => k!).ToList() };
+        public static UiNode T(string cls, string text) => new UiNode { Type = "text", Class = cls, Text = text };
+        public static UiNode Img(string cls, string url) => new UiNode { Type = "image", Class = cls, Url = url };
+        public static UiNode Btn(string cls, string text, string? action, Dictionary<string, string>? args = null)
+            => new UiNode { Type = "button", Class = cls, Text = text, Action = action, Args = args };
+        public UiNode Var(string name, string value) { (Vars ??= new())[name] = value; return this; }
+        public UiNode SetId(string id) { Id = id; return this; }
+        public UiNode Toggles(string id) { Toggle = id; return this; }
+        public UiNode Add(params UiNode?[] kids) { (Children ??= new()).AddRange(kids.Where(k => k != null).Select(k => k!)); return this; }
         // A model rendered as a picture tile (the client turns the model URL into a thumbnail).
         public static UiNode Model(string url, double? h = null, string? style = null)
             => new UiNode { Type = "model", Url = url, Size = h, Style = style };

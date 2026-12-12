@@ -3,12 +3,12 @@
   <div class="title">MG X</div>
 
   <input [(ngModel)]="usernameModel" class="username-input"
-         placeholder="Enter your name"
+         [placeholder]="'home.name' | t"
          autofocus
          (keyup.enter)="login()">
 
   <p-button (onClick)="login()" [disabled]="!usernameModel.trim()"
-            styleClass="p-button-lg" icon="pi pi-user" label="LOGIN"></p-button>
+            styleClass="p-button-lg" icon="pi pi-user" [label]="'home.login' | t"></p-button>
 
   @if (error) {
     <div style="margin-top:12px;color:#b91c1c;font:600 14px sans-serif;">{{ error }}</div>
