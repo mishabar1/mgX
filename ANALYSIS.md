@@ -13,8 +13,8 @@ A **server-authoritative 3D multiplayer board-game platform**. One ASP.NET Core 
 ### Stack
 | Layer | Tech |
 |---|---|
-| Server | .NET 10 (`net10.0`), ASP.NET Core, SignalR, EF Core 10 + SQLite, JWT bearer, Swashbuckle 10.2.3 |
-| Client | Angular 22 (NgModule, zone.js), TypeScript 6, three.js 0.185, `@pmndrs/uikit` (3D panels), PrimeNG 22, `@microsoft/signalr` 10 |
+| Server | .NET 11 (`net11.0`), ASP.NET Core, SignalR, EF Core 11 + SQLite, JWT bearer, Swashbuckle 11.0.1 |
+| Client | Angular 22 (NgModule, zone.js), TypeScript 6, three.js 0.187, `@pmndrs/uikit` (3D panels), PrimeNG 22, `@microsoft/signalr` 11 |
 | Persistence | **Two JSON blobs** in one SQLite table (`Store`: keys `users`, `games`) — no relational mapping |
 | Deploy | Dockerfile → DigitalOcean App Platform (ephemeral FS, so the SQLite file is wiped on each deploy) |
 
