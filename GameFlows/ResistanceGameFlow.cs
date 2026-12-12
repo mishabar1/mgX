@@ -83,6 +83,10 @@ namespace MG.Server.GameFlows
             return row[Math.Clamp(mission, 1, 5) - 1];
         }
         // Mission 4 in games of 7+ needs TWO sabotages to fail.
+        /// <summary>How many players the mission takes in this game.</summary>
+        protected virtual int TeamNeed(int mission) => TeamSize(Occupied().Count, mission);
+        /// <summary>Whatever else the leader must settle before the team goes to the vote is settled.</summary>
+        protected virtual bool TeamReady() => true;
         protected static int FailsNeeded(int n, int mission) => (mission == 4 && n >= 7) ? 2 : 1;
 
         // ============================ lifecycle ============================
@@ -147,7 +151,7 @@ namespace MG.Server.GameFlows
         [GameAction] public async Task ToggleTeam(ExecuteActionData d)   { DoToggleTeam(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
         [GameAction] public async Task ProposeTeam(ExecuteActionData d)  { DoPropose(d.Player!.Id); await Task.CompletedTask; }
         [GameAction] public async Task Vote(ExecuteActionData d)         { DoVote(d.Player!.Id, Arg(d, "vote") == "approve"); await Task.CompletedTask; }
-        [GameAction] public async Task Mission(ExecuteActionData d)      { DoMission(d.Player!.Id, Arg(d, "card") == "fail"); await Task.CompletedTask; }
+        [GameAction] public async Task Mission(ExecuteActionData d)      { DoMission(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
 
         // ============================ AI ============================
         // A bot decides three things: the team it proposes as leader, its vote, and (a spy on a
@@ -187,7 +191,7 @@ namespace MG.Server.GameFlows
             var letters = Occupied().Select(Letter).ToArray();
             if (Llm.On && phase == "team")
             {
-                int size = TeamSize(Occupied().Count, MissionNum);
+                int size = TeamNeed(MissionNum);
                 question = $"You are the leader of mission {MissionNum}. Choose exactly {size} players for the team (you may include yourself). "
                          + "Answer as JSON: {\"why\": one short sentence, \"team\": the letters of the players you choose}.";
                 schema = Schema("team", new { type = "array", items = new { type = "string", @enum = letters } });
@@ -198,14 +202,15 @@ namespace MG.Server.GameFlows
                          + "Answer as JSON: {\"why\": one short sentence, \"vote\": \"approve\" or \"reject\"}.";
                 schema = Schema("vote", new { type = "string", @enum = new[] { "approve", "reject" } });
             }
-            else if (Llm.On && phase == "mission" && CardRule(id) == "any")
+            else if (Llm.On && phase == "mission" && Cards(id).Count > 1)
             {
                 var res = Results;
+                var options = Cards(id).Select(c => c == "fail" ? "sabotage" : c).ToArray();   // "sabotage" is the model's word for the fail card
                 question = $"You are on the team of mission {MissionNum}: {string.Join(", ", Team.Select(Letter))}. Play your card in secret. "
                          + $"If this mission succeeds the Resistance has {res.Count(r => r == "S") + 1} of the 3 it needs; if it fails the spies have {res.Count(r => r == "F") + 1} of 3"
                          + (FailsNeeded(Occupied().Count, MissionNum) == 2 ? " (this mission fails only with two sabotage cards). " : ". ")
-                         + "Answer as JSON: {\"why\": one short sentence, \"card\": \"success\" or \"sabotage\"}.";
-                schema = Schema("card", new { type = "string", @enum = new[] { "success", "sabotage" } });
+                         + "Answer as JSON: {\"why\": one short sentence, \"card\": " + string.Join(" or ", options.Select(o => "\"" + o + "\"")) + "}.";
+                schema = Schema("card", new { type = "string", @enum = options });
             }
             string brief = question == null ? "" : Brief(id) + "\n\n" + question;
             int pause = Random.Shared.Next(900, 2600);   // nobody at a table answers in no time
@@ -232,17 +237,23 @@ namespace MG.Server.GameFlows
                     break;
                 case "team":
                     GameData.Attributes["team"] = string.Join(",", TeamFrom(answer) ?? AiPickTeam(id, rnd));
+                    AiEquipTeam(id, rnd);
                     DoPropose(id);
                     break;
                 case "vote":
                     DoVote(id, Word(answer, "vote") switch { "approve" => true, "reject" => false, _ => AiVoteApprove(id, rnd) });
                     break;
                 case "mission":
-                    DoMission(id, CardRule(id) == "any" && (Word(answer, "card") switch { "sabotage" => true, "success" => false, _ => AiSabotage(id, rnd) }));
+                    DoMission(id, Word(answer, "card") switch { "sabotage" => "fail", { } named => named, _ => AiCard(id, rnd) });
                     break;
             }
             return true;
         }
+
+        /// <summary>The card a bot plays by the built-in rules.</summary>
+        protected virtual string AiCard(string id, Random rnd) => AiSabotage(id, rnd) ? "fail" : "success";
+        /// <summary>What a bot leader settles besides the team itself, before the vote. Nothing here.</summary>
+        protected virtual void AiEquipTeam(string leaderId, Random rnd) { }
 
         // ---- what the model is told ----
         protected virtual string AiTask => "resistance";
@@ -291,7 +302,7 @@ namespace MG.Server.GameFlows
             s.AppendLine("Players, in seating order (the lead passes in this order): "
                 + string.Join(", ", occ.Select(x => Letter(x) + " " + Name(x) + (x == id ? " (you)" : ""))) + ".");
             s.AppendLine(RoleBrief(id));
-            s.AppendLine("Team size for missions 1 to 5: " + string.Join(", ", Enumerable.Range(1, 5).Select(m => TeamSize(n, m)))
+            s.AppendLine("Team size for missions 1 to 5: " + string.Join(", ", Enumerable.Range(1, 5).Select(m => TeamNeed(m)))
                 + (FailsNeeded(n, 4) == 2 ? ". Mission 4 fails only with two sabotages." : "."));
 
             var results = Results;
@@ -330,7 +341,7 @@ namespace MG.Server.GameFlows
                 .Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : "")
                 .Select(l => l.Length == 1 ? l[0] - 'A' : -1)
                 .Where(i => i >= 0 && i < occ.Count).Select(i => occ[i]).Distinct().ToList();
-            return team.Count == TeamSize(occ.Count, MissionNum) ? team : null;
+            return team.Count == TeamNeed(MissionNum) ? team : null;
         }
 
         // ---- the built-in rules: what a bot does without a model ----
@@ -339,7 +350,7 @@ namespace MG.Server.GameFlows
         // players (those not seen on a failed mission).
         protected List<string> AiPickTeam(string leaderId, Random rnd)
         {
-            int size = TeamSize(Occupied().Count, MissionNum);
+            int size = TeamNeed(MissionNum);
             var chosen = new List<string> { leaderId };
             IEnumerable<string> pool = Occupied().Where(x => x != leaderId);
             pool = IsSpy(leaderId)
@@ -394,7 +405,7 @@ namespace MG.Server.GameFlows
             var team = Team;
             if (!team.Remove(seatId))
             {
-                if (team.Count >= TeamSize(Occupied().Count, MissionNum)) return;   // full
+                if (team.Count >= TeamNeed(MissionNum)) return;   // full
                 team.Add(seatId);
             }
             GameData.Attributes["team"] = string.Join(",", team);
@@ -403,7 +414,7 @@ namespace MG.Server.GameFlows
         protected void DoPropose(string leaderId)
         {
             if (Phase != "team" || leaderId != Leader) return;
-            if (Team.Count != TeamSize(Occupied().Count, MissionNum)) return;   // not complete yet
+            if (Team.Count != TeamNeed(MissionNum) || !TeamReady()) return;   // not complete yet
             foreach (var id in Occupied()) GameData.Attributes.Remove("vote:" + id);
             GameData.Attributes["phase"] = "vote";
         }
@@ -442,31 +453,42 @@ namespace MG.Server.GameFlows
             GameData.Attributes["phase"] = "team";
         }
 
-        /// <summary>The cards a seat may play on the mission: "any", or only "success" / only "fail".</summary>
-        protected virtual string CardRule(string id) => IsSpy(id) ? "any" : "success";
+        /// <summary>The cards a seat may play on the mission. Asked for any other, it plays the first.</summary>
+        protected virtual List<string> Cards(string id) => IsSpy(id) ? new() { "success", "fail" } : new() { "success" };
 
-        protected void DoMission(string id, bool fail)
+        protected void DoMission(string id, string card)
         {
             if (Phase != "mission" || !Team.Contains(id)) return;
             if (GameData.Attributes.ContainsKey("mcard:" + id)) return;
-            fail = CardRule(id) switch { "fail" => true, "success" => false, _ => fail };   // not everyone has a choice
-            GameData.Attributes["mcard:" + id] = fail ? "fail" : "success";
+            var may = Cards(id);
+            GameData.Attributes["mcard:" + id] = may.Contains(card) ? card : may[0];
+            if (Team.All(x => GameData.Attributes.ContainsKey("mcard:" + x))) CardsAreIn();
+        }
 
-            var team = Team;
-            if (!team.All(x => GameData.Attributes.ContainsKey("mcard:" + x))) return;   // still playing
+        /// <summary>Every member of the team has played. Here the cards are turned over; a game may do something with them first.</summary>
+        protected virtual void CardsAreIn() => Resolve();
 
-            int n = Occupied().Count, m = MissionNum;
-            int fails = team.Count(x => GameData.Attributes["mcard:" + x] == "fail");
-            bool success = fails < FailsNeeded(n, m);
+        /// <summary>The cards that count, and what they add up to.</summary>
+        protected virtual List<string> PlayedCards() => Team.Select(x => Attr("mcard:" + x)).ToList();
+        protected virtual (bool success, int fails) Outcome(List<string> cards)
+        {
+            int fails = cards.Count(c => c == "fail");
+            return (fails < FailsNeeded(Occupied().Count, MissionNum), fails);
+        }
 
+        protected void Resolve()
+        {
+            var cards = PlayedCards();
+            var (success, fails) = Outcome(cards);
             var results = Results;
             results.Add(success ? "S" : "F");
             GameData.Attributes["results"] = string.Join(",", results);
             // Public suspicion: everyone on a failed mission gets a mark (drives the resistance AI).
             if (!success)
-                foreach (var x in team)
+                foreach (var x in Team)
                     GameData.Attributes["susp:" + x] = (Susp(x) + 1).ToString();
-            LogMission(m, success, fails);
+            // The cards go into the record sorted: their order must not say who played which.
+            AppendHist($"M|{MissionNum}|{(success ? 1 : 0)}|{fails}|{string.Join(",", cards.OrderBy(c => c))}");
             ShowThen("missionResult", MissionResultMs);
         }
 
@@ -540,16 +562,13 @@ namespace MG.Server.GameFlows
         // Votes are public in The Resistance — record who voted how so everyone can reason from it.
         // One record per line:
         //   P|mission|leaderId|teamIds(csv)|approved(1/0)|approves|rejects|votes(id:1/0 csv)
-        //   M|mission|success(1/0)|sabotages
+        //   M|mission|success(1/0)|sabotages|the cards that counted (csv, sorted)
         protected void LogVote(bool approved, int approves, int rejects)
         {
             var votes = string.Join(",", Occupied().Select(x =>
                 x + ":" + (GameData.Attributes["vote:" + x] == "approve" ? "1" : "0")));
             AppendHist($"P|{MissionNum}|{Leader}|{string.Join(",", Team)}|{(approved ? 1 : 0)}|{approves}|{rejects}|{votes}");
         }
-
-        protected void LogMission(int m, bool success, int fails)
-            => AppendHist($"M|{m}|{(success ? 1 : 0)}|{fails}");
 
         protected void AppendHist(string rec)
         {
@@ -670,6 +689,10 @@ namespace MG.Server.GameFlows
             protected virtual List<UiNode?>? PhaseScreen(string phase) => null;
             /// <summary>A class on a player's tile for something the whole table knows about that player.</summary>
             protected virtual string TileClass(string id) => "";
+            /// <summary>The leader's controls for what a team needs besides its members (who carries what). None here.</summary>
+            protected virtual UiNode? TeamExtras() => null;
+            /// <summary>What the leader still has to settle when the team is full but not ready.</summary>
+            protected virtual string TeamBlocker() => "";
             /// <summary>Why the game cannot start yet although enough players sit (shown on the start button). Null: it can.</summary>
             protected virtual string? StartBlocker(int players) => null;
             /// <summary>The player has opened their role, and the game is on: from then on it stays one tap away.</summary>
@@ -781,7 +804,7 @@ namespace MG.Server.GameFlows
                 {
                     bool done = m <= results.Count, ok = done && results[m - 1] == "S";
                     string cls = "rs-m" + (done ? (ok ? " ok" : " bad") : m == g.MissionNum ? " cur" : "");
-                    var circle = done ? B("rs-m-c", null, Ic(ok ? "res" : "spy")) : B("rs-m-c rs-num", TeamSize(n, m).ToString());
+                    var circle = done ? B("rs-m-c", null, Ic(ok ? "res" : "spy")) : B("rs-m-c rs-num", g.TeamNeed(m).ToString());
                     var node = B(cls, null, circle, UiNode.T("rs-m-l", Tx("trackLetter") + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
                     if (done) node.Toggles("m" + m);
                     track.Add(node);
@@ -932,7 +955,7 @@ namespace MG.Server.GameFlows
             protected virtual List<UiNode?> Table(string? waiting)
             {
                 var team = g.Team;
-                int need = TeamSize(n, g.MissionNum);
+                int need = g.TeamNeed(g.MissionNum);
                 bool leading = waiting == null && me != null && me == g.Leader;
 
                 var ring = Ring(id =>
@@ -947,9 +970,11 @@ namespace MG.Server.GameFlows
                 var s = Header();
                 s.Add(ring);
                 if (leading)
-                    s.Add(team.Count == need
+                    s.Add(TeamExtras());
+                if (leading)
+                    s.Add(team.Count == need && g.TeamReady()
                         ? Btn("rs-btn primary", L("Send to vote", "На голосование", "שלח להצבעה"), nameof(ResistanceGameFlow.ProposeTeam))
-                        : Btn("rs-btn primary", L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
+                        : Btn("rs-btn primary", team.Count == need ? TeamBlocker() : L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
                 else
                     s.Add(B("rs-status", waiting ?? L($"Waiting for {g.Name(g.Leader)} to propose a team.", $"Ждём, пока {g.Name(g.Leader)} предложит команду.", $"ממתינים ש-{g.Name(g.Leader)} יציע צוות.")));
                 return s;
@@ -1010,6 +1035,17 @@ namespace MG.Server.GameFlows
                 };
             }
 
+            /// <summary>The cards the player may be holding, as tiles; the ones this player cannot play are shut.</summary>
+            protected virtual UiNode?[] CardTiles(string played) => new UiNode?[]
+            {
+                CardTile("yes", "check", Tx("success"), "success", played),
+                CardTile("no", "x", Tx("sabotage"), "fail", played),
+            };
+            protected UiNode CardTile(string kind, string icon, string text, string card, string played)
+                => Tile(kind, icon, text, nameof(ResistanceGameFlow.Mission), "card", card, played == card, false, played != "" || !g.Cards(me!).Contains(card));
+            /// <summary>One card of a finished mission, turned over.</summary>
+            protected virtual UiNode CardMini(string card) => card == "fail" ? B("rs-mini no", null, Ic("x")) : B("rs-mini yes", null, Ic("check"));
+
             // ---- the mission: the team plays its cards in secret ----
             protected virtual List<UiNode?> Mission()
             {
@@ -1037,9 +1073,7 @@ namespace MG.Server.GameFlows
                     Label(Tx("onMission")),
                     UiNode.T("rs-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
                     UiNode.T("rs-p", Tx("cardHelp"))).Add(progress));
-                s.Add(B("rs-pair cards", null,
-                    Tile("yes", "check", Tx("success"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != "" || g.CardRule(me!) == "fail"),
-                    Tile("no", "x", Tx("sabotage"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || g.CardRule(me!) == "success")));
+                s.Add(B("rs-pair cards", null, CardTiles(played)));
                 s.Add(UiNode.T("rs-foot-note", played == ""
                     ? L("Cards are shuffled before the reveal", "Карты перемешиваются перед вскрытием", "הקלפים מעורבבים לפני החשיפה")
                     : L("Card played. Waiting for the rest of the team.", "Карта сыграна. Ждём остальных.", "הקלף שוחק. ממתינים לשאר הצוות.")));
@@ -1048,25 +1082,15 @@ namespace MG.Server.GameFlows
 
             protected string OutcomeText(bool success)
                 => success ? Tx("outcomeOk") : Tx("outcomeBad");
-            protected virtual string SabotageCount(int fails)
-                => L($"Sabotage cards played: {fails}", $"Сыграно карт саботажа: {fails}", $"קלפי חבלה ששוחקו: {fails}");
+            protected virtual string CardsLine(int m, MissionRecData rec)
+                => L($"Sabotage cards played: {rec.fails}", $"Сыграно карт саботажа: {rec.fails}", $"קלפי חבלה ששוחקו: {rec.fails}");
 
             // ---- the mission's outcome: shown for a few seconds ----
             protected virtual List<UiNode?> MissionResult()
             {
                 var rec = g.MissionRec(g.MissionNum);
                 bool success = rec.success;
-                // The cards, mixed: nobody can tell who played which.
-                int size = g.Team.Count, at = g.Attr("stamp").Sum(ch => (int)ch);
-                var cards = new List<UiNode?>();
-                for (int i = 0; i < size; i++) cards.Add(null);
-                for (int f = 0; f < rec.fails; f++)
-                {
-                    int slot = (at + f * 2) % size;
-                    while (cards[slot] != null) slot = (slot + 1) % size;
-                    cards[slot] = B("rs-mini no", null, Ic("x"));
-                }
-                for (int i = 0; i < size; i++) cards[i] ??= B("rs-mini yes", null, Ic("check"));
+                var cards = rec.cards.Select(c => (UiNode?)CardMini(c)).ToList();
 
                 string colour = success ? "rs-teal" : "rs-red";
                 return new List<UiNode?>
@@ -1077,7 +1101,7 @@ namespace MG.Server.GameFlows
                         B("rs-minis", null, cards.ToArray()),
                         Ic(success ? "check" : "x", "rs-seal " + colour),
                         UiNode.T("rs-big " + colour, OutcomeText(success)),
-                        UiNode.T("rs-p", SabotageCount(rec.fails))),
+                        UiNode.T("rs-p", CardsLine(g.MissionNum, rec))),
                 };
             }
 
@@ -1143,7 +1167,7 @@ namespace MG.Server.GameFlows
                     Close("m" + m),
                     Label(MissionName(m)),
                     B("rs-h1 " + (rec.success ? "rs-teal" : "rs-red"), null, Ic(rec.success ? "check" : "x"), UiNode.T("", OutcomeText(rec.success))),
-                    UiNode.T("rs-p", SabotageCount(rec.fails)));
+                    UiNode.T("rs-p", CardsLine(m, rec)));
 
                 var final = rec.proposals.LastOrDefault(p => p.approved);
                 if (final != null)
@@ -1212,23 +1236,28 @@ namespace MG.Server.GameFlows
 
         // ---- the record of one mission, read back from the history ----
         protected sealed record Proposal(string leader, List<string> team, bool approved, int yes, int no, List<(string id, bool yes)> votes);
-        protected sealed record MissionRecData(bool success, int fails, List<Proposal> proposals);
+        protected sealed record MissionRecData(bool success, int fails, List<string> cards, List<Proposal> proposals);
 
         protected MissionRecData MissionRec(int m)
         {
             bool success = false; int fails = 0;
+            var cards = new List<string>();
             var proposals = new List<Proposal>();
             foreach (var rec in Attr("hist").Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 var f = rec.Split('|');
                 if (f[1] != m.ToString()) continue;
-                if (f[0] == "M") { success = f[2] == "1"; fails = int.TryParse(f[3], out var x) ? x : 0; }
+                if (f[0] == "M")
+                {
+                    success = f[2] == "1"; fails = int.TryParse(f[3], out var x) ? x : 0;
+                    cards = (f.Length > 4 ? f[4] : string.Join(",", Enumerable.Repeat("fail", fails))).Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();   // a game stored before the cards were recorded knows only its fail cards
+                }
                 else if (f[0] == "P")
                     proposals.Add(new Proposal(f[2], f[3].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(), f[4] == "1",
                         int.Parse(f[5]), int.Parse(f[6]),
                         f[7].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => (v.Split(':')[0], v.Split(':')[1] == "1")).ToList()));
             }
-            return new MissionRecData(success, fails, proposals);
+            return new MissionRecData(success, fails, cards, proposals);
         }
     }
 }

@@ -26,10 +26,21 @@ namespace MG.Server.GameFlows
     //   revealed      the Revealer's seat, once two quests have failed. Public.
     //   alleg         the Lancelots' allegiance cards, one per quest, "N" no change / "S" switch.
     //                 Variant 1: drawn as each quest begins. Variant 2: all five known from the start.
+    //   Quest cards   besides "success" and "fail": "magic" (the Sorcerers; an odd number of them turns
+    //                 the outcome around), "rogueSuccess" / "rogueFail" (the Rogues), "goodMsg" /
+    //                 "evilMsg" (the Messengers). msgs:<seat> counts the messages a seat has sent.
+    //   excal, watch  who on the proposed team carries Excalibur / is under the Watch token.
+    //   saw:<seat>    quest cards that seat alone was shown ("quest:seat:card", comma separated):
+    //                 by Excalibur, or as the leader with the Trapper.
+    //   trapped       the team member whose card the leader set aside on this quest (it does not count).
+    //   In the history, besides the proposals and the quests:
+    //                 X|quest|holder|target   Excalibur ("" = left in its sheath);  T|quest|leader|seat   the Trapper.
     //   Phases of its own:
     //     "lady" / "ladyPass" / "ladySeen"  after quests 2, 3 and 4 the holder of the Lady of the
     //                 Lake picks a player, that player passes a loyalty card, the holder looks at it;
     //                 the token then passes to that player.
+    //     "excalibur" the cards are played: the holder of Excalibur may make one other member switch.
+    //     "trap"      the Trapper: the leader looks at one played card and sets it aside.
     //     "recruit"   three quests succeeded and the Untrustworthy Servant is in the game: the
     //                 Assassin names who that is. Right: the Servant turns Evil and strikes instead.
     //     "assassin"  the striker (attribute "striker") names Merlin - Evil's last chance.
@@ -41,19 +52,22 @@ namespace MG.Server.GameFlows
         }
 
         public override string? Css => "avalon/ui.css";
-        protected override string[] SeatSecretKeys => new[] { "role:", "mcard:", "char:", "know:", "cleric:" };
+        protected override string[] SeatSecretKeys => new[] { "role:", "mcard:", "char:", "know:", "cleric:", "msgs:", "saw:" };
 
         // ============================ the host's options ============================
-        protected static readonly string[] GoodOptions = { "percival", "cleric", "troublemaker", "untrustworthy" };
-        protected static readonly string[] EvilOptions = { "morgana", "mordred", "oberon", "lunatic", "brute", "revealer", "trickster" };
+        protected static readonly string[] GoodOptions = { "percival", "cleric", "troublemaker", "untrustworthy", "rogueG" };
+        protected static readonly string[] EvilOptions = { "morgana", "mordred", "oberon", "lunatic", "brute", "revealer", "trickster", "rogueE" };
         protected static readonly string[] LancelotModes = { "1", "v1", "v2" };
+        // Modules: rules that are switched on whole. "sorcerers" brings two characters, "messengers" three;
+        // "msgAssassin" lets the Assassin name both Good Messengers instead of Merlin.
+        protected static readonly string[] Modules = { "lady", "excalibur", "trapper", "sorcerers", "messengers", "msgAssassin" };
         protected bool Opt(string name) => Attr("opt:" + name) != "";
         /// <summary>"" no Lancelots; "1" they know each other; "v1" / "v2" they change sides.</summary>
         protected string Lancelot => Attr("opt:lancelot");
         protected bool LancelotSwitches => Lancelot is "v1" or "v2";
         /// <summary>The characters the options ask for on each side; Merlin and the Assassin are always there.</summary>
-        protected int EvilChosen => 1 + EvilOptions.Count(Opt) + (Lancelot != "" ? 1 : 0);
-        protected int GoodChosen => 1 + GoodOptions.Count(Opt) + (Lancelot != "" ? 1 : 0);
+        protected int EvilChosen => 1 + EvilOptions.Count(Opt) + (Lancelot != "" ? 1 : 0) + (Opt("sorcerers") ? 1 : 0) + (Opt("messengers") ? 1 : 0);
+        protected int GoodChosen => 1 + GoodOptions.Count(Opt) + (Lancelot != "" ? 1 : 0) + (Opt("sorcerers") ? 1 : 0) + (Opt("messengers") ? 2 : 0);
 
         public override bool SetOption(string? userId, string name, string value)
         {
@@ -64,11 +78,13 @@ namespace MG.Server.GameFlows
                 if (LancelotModes.Contains(value)) GameData.Attributes["opt:lancelot"] = value; else GameData.Attributes.Remove("opt:lancelot");
                 return true;
             }
-            if (name != "lady" && !GoodOptions.Contains(name) && !EvilOptions.Contains(name)) return false;
+            if (!Modules.Contains(name) && !GoodOptions.Contains(name) && !EvilOptions.Contains(name)) return false;
             bool on = value == "1";
             Set(name, on);
             if (name == "morgana" && on) Set("percival", true);      // Morgana is there to confuse Percival
             if (name == "percival" && !on) Set("morgana", false);
+            if (name == "msgAssassin" && on) Set("messengers", true);    // that rule is about the Messengers
+            if (name == "messengers" && !on) Set("msgAssassin", false);
             return true;
         }
         private void Set(string name, bool on)
@@ -78,7 +94,7 @@ namespace MG.Server.GameFlows
 
         // ============================ characters and what they know ============================
         protected static readonly HashSet<string> EvilChars = new()
-            { "assassin", "morgana", "mordred", "oberon", "lunatic", "brute", "revealer", "trickster", "lancelotE", "minion" };
+            { "assassin", "morgana", "mordred", "oberon", "lunatic", "brute", "revealer", "trickster", "lancelotE", "rogueE", "sorcererE", "evilM", "minion" };
         protected string Char(string id) => GameData.Attributes.GetValueOrDefault("char:" + id, IsSpy(id) ? "minion" : "servant");
         /// <summary>The side the character began on. The Lancelots and a recruited Servant may be on the other one now (IsSpy).</summary>
         protected bool BeganEvil(string id) => EvilChars.Contains(Char(id));
@@ -91,6 +107,8 @@ namespace MG.Server.GameFlows
             var evilChars = new List<string> { "assassin" }; evilChars.AddRange(EvilOptions.Where(Opt));
             var goodChars = new List<string> { "merlin" }; goodChars.AddRange(GoodOptions.Where(Opt));
             if (Lancelot != "") { evilChars.Add("lancelotE"); goodChars.Add("lancelotG"); }
+            if (Opt("sorcerers")) { evilChars.Add("sorcererE"); goodChars.Add("sorcererG"); }
+            if (Opt("messengers")) { evilChars.Add("evilM"); goodChars.Add("seniorM"); goodChars.Add("juniorM"); }
             for (int i = 0; i < evil.Count; i++) GameData.Attributes["char:" + evil[i]] = i < evilChars.Count ? evilChars[i] : "minion";
             for (int i = 0; i < good.Count; i++) GameData.Attributes["char:" + good[i]] = i < goodChars.Count ? goodChars[i] : "servant";
 
@@ -136,22 +154,25 @@ namespace MG.Server.GameFlows
 
         /// <summary>
         /// What one seat was shown about another when the game began: "evil", "merlin?" (Merlin or
-        /// Morgana), "assassin", "lancelotE" / "lancelotG" (the Lancelot of that name), or "".
+        /// Morgana), "assassin", "lancelotE" / "lancelotG" (the Lancelot of that name), "junior" (the Junior
+        /// Messenger), or "". The Evil Rogue and the Evil Sorcerer keep their eyes shut and their hands down:
+        /// nobody is shown them, and they are shown nobody.
         /// </summary>
         protected string Sees(string viewer, string other)
         {
             if (viewer == other) return "";
             string mine = Char(viewer), theirs = Char(other);
-            if (mine == "merlin") return (BeganEvil(other) && theirs != "mordred") || theirs == "untrustworthy" ? "evil" : "";
+            if (mine == "merlin") return (BeganEvil(other) && theirs is not ("mordred" or "rogueE" or "sorcererE")) || theirs == "untrustworthy" ? "evil" : "";
             if (mine == "percival") return theirs is "merlin" or "morgana" ? "merlin?" : "";
             if (mine == "untrustworthy") return theirs == "assassin" ? "assassin" : "";
             if (mine == "lancelotG") return !LancelotSwitches && theirs == "lancelotE" ? "lancelotE" : "";
-            if (!BeganEvil(viewer) || mine == "oberon") return "";
+            if (mine == "seniorM") return theirs == "juniorM" ? "junior" : "";
+            if (!BeganEvil(viewer) || mine is "oberon" or "rogueE" or "sorcererE") return "";
             // In the variants the Evil Lancelot keeps his eyes shut: the others know him, he knows nobody.
             if (mine == "lancelotE" && LancelotSwitches) return "";
             if (mine == "lancelotE" && theirs == "lancelotG") return "lancelotG";
             if (theirs == "lancelotE" && LancelotSwitches) return "lancelotE";
-            return BeganEvil(other) && theirs != "oberon" ? "evil" : "";
+            return BeganEvil(other) && theirs is not ("oberon" or "rogueE" or "sorcererE") ? "evil" : "";
         }
 
         private static List<(string id, bool evil)> Shown(string list)
@@ -161,13 +182,119 @@ namespace MG.Server.GameFlows
         protected List<(string id, bool evil)> ClericShown(string viewer) => Shown(Attr("cleric:" + viewer));
 
         // ============================ quest cards ============================
-        protected override string CardRule(string id)
+        protected static bool IsFailCard(string card) => card is "fail" or "rogueFail" or "evilMsg";
+        protected int MessagesBy(string id) => int.TryParse(Attr("msgs:" + id), out var v) ? v : 0;
+        /// <summary>The cards turned over on each finished quest, in order.</summary>
+        protected List<List<string>> QuestCards()
+            => Attr("hist").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split('|')).Where(f => f[0] == "M")
+                .Select(f => f[4].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList()).ToList();
+
+        protected override List<string> Cards(string id)
         {
             string c = Char(id);
-            if (c == "lunatic") return "fail";
-            if (c == "brute" && MissionNum > 3) return "success";
-            if (Lancelot == "v2" && c is "lancelotG" or "lancelotE") return IsSpy(id) ? "fail" : "success";
-            return base.CardRule(id);
+            var cards = base.Cards(id);
+            if (c == "lunatic") cards = new() { "fail" };
+            if (c == "brute" && MissionNum > 3) cards = new() { "success" };
+            if (Lancelot == "v2" && c is "lancelotG" or "lancelotE") cards = new() { IsSpy(id) ? "fail" : "success" };
+            if (c is "sorcererG" or "sorcererE") cards = new() { "success", "magic" };        // the Evil one cannot simply fail
+            if (c == "rogueG" && Watched != id) cards.Add("rogueSuccess");
+            if (c == "rogueE" && Watched != id) cards.Add("rogueFail");
+            if (c is "seniorM" or "juniorM" && MessagesBy(id) < 2) cards.Add("goodMsg");       // twice a game each
+            if (c == "evilM" && MessagesBy(id) < 2) cards.Add("evilMsg");
+            return cards;
+        }
+
+        // ---- who carries what on the proposed team ----
+        /// <summary>With a Rogue in the game the leader puts one team member under watch (five or six players: from the third quest).</summary>
+        protected bool WatchInPlay => (Opt("rogueG") || Opt("rogueE")) && !(Occupied().Count <= 6 && MissionNum <= 2);
+        /// <summary>The team member under the Watch token: a watched Rogue cannot play a Rogue card.</summary>
+        protected string Watched => WatchInPlay && Team.Contains(Attr("watch")) ? Attr("watch") : "";
+        /// <summary>The team member who carries Excalibur: never the leader.</summary>
+        protected string Excal => Opt("excalibur") && Team.Contains(Attr("excal")) && Attr("excal") != Leader ? Attr("excal") : "";
+        protected override int TeamNeed(int mission) => base.TeamNeed(mission) + (Opt("trapper") ? 1 : 0);
+        protected override bool TeamReady() => (!Opt("excalibur") || Excal != "") && (!WatchInPlay || Watched != "");
+
+        private void Give(string token, string leaderId, string seat)
+        {
+            if (Phase == "team" && leaderId == Leader && Team.Contains(seat)) GameData.Attributes[token] = seat;
+        }
+        protected override void AiEquipTeam(string leaderId, Random rnd)
+        {
+            var team = Team;
+            var others = team.Where(x => x != leaderId).ToList();
+            if (Opt("excalibur") && others.Count > 0) GameData.Attributes["excal"] = others[rnd.Next(others.Count)];
+            if (WatchInPlay) GameData.Attributes["watch"] = team[rnd.Next(team.Count)];
+        }
+
+        // ---- the cards are played: Excalibur, then the Trapper, then what the cards add up to ----
+        protected override void CardsAreIn()
+        {
+            foreach (var x in Team.Where(x => Attr("mcard:" + x) is "goodMsg" or "evilMsg"))
+                GameData.Attributes["msgs:" + x] = (MessagesBy(x) + 1).ToString();
+            GameData.Attributes.Remove("trapped");
+            if (Excal != "") GameData.Attributes["phase"] = "excalibur"; else AfterExcalibur();
+        }
+        private void AfterExcalibur()
+        {
+            if (Opt("trapper")) GameData.Attributes["phase"] = "trap"; else Resolve();
+        }
+        // That seat alone has seen the card this team member played.
+        private void Saw(string id, string seat)
+        {
+            var list = Attr("saw:" + id);
+            GameData.Attributes["saw:" + id] = (list == "" ? "" : list + ",") + $"{MissionNum}:{seat}:{Attr("mcard:" + seat)}";
+        }
+        /// <summary>Excalibur: one other member's card becomes its opposite (target "": left alone), and the holder sees the card that was played.</summary>
+        private void DoExcalibur(string id, string target)
+        {
+            if (Phase != "excalibur" || id != Excal) return;
+            if (target != "" && (!Team.Contains(target) || target == id)) return;
+            if (target != "")
+            {
+                Saw(id, target);
+                string card = Attr("mcard:" + target);
+                GameData.Attributes["mcard:" + target] = IsFailCard(card) || card == "magic" ? "success" : "fail";
+            }
+            AppendHist($"X|{MissionNum}|{id}|{target}");
+            AfterExcalibur();
+        }
+        /// <summary>The Trapper: the leader looks at one played card and sets it aside; it does not count.</summary>
+        private void DoTrap(string id, string target)
+        {
+            if (Phase != "trap" || id != Leader || !Team.Contains(target)) return;
+            Saw(id, target);
+            GameData.Attributes["trapped"] = target;
+            AppendHist($"T|{MissionNum}|{id}|{target}");
+            Resolve();
+        }
+        protected override List<string> PlayedCards() => Team.Where(x => x != Attr("trapped")).Select(x => Attr("mcard:" + x)).ToList();
+
+        protected override (bool success, int fails) Outcome(List<string> cards)
+        {
+            int fails = cards.Count(IsFailCard);
+            if (MissionNum == 5 && Opt("messengers"))
+            {
+                // The fifth quest: the messages of the whole game call for backup. Three Good ones take a
+                // fail card away, two Evil ones add one; both together cancel out.
+                var all = QuestCards().SelectMany(q => q).Concat(cards).ToList();
+                bool good = all.Count(c => c == "goodMsg") >= 3, evil = all.Count(c => c == "evilMsg") >= 2;
+                if (good && !evil && fails > 0) fails--;
+                if (evil && !good) fails++;
+            }
+            bool success = fails < FailsNeeded(Occupied().Count, MissionNum);
+            if (cards.Count(c => c == "magic") % 2 == 1) success = !success;     // magic turns the outcome around; twice is back again
+            return (success, fails);
+        }
+
+        protected override string AiCard(string id, Random rnd)
+        {
+            var may = Cards(id);
+            if (may.Contains("rogueSuccess")) return "rogueSuccess";
+            if (may.Contains("rogueFail")) return "rogueFail";
+            if (may.Contains("goodMsg") && MissionNum >= 3) return "goodMsg";
+            if (may.Contains("evilMsg")) return "evilMsg";
+            if (Char(id) == "sorcererE") return rnd.Next(2) == 0 ? "magic" : "success";
+            return base.AiCard(id, rnd);
         }
 
         // ============================ the end: Evil's last chance ============================
@@ -200,22 +327,29 @@ namespace MG.Server.GameFlows
             GameData.Attributes["phase"] = "assassin";
         }
 
-        private void DoAssassinate(string id, string target)
+        // The striker names Merlin - or, where the host allowed it and he says so first, both Good Messengers.
+        private void DoAssassinate(string id)
         {
-            if (Phase != "assassin" || !MayAim(id) || !IsOccupied(target) || target == id) return;
-            GameData.Attributes["aim"] = target;
-            if (Char(target) == "merlin") base.EndWith("spy", "merlin");
+            if (Phase != "assassin" || !MayAim(id)) return;
+            bool pair = Attr("aimMode") == "messengers";
+            var aims = Attr("aim").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(x => IsOccupied(x) && x != id).ToList();
+            if (aims.Count != (pair ? 2 : 1)) return;
+            bool hit = pair ? aims.All(x => Char(x) is "seniorM" or "juniorM") : Char(aims[0]) == "merlin";
+            if (hit) base.EndWith("spy", pair ? "messengers" : "merlin");
             else base.EndWith("resistance", "missions");
         }
 
         public override string ResultText(string lang)
         {
             if (!GameData.Attributes.ContainsKey("over")) return "";
+            if (Attr("winReason") == "rogue")
+                return T(lang, "A Rogue wins alone", "Разбойник победил в одиночку", "נוכל ניצח לבדו");
             if (Attr("winnerRole") != "spy")
                 return T(lang, "Good wins — Merlin stayed hidden", "Добро победило — Мерлин не раскрыт", "הטוב ניצח — מרלין נשאר חסוי");
             return Attr("winReason") switch
             {
                 "merlin" => T(lang, "Evil wins — Merlin was assassinated", "Зло победило — Мерлин убит", "הרשע ניצח — מרלין חוסל"),
+                "messengers" => T(lang, "Evil wins — the Messengers were found", "Зло победило — Гонцы раскрыты", "הרשע ניצח — השליחים נחשפו"),
                 "rejects" => T(lang, "Evil wins — 5 rejected teams", "Зло победило — 5 отклонённых команд", "הרשע ניצח — 5 צוותים נדחו"),
                 _ => T(lang, "Evil wins — 3 failed quests", "Зло победило — 3 проваленных квеста", "הרשע ניצח — 3 מסעות נכשלו"),
             };
@@ -227,6 +361,16 @@ namespace MG.Server.GameFlows
             int quest = MissionNum;                       // the one that has just been resolved
             if (Attr("revealed") == "" && Results.Count(r => r == "F") == 2 && SeatOf("revealer") is { } revealer)
                 GameData.Attributes["revealed"] = revealer;
+            // A Rogue who played his Rogue card on his side's third quest and on an earlier one wins alone, there and then.
+            var quests = QuestCards();
+            foreach (var (rogue, card, mark) in new[] { ("rogueG", "rogueSuccess", "S"), ("rogueE", "rogueFail", "F") })
+                if (Results.Last() == mark && Results.Count(r => r == mark) == 3 && SeatOf(rogue) is { } seat
+                    && quests.Last().Contains(card) && quests.Count(q => q.Contains(card)) >= 2)
+                {
+                    base.EndWith(mark == "S" ? "resistance" : "spy", "rogue");
+                    GameData.Attributes["winnerIds"] = seat;
+                    return;
+                }
             base.AfterMissionResult();
             if (Phase != "team") return;
             if (Opt("lady") && quest >= 2 && quest <= 4) GameData.Attributes["phase"] = "lady";
@@ -275,31 +419,57 @@ namespace MG.Server.GameFlows
         // ============================ player actions ============================
         [GameAction] public async Task Aim(ExecuteActionData d)
         {
-            var target = Arg(d, "seat");
-            if (MayAim(d.Player!.Id) && IsOccupied(target) && target != d.Player.Id) GameData.Attributes["aim"] = target;
+            string id = d.Player!.Id, target = Arg(d, "seat");
+            if (MayAim(id) && IsOccupied(target) && target != id)
+            {
+                // Naming both Good Messengers takes two players; anything else, one.
+                bool pair = Phase == "assassin" && Attr("aimMode") == "messengers";
+                var aims = pair ? Attr("aim").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
+                if (!aims.Remove(target) && aims.Count < 2) aims.Add(target);
+                GameData.Attributes["aim"] = pair ? string.Join(",", aims) : target;
+            }
             await Task.CompletedTask;
         }
+        [GameAction] public async Task AimMode(ExecuteActionData d)
+        {
+            if (Phase == "assassin" && MayAim(d.Player!.Id) && Opt("msgAssassin"))
+            {
+                GameData.Attributes["aimMode"] = Arg(d, "mode") == "messengers" ? "messengers" : "merlin";
+                GameData.Attributes.Remove("aim");
+            }
+            await Task.CompletedTask;
+        }
+        [GameAction] public async Task GiveExcalibur(ExecuteActionData d) { Give("excal", d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task GiveWatch(ExecuteActionData d)     { Give("watch", d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task Excalibur(ExecuteActionData d)     { DoExcalibur(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task Trap(ExecuteActionData d)          { DoTrap(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
         [GameAction] public async Task Recruit(ExecuteActionData d)     { DoRecruit(d.Player!.Id, Attr("aim")); await Task.CompletedTask; }
-        [GameAction] public async Task Assassinate(ExecuteActionData d) { DoAssassinate(d.Player!.Id, Attr("aim")); await Task.CompletedTask; }
+        [GameAction] public async Task Assassinate(ExecuteActionData d) { DoAssassinate(d.Player!.Id); await Task.CompletedTask; }
         [GameAction] public async Task LadyLook(ExecuteActionData d)    { DoLadyLook(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
         [GameAction] public async Task LadyPass(ExecuteActionData d)    { DoLadyPass(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
         [GameAction] public async Task LadyDone(ExecuteActionData d)    { DoLadyDone(d.Player!.Id); await Task.CompletedTask; }
 
         // ============================ AI ============================
-        private bool OwnPhase(string phase) => phase is "recruit" or "assassin" or "lady" or "ladyPass" or "ladySeen";
+        private bool OwnPhase(string phase) => phase is "recruit" or "assassin" or "lady" or "ladyPass" or "ladySeen" or "excalibur" or "trap";
 
         public override bool IsAITurn(PlayerData player) => Phase switch
         {
             "recruit" or "assassin" => MayAim(player.Id),
             "lady" or "ladySeen" => player.Id == Attr("lady"),
             "ladyPass" => player.Id == Attr("ladyTarget"),
+            "excalibur" => player.Id == Excal,
+            "trap" => player.Id == Leader,
             _ => base.IsAITurn(player),
         };
 
-        // The players a bot may name when it has to pick one, and has no better idea.
-        private List<string> Candidates(string id) => Phase == "lady"
-            ? Occupied().Where(LadyCanLook).ToList()
-            : Occupied().Where(x => x != id && Sees(id, x) is "" or "merlin?").ToList();
+        // The players a bot may name in a phase where it picks one.
+        private List<string> Pool(string id) => Phase switch
+        {
+            "lady" => Occupied().Where(LadyCanLook).ToList(),
+            "excalibur" => Team.Where(x => x != id).ToList(),
+            "trap" => Team,
+            _ => Occupied().Where(x => x != id).ToList(),
+        };
 
         protected override Func<Task<object?>>? PrepareAI(PlayerData player)
         {
@@ -313,13 +483,18 @@ namespace MG.Server.GameFlows
             string? brief = null; object? schema = null;
             if (Llm.On)
             {
-                var letters = Occupied().Where(x => x != id && (phase != "lady" || LadyCanLook(x))).Select(Letter).ToArray();
+                var letters = Pool(id).Select(Letter).ToList();
+                if (phase == "excalibur") letters.Add("none");
                 brief = Brief(id) + "\n\n" + (phase switch
                 {
                     "assassin" => "Three quests have succeeded. It is on you to strike: name the one player you believe is Merlin. Merlin knew who was Evil from the start - "
                                 + "look for the Good player whose votes and teams were too well informed. ",
                     "recruit" => "Three quests have succeeded. Before the assassination you get one guess: name the player you believe is the Untrustworthy Servant - "
                                + "a Good player who knows who you are and whom Merlin takes for Evil. If you are right, that player joins Evil and names Merlin in your place. ",
+                    "excalibur" => "The team has played its cards face down. You hold Excalibur: you may make ONE other team member switch the card they played "
+                                 + "(a success becomes a fail and the other way round), and you alone then see the card they had played. Name that player, or \"none\" to leave the cards as they are. ",
+                    "trap" => "The team has played its cards face down. As the leader you now set one played card aside: you alone will see it, and it will not count. "
+                            + "Name the team member whose card you take. ",
                     _ => "You hold the Lady of the Lake. Choose one player whose loyalty card you will see in secret; the token then passes to that player. ",
                 }) + "Answer as JSON: {\"why\": one short sentence, \"target\": the letter of the player}.";
                 schema = Schema("target", new { type = "string", @enum = letters });
@@ -348,11 +523,23 @@ namespace MG.Server.GameFlows
             string? letter = thought is Thought t && t.moment == Moment() ? Word(t.answer, "target") : null;
             int at = letter is { Length: 1 } ? letter[0] - 'A' : -1;
             string? named = at >= 0 && at < occ.Count ? occ[at] : null;
-            var pool = Candidates(id);
-            string target = named != null && named != id && (phase != "lady" || LadyCanLook(named)) ? named : pool[rnd.Next(pool.Count)];
-            if (phase == "assassin") DoAssassinate(id, target);
-            else if (phase == "recruit") DoRecruit(id, target);
-            else DoLadyLook(id, target);
+            var pool = Pool(id);
+            if (named == null || !pool.Contains(named))
+            {
+                // No usable name. By its own rules a bot leaves Excalibur alone unless it is Evil and a coin says
+                // otherwise, and never strikes at a player it knows to be on its side.
+                if (phase == "excalibur" && (letter == "none" || !IsSpy(id) || rnd.Next(2) == 0)) { DoExcalibur(id, ""); return true; }
+                var blind = phase is "assassin" or "recruit" ? pool.Where(x => Sees(id, x) is "" or "merlin?").ToList() : pool;
+                named = blind[rnd.Next(blind.Count)];
+            }
+            switch (phase)
+            {
+                case "assassin": GameData.Attributes.Remove("aimMode"); GameData.Attributes["aim"] = named; DoAssassinate(id); break;
+                case "recruit": DoRecruit(id, named); break;
+                case "excalibur": DoExcalibur(id, named); break;
+                case "trap": DoTrap(id, named); break;
+                default: DoLadyLook(id, named); break;
+            }
             return true;
         }
 
@@ -372,7 +559,11 @@ namespace MG.Server.GameFlows
           + "The Trickster (Evil) may show Good when his loyalty is checked; the Troublemaker (Good) must show Evil. The Cleric (Good) knows the first leader's side. "
           + "The Untrustworthy Servant (Good) knows the Assassin, and Merlin takes him for Evil; if three quests succeed the Assassin may guess who he is, and a right guess turns him Evil. "
           + "The two Lancelots, one Good and one Evil, may change sides during the game when a Switch allegiance card comes up. "
-          + "Only the characters listed for this game are in it.\n"
+          + "The Sorcerers (one Good, one Evil) may play a \"magic\" card: an odd number of them on a quest turns its outcome around. "
+          + "The Rogues may play a Rogue card that counts as an ordinary one; a Rogue who plays it on his side's third quest and on an earlier one wins alone. "
+          + "The Messengers may play a message card that counts as an ordinary one; on the fifth quest three Good messages take one fail away and two Evil messages add one. "
+          + "With Excalibur, one team member may make another switch the card he played; with the Trapper, teams are one bigger and the leader sets one played card aside. "
+          + "Only the characters and modules listed for this game are in it.\n"
           + "Play like a strong human player. If you are Good: work out who is Evil from the public record and keep them off quests; a team that needs a fifth vote in a row must not be rejected. "
           + "If you are Merlin: steer Good with what you know, but never so openly that the Assassin can tell it is you. "
           + "If you are Evil: propose and vote as a Good player plausibly would, get Evil onto quests, fail quests unless there is a clear reason not to "
@@ -386,6 +577,9 @@ namespace MG.Server.GameFlows
             "trickster" => "the Trickster", "cleric" => "the Cleric", "troublemaker" => "the Troublemaker",
             "untrustworthy" => "the Untrustworthy Servant", "lancelotG" => "the Good Lancelot", "lancelotE" => "the Evil Lancelot",
             "lancelot" => "the two Lancelots",
+            "sorcererG" => "the Good Sorcerer", "sorcererE" => "the Evil Sorcerer", "sorcerers" => "the two Sorcerers",
+            "rogueG" => "the Good Rogue", "rogueE" => "the Evil Rogue",
+            "seniorM" => "the Senior Messenger", "juniorM" => "the Junior Messenger", "evilM" => "the Evil Messenger", "messengers" => "the three Messengers",
             "minion" => "a Minion of Mordred (no special power)",
             _ => "a Loyal Servant of Arthur (no special power)",
         };
@@ -397,7 +591,7 @@ namespace MG.Server.GameFlows
             string List(string what) => string.Join(", ", occ.Where(x => Sees(id, x) == what).Select(Letter));
             var s = $"You are {Letter(id)}. Your side: {(IsSpy(id) ? "EVIL" : "GOOD")}. Your character: {EnglishName(c)}. ";
             s += "Characters in this game: Merlin, the Assassin"
-               + string.Concat(GoodOptions.Concat(EvilOptions).Where(Opt).Append(Lancelot != "" ? "lancelot" : "").Where(o => o != "").Select(o => ", " + EnglishName(o))) + ". ";
+               + string.Concat(GoodOptions.Concat(EvilOptions).Where(Opt).Concat(new[] { "sorcerers", "messengers" }.Where(Opt)).Append(Lancelot != "" ? "lancelot" : "").Where(o => o != "").Select(o => ", " + EnglishName(o))) + ". ";
             if (c == "merlin")
                 s += $"You know these players are Evil: {List("evil")}" + (Opt("mordred") ? " (Mordred is Evil too, and hidden from you)" : "")
                    + (Opt("untrustworthy") ? " (one of them is the Untrustworthy Servant, who is Good)" : "") + ".";
@@ -405,6 +599,8 @@ namespace MG.Server.GameFlows
                 s += $"You were shown: {List("merlin?")}. " + (Opt("morgana") ? "One of them is Merlin and the other is Morgana (Evil); you do not know which is which." : "That is Merlin.");
             else if (c == "oberon")
                 s += "You do not know who the other Evil players are, and they do not know you.";
+            else if (c is "rogueE" or "sorcererE")
+                s += "You do not know who the other Evil players are, and neither they nor Merlin know you.";
             else if (c == "untrustworthy")
                 s += $"You know the Assassin is {List("assassin")}. Merlin takes you for Evil. You are Good" + (IsSpy(id) ? " no longer: the Assassin found you, and you now play for Evil." : ".");
             else if (c is "lancelotG" or "lancelotE")
@@ -423,6 +619,19 @@ namespace MG.Server.GameFlows
                 s += $"{SpyCount(occ.Count)} of the other players are Evil; you do not know which.";
             foreach (var (seat, evil) in ClericShown(id))
                 s += $" You were shown at the start that the first leader, {Letter(seat)}, is {(evil ? "Evil" : "Good")}.";
+            s += c switch
+            {
+                "sorcererG" or "sorcererE" => " As a Sorcerer you play success or \"magic\" on a quest; an odd number of magic cards on a quest turns its outcome around.",
+                "rogueG" => " As the Good Rogue you may play \"rogueSuccess\" (it counts as success) unless you are under the Watch token. You win ALONE if you play it on the third successful quest and on at least one earlier quest.",
+                "rogueE" => " As the Evil Rogue you may play \"rogueFail\" (it counts as a fail) unless you are under the Watch token. You win ALONE if you play it on the third failed quest and on at least one earlier quest.",
+                "seniorM" => $" The Junior Messenger is {List("junior")}. You may play \"goodMsg\" (it counts as success) twice in the game.",
+                "juniorM" => " You may play \"goodMsg\" (it counts as success) twice in the game.",
+                "evilM" => " You may play \"evilMsg\" (it counts as a fail) twice in the game.",
+                _ => "",
+            };
+            var saw = Attr("saw:" + id).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).ToList();
+            if (saw.Count > 0)
+                s += " You alone were shown: " + string.Join("; ", saw.Select(x => $"on quest {x[0]} {Letter(x[1])} had played {x[2]}")) + ".";
             var lady = LadyShowed(id);
             if (lady.Count > 0)
                 s += " The Lady of the Lake showed you: " + string.Join("; ", lady.Select(x => Letter(x.id) + " passed the " + (x.evil ? "Evil" : "Good") + " card")) + ".";
@@ -430,6 +639,13 @@ namespace MG.Server.GameFlows
             if (Opt("lady")) s += $" The Lady of the Lake token is with {Letter(Attr("lady"))}.";
             if (Attr("revealed") != "") s += $" {Letter(Attr("revealed"))} is the Revealer and is known to all as Evil.";
             if (LancelotSwitches) s += $" Allegiance cards so far, by quest (N no change, S the Lancelots switch): {Attr("alleg")}.";
+            var modules = Modules.Where(m => m != "msgAssassin" && m != "lady" && Opt(m)).ToList();
+            if (modules.Count > 0) s += " Modules in play: " + string.Join(", ", modules) + ".";
+            if (Excal != "") s += $" On this team {Letter(Excal)} carries Excalibur.";
+            if (Watched != "") s += $" On this team {Letter(Watched)} is under the Watch token.";
+            var turned = QuestCards();
+            if (turned.Count > 0 && (modules.Count > 0 || Opt("rogueG") || Opt("rogueE")))
+                s += " Cards turned over, by quest: " + string.Join("; ", turned.Select((q, i) => $"{i + 1}: {string.Join(" ", q)}")) + ".";
             if (Attr("recruit") is { Length: > 0 } r)
                 s += $" The Assassin named {Letter(r.Split('=')[0])} as the Untrustworthy Servant: " + (r.EndsWith("=1") ? "right, that player is now Evil and strikes." : "wrong.");
             return s;
@@ -448,7 +664,98 @@ namespace MG.Server.GameFlows
 
             protected override string RootClass => "rs av";
             protected override string MissionName(int m) => L($"Quest {m}", $"Квест {m}", $"מסע {m}");
-            protected override string SabotageCount(int fails) => L($"Fail cards played: {fails}", $"Сыграно карт провала: {fails}", $"קלפי כישלון ששוחקו: {fails}");
+            private string CardWord(string card) => card switch
+            {
+                "fail" => Tx("sabotage"),
+                "magic" => L("Magic", "Магия", "קסם"),
+                "rogueSuccess" => L("Rogue Success", "Успех Разбойника", "הצלחת נוכל"),
+                "rogueFail" => L("Rogue Fail", "Провал Разбойника", "כישלון נוכל"),
+                "goodMsg" => L("Good Message", "Весть Добра", "מסר טוב"),
+                "evilMsg" => L("Evil Message", "Весть Зла", "מסר רע"),
+                _ => Tx("success"),
+            };
+
+            // What a finished quest's cards were, and what was done with them - plus what this viewer alone was shown.
+            protected override string CardsLine(int m, MissionRecData rec)
+            {
+                var other = rec.cards.Where(c => c != "success").GroupBy(c => c).Select(k => $"{CardWord(k.Key)}: {k.Count()}").ToList();
+                string s = other.Count == 0 ? L("Every card was a Success.", "Все карты — «Успех».", "כל הקלפים היו הצלחה.") : string.Join(" · ", other) + ".";
+                foreach (var f in a.Attr("hist").Split('\n').Select(l => l.Split('|')).Where(f => f.Length > 3 && f[1] == m.ToString()))
+                {
+                    if (f[0] == "X")
+                        s += " " + (f[3] == "" ? L($"{a.Name(f[2])} left Excalibur in its sheath.", $"{a.Name(f[2])} не стал использовать Экскалибур.", $"{a.Name(f[2])} השאיר את אקסקליבר בנדן.")
+                                               : L($"{a.Name(f[2])} turned Excalibur on {a.Name(f[3])}'s card.", $"{a.Name(f[2])} применил Экскалибур к карте игрока {a.Name(f[3])}.", $"{a.Name(f[2])} הפעיל את אקסקליבר על הקלף של {a.Name(f[3])}."));
+                    if (f[0] == "T")
+                        s += " " + L($"The leader set {a.Name(f[3])}'s card aside.", $"Лидер отложил карту игрока {a.Name(f[3])}.", $"המנהיג הניח בצד את הקלף של {a.Name(f[3])}.");
+                }
+                if (m == 5 && a.Opt("messengers"))
+                {
+                    var all = a.QuestCards().SelectMany(q => q).ToList();
+                    bool good = all.Count(c => c == "goodMsg") >= 3, evil = all.Count(c => c == "evilMsg") >= 2;
+                    if (good && evil) s += " " + L("Both sides called for backup: nothing changed.", "Подмогу вызвали обе стороны: ничего не изменилось.", "שני הצדדים קראו לתגבורת: דבר לא השתנה.");
+                    else if (good) s += " " + L("Good's messages took one Fail card away.", "Вести Добра убрали одну карту «Провал».", "המסרים של הטוב הסירו קלף כישלון אחד.");
+                    else if (evil) s += " " + L("Evil's messages added one Fail card.", "Вести Зла добавили одну карту «Провал».", "המסרים של הרשע הוסיפו קלף כישלון אחד.");
+                }
+                if (me != null)
+                    foreach (var e in a.Attr("saw:" + me).Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split(':')).Where(x => x[0] == m.ToString()))
+                        s += " " + L($"Only you know: {a.Name(e[1])} had played {CardWord(e[2])}.", $"Знаете только вы: {a.Name(e[1])} сыграл «{CardWord(e[2])}».", $"רק אתה יודע: {a.Name(e[1])} שיחק {CardWord(e[2])}.");
+                return s;
+            }
+
+            // Every player holds the same set of cards; the ones this player may not play are shut.
+            protected override UiNode?[] CardTiles(string played)
+            {
+                var tiles = new List<UiNode?> { CardTile("yes", "check", CardWord("success"), "success", played), CardTile("no", "x", CardWord("fail"), "fail", played) };
+                if (a.Opt("sorcerers")) tiles.Add(CardTile("magic", "star", CardWord("magic"), "magic", played));
+                if (a.Opt("rogueG")) tiles.Add(CardTile("yes", "res", CardWord("rogueSuccess"), "rogueSuccess", played));
+                if (a.Opt("rogueE")) tiles.Add(CardTile("no", "spy", CardWord("rogueFail"), "rogueFail", played));
+                if (a.Opt("messengers"))
+                {
+                    tiles.Add(CardTile("yes", "mail", CardWord("goodMsg"), "goodMsg", played));
+                    tiles.Add(CardTile("no", "mail", CardWord("evilMsg"), "evilMsg", played));
+                }
+                return tiles.ToArray();
+            }
+            protected override UiNode CardMini(string card) => card switch
+            {
+                "magic" => B("rs-mini magic", null, Ic("star")),
+                "rogueSuccess" => B("rs-mini yes", null, Ic("res")),
+                "rogueFail" => B("rs-mini no", null, Ic("spy")),
+                "goodMsg" => B("rs-mini yes", null, Ic("mail")),
+                "evilMsg" => B("rs-mini no", null, Ic("mail")),
+                _ => base.CardMini(card),
+            };
+
+            // With Excalibur or the Watch token in play a full team is not ready yet: the leader says who carries what.
+            protected override UiNode? TeamExtras()
+            {
+                var team = a.Team;
+                if (team.Count < a.TeamNeed(a.MissionNum) || (!a.Opt("excalibur") && !a.WatchInPlay)) return null;
+                UiNode Row(string label, string action, string holder, IEnumerable<string> who)
+                    => B("rs-give", null, Label(label), B("rs-opts", null,
+                        who.Select(x => (UiNode?)Btn("rs-opt" + (x == holder ? " on" : ""), a.Name(x), action, new() { { "seat", x } })).ToArray()));
+                var box = B("rs-gives");
+                if (a.Opt("excalibur"))
+                    box.Add(Row(L("Excalibur goes to", "Экскалибур получает", "אקסקליבר עובר אל"), nameof(AvalonGameFlow.GiveExcalibur), a.Excal, team.Where(x => x != a.Leader)));
+                if (a.WatchInPlay)
+                    box.Add(Row(L("The Watch token goes to", "Жетон слежки получает", "אסימון המעקב עובר אל"), nameof(AvalonGameFlow.GiveWatch), a.Watched, team));
+                return box;
+            }
+            protected override string TeamBlocker() => a.Opt("excalibur") && a.Excal == ""
+                ? L("Give Excalibur to a team member", "Отдайте Экскалибур участнику команды", "תן את אקסקליבר לחבר צוות")
+                : L("Give the Watch token to a team member", "Отдайте жетон слежки участнику команды", "תן את אסימון המעקב לחבר צוות");
+
+            private string CardHelp()
+            {
+                if (me == null) return "";
+                var may = a.Cards(me);
+                if (may.Count == 1 && may[0] == "fail") return L("Your character must play Fail on this quest.", "Ваш персонаж обязан сыграть «Провал» в этом квесте.", "הדמות שלך חייבת לשחק כישלון במסע הזה.");
+                if (may.Count == 1 && a.IsSpy(me)) return L("Your character must play Success on this quest.", "Ваш персонаж обязан сыграть «Успех» в этом квесте.", "הדמות שלך חייבת לשחק הצלחה במסע הזה.");
+                if (may.Contains("magic")) return L("Magic turns the quest's outcome around. Two Magic cards cancel out.", "«Магия» переворачивает исход квеста. Две «Магии» отменяют друг друга.", "קסם הופך את תוצאת המסע. שני קלפי קסם מבטלים זה את זה.");
+                if (may.Contains("rogueSuccess") || may.Contains("rogueFail")) return L("A Rogue card counts as an ordinary one, and everyone will see that it was played.", "Карта Разбойника считается как обычная, и все увидят, что она сыграна.", "קלף נוכל נחשב כקלף רגיל, וכולם יראו שהוא שוחק.");
+                if (may.Contains("goodMsg") || may.Contains("evilMsg")) return L($"A Message counts as an ordinary card and calls for backup on the fifth quest. You have {2 - a.MessagesBy(me)} left.", $"«Весть» считается как обычная карта и вызывает подмогу в пятом квесте. У вас осталось: {2 - a.MessagesBy(me)}.", $"מסר נחשב כקלף רגיל וקורא לתגבורת במסע החמישי. נשארו לך {2 - a.MessagesBy(me)}.");
+                return L("Only Evil can choose Fail. Your choice stays secret.", "Провал могут выбрать только силы Зла. Ваш выбор останется в тайне.", "רק הרשע יכול לבחור כישלון. הבחירה שלך נשארת סודית.");
+            }
             protected override string TileClass(string id) => id == a.Attr("revealed") ? "revealed" : "";
             protected override string Tx(string key) => key switch
             {
@@ -458,12 +765,7 @@ namespace MG.Server.GameFlows
                 "missions"   => L("Quests", "Квесты", "מסעות"),
                 "goesOn"     => L("The team sets out on the quest.", "Команда отправляется в квест.", "הצוות יוצא למסע."),
                 "onMission"  => L("You are on the quest", "Вы в квесте", "אתה במסע"),
-                "cardHelp"   => me == null ? "" : a.CardRule(me) switch
-                {
-                    "fail" => L("Your character must play Fail on this quest.", "Ваш персонаж обязан сыграть «Провал» в этом квесте.", "הדמות שלך חייבת לשחק כישלון במסע הזה."),
-                    "success" when a.IsSpy(me) => L("Your character must play Success on this quest.", "Ваш персонаж обязан сыграть «Успех» в этом квесте.", "הדמות שלך חייבת לשחק הצלחה במסע הזה."),
-                    _ => L("Only Evil can choose Fail. Your choice stays secret.", "Провал могут выбрать только силы Зла. Ваш выбор останется в тайне.", "רק הרשע יכול לבחור כישלון. הבחירה שלך נשארת סודית."),
-                },
+                "cardHelp"   => CardHelp(),
                 "sabotage"   => L("Fail", "Провал", "כישלון"),
                 "offText"    => L("You are not on this quest. The team secretly plays cards to decide its outcome.", "Вы не участвуете в этом квесте. Команда тайно разыгрывает карты и решает его исход.", "לא נבחרת למסע הזה. חברי הצוות משחקים קלפים בסתר וקובעים את התוצאה."),
                 "outcomeOk"  => L("Success", "Квест выполнен", "הצליח"),
@@ -495,6 +797,18 @@ namespace MG.Server.GameFlows
                 "lancelot" => L("Lancelot", "Ланселот", "לנסלוט"),
                 "lancelotG" => L("Good Lancelot", "Добрый Ланселот", "לנסלוט הטוב"),
                 "lancelotE" => L("Evil Lancelot", "Злой Ланселот", "לנסלוט הרשע"),
+                "sorcerers" => L("Sorcerers", "Чародеи", "מכשפים"),
+                "sorcererG" => L("Good Sorcerer", "Добрый Чародей", "המכשף הטוב"),
+                "sorcererE" => L("Evil Sorcerer", "Злой Чародей", "המכשף הרשע"),
+                "rogueG" => L("Good Rogue", "Добрый Разбойник", "הנוכל הטוב"),
+                "rogueE" => L("Evil Rogue", "Злой Разбойник", "הנוכל הרשע"),
+                "messengers" => L("Messengers", "Гонцы", "שליחים"),
+                "seniorM" => L("Senior Messenger", "Старший Гонец", "השליח הבכיר"),
+                "juniorM" => L("Junior Messenger", "Младший Гонец", "השליח הזוטר"),
+                "evilM" => L("Evil Messenger", "Злой Гонец", "השליח הרשע"),
+                "msgAssassin" => L("Assassin may name the Messengers", "Убийца может назвать Гонцов", "המתנקש יכול לנקוב בשליחים"),
+                "excalibur" => L("Excalibur", "Экскалибур", "אקסקליבר"),
+                "trapper" => L("The Trapper", "Ловец", "הלוכד"),
                 "minion" => L("Minion of Mordred", "Приспешник Мордреда", "משרת של מורדרד"),
                 "lady" => L("Lady of the Lake", "Владычица Озера", "גבירת האגם"),
                 _ => L("Loyal Servant of Arthur", "Верный слуга Артура", "משרת נאמן של ארתור"),
@@ -536,6 +850,25 @@ namespace MG.Server.GameFlows
                            "Два Ланселота, Добрый и Злой. Они знают друг друга и то, кто на чьей стороне.",
                            "שני לנסלוטים, טוב ורשע. הם מכירים זה את זה ויודעים באיזה צד כל אחד."),
                 },
+                "sorcerers" or "sorcererG" or "sorcererE" => L("Two Sorcerers, one Good and one Evil, play Success or Magic: an odd number of Magic cards turns the quest's outcome around. The Evil Sorcerer cannot play Fail, and nobody is shown who he is - not Evil, not Merlin.",
+                    "Два Чародея, Добрый и Злой, играют «Успех» или «Магию»: нечётное число «Магий» переворачивает исход квеста. Злой Чародей не может играть «Провал», и его не знает никто — ни Зло, ни Мерлин.",
+                    "שני מכשפים, טוב ורשע, משחקים הצלחה או קסם: מספר אי-זוגי של קלפי קסם הופך את תוצאת המסע. המכשף הרשע אינו יכול לשחק כישלון, ואיש אינו יודע מי הוא - לא הרשע ולא מרלין."),
+                "rogueG" => L("You are Good, and you can win alone: play Rogue Success on the third successful quest and on at least one earlier quest. Under the Watch token you cannot play it.",
+                    "Вы на стороне Добра и можете победить в одиночку: сыграйте «Успех Разбойника» в третьем успешном квесте и хотя бы в одном до него. Под жетоном слежки сыграть его нельзя.",
+                    "אתה בצד הטוב, ויכול לנצח לבדך: שחק הצלחת נוכל במסע המוצלח השלישי ובמסע אחד לפחות לפניו. תחת אסימון המעקב אי אפשר לשחק אותו."),
+                "rogueE" => L("You are Evil, and nobody is shown who you are. You can win alone: play Rogue Fail on the third failed quest and on at least one earlier quest. Under the Watch token you cannot play it.",
+                    "Вы на стороне Зла, и вас никто не знает. Вы можете победить в одиночку: сыграйте «Провал Разбойника» в третьем проваленном квесте и хотя бы в одном до него. Под жетоном слежки сыграть его нельзя.",
+                    "אתה בצד הרשע, ואיש אינו יודע מי אתה. אתה יכול לנצח לבדך: שחק כישלון נוכל במסע הכושל השלישי ובמסע אחד לפחות לפניו. תחת אסימון המעקב אי אפשר לשחק אותו."),
+                "messengers" or "seniorM" or "juniorM" or "evilM" => L("Three Messengers, two Good and one Evil, can play a Message instead of an ordinary card, twice a game each. On the fifth quest three Good Messages take one Fail away, and two Evil Messages add one. The Senior Messenger knows the Junior.",
+                    "Три Гонца, два Добрых и один Злой, могут сыграть «Весть» вместо обычной карты, каждый дважды за игру. В пятом квесте три Вести Добра убирают один «Провал», а две Вести Зла добавляют один. Старший Гонец знает Младшего.",
+                    "שלושה שליחים, שניים טובים ואחד רשע, יכולים לשחק מסר במקום קלף רגיל, כל אחד פעמיים במשחק. במסע החמישי שלושה מסרים טובים מסירים כישלון אחד, ושני מסרים רעים מוסיפים אחד. השליח הבכיר מכיר את הזוטר."),
+                "msgAssassin" => L("After three successful quests the Assassin may name both Good Messengers instead of Merlin.", "После трёх успешных квестов Убийца может назвать не Мерлина, а обоих Добрых Гонцов.", "אחרי שלושה מסעות מוצלחים המתנקש יכול לנקוב בשני השליחים הטובים במקום במרלין."),
+                "excalibur" => L("The leader gives Excalibur to a team member. Once the cards are played, its holder may make one other member's card its opposite, and sees what it was.",
+                    "Лидер отдаёт Экскалибур участнику команды. Когда карты сыграны, его владелец может превратить карту одного из остальных в противоположную — и увидеть, какой она была.",
+                    "המנהיג נותן את אקסקליבר לחבר צוות. אחרי שהקלפים שוחקו, המחזיק בו יכול להפוך קלף של חבר צוות אחר לקלף ההפוך, ולראות מה הוא היה."),
+                "trapper" => L("Teams are one player bigger. Once the cards are played, the leader looks at one of them and sets it aside: it does not count.",
+                    "Команды на одного игрока больше. Когда карты сыграны, лидер смотрит одну из них и откладывает её: она не считается.",
+                    "הצוותים גדולים בשחקן אחד. אחרי שהקלפים שוחקו, המנהיג מסתכל באחד מהם ומניח אותו בצד: הוא אינו נספר."),
                 "minion" => L("You are Evil. Fail quests without being caught, and help find Merlin.", "Вы на стороне Зла. Проваливайте квесты, не выдавая себя, и помогите найти Мерлина.", "אתה בצד הרשע. הכשל מסעות בלי להיתפס, ועזור למצוא את מרלין."),
                 "lady" => L("After quests 2, 3 and 4 the holder picks a player, who passes them a loyalty card in secret; the token then goes to that player.",
                             "После 2-го, 3-го и 4-го квеста её владелец выбирает игрока, и тот тайно передаёт ему карту верности; затем жетон переходит к этому игроку.",
@@ -569,6 +902,7 @@ namespace MG.Server.GameFlows
                 Box("assassin", CharName("assassin"));
                 Box("lancelotE", CharName("lancelotE"));
                 Box("lancelotG", CharName("lancelotG"), true);
+                Box("junior", CharName("juniorM"), true);
                 Told(L("The first leader", "Первый лидер", "המנהיג הראשון"), a.ClericShown(me));
                 Told(L("The Lady of the Lake showed you", "Владычица Озера показала вам", "גבירת האגם הראתה לך"), a.LadyShowed(me));
                 return k;
@@ -612,6 +946,10 @@ namespace MG.Server.GameFlows
                 h.Insert(2, Allegiance());
                 if (a.Opt("lady"))
                     h.Add(UiNode.T("rs-hint", CharName("lady") + ": " + a.Name(a.Attr("lady"))));
+                if (a.Excal != "")
+                    h.Add(UiNode.T("rs-hint", CharName("excalibur") + ": " + a.Name(a.Excal)));
+                if (a.Watched != "")
+                    h.Add(UiNode.T("rs-hint", L("Watch token", "Жетон слежки", "אסימון מעקב") + ": " + a.Name(a.Watched)));
                 if (a.Attr("revealed") != "")
                     h.Add(UiNode.T("rs-hint rs-red", CharName("revealer") + ": " + a.Name(a.Attr("revealed"))));
                 return h;
@@ -636,6 +974,12 @@ namespace MG.Server.GameFlows
                 var evil = B("rs-opts", null, UiNode.T("rs-opt on fixed evil", CharName("assassin")));
                 foreach (var o in EvilOptions) evil.Add(Toggle(o, true));
                 if (a.Lancelot != "") evil.Add(UiNode.T("rs-opt on fixed evil", CharName("lancelotE")));
+                if (a.Opt("sorcerers")) { good.Add(UiNode.T("rs-opt on fixed", CharName("sorcererG"))); evil.Add(UiNode.T("rs-opt on fixed evil", CharName("sorcererE"))); }
+                if (a.Opt("messengers"))
+                {
+                    good.Add(UiNode.T("rs-opt on fixed", CharName("seniorM")), UiNode.T("rs-opt on fixed", CharName("juniorM")));
+                    evil.Add(UiNode.T("rs-opt on fixed evil", CharName("evilM")));
+                }
 
                 var box = B("rs-optbox", null,
                     Label(Side(false) + " · " + Of(a.GoodChosen, players - SpyCount(players))), good,
@@ -645,8 +989,9 @@ namespace MG.Server.GameFlows
                         Chip("lancelot", "1", a.Lancelot == "1", false, L("Know each other", "Знают друг друга", "מכירים זה את זה")),
                         Chip("lancelot", "v1", a.Lancelot == "v1", false, L("Change sides: a card drawn each quest", "Меняют сторону: карта перед каждым квестом", "מחליפים צד: קלף לפני כל מסע")),
                         Chip("lancelot", "v2", a.Lancelot == "v2", false, L("Change sides: cards known in advance", "Меняют сторону: карты известны заранее", "מחליפים צד: הקלפים ידועים מראש"))));
-                if (host || a.Opt("lady"))
-                    box.Add(Label(L("Modules", "Модули", "הרחבות")), B("rs-opts", null, Toggle("lady", false)));
+                var modules = B("rs-opts");
+                foreach (var m in Modules.Where(m => m != "msgAssassin" || a.Opt("messengers"))) modules.Add(Toggle(m, false));
+                if (host || Modules.Any(a.Opt)) box.Add(Label(L("Modules", "Модули", "הרחבות")), modules);
                 return box;
             }
 
@@ -661,6 +1006,8 @@ namespace MG.Server.GameFlows
             protected override List<UiNode?>? PhaseScreen(string phase) => phase switch
             {
                 "recruit" or "assassin" => Strike(phase == "recruit"),
+                "excalibur" => ExcaliburScreen(),
+                "trap" => TrapScreen(),
                 "lady" => Lady(),
                 "ladyPass" => LadyPass(),
                 "ladySeen" => LadySeen(),
@@ -670,27 +1017,80 @@ namespace MG.Server.GameFlows
             // The Assassin's guess at the Untrustworthy Servant, then the strike at Merlin: one screen, two questions.
             private List<UiNode?> Strike(bool recruit)
             {
-                bool mine = me != null && a.MayAim(me);
-                string aim = a.Attr("aim"), striker = a.Attr("striker"), was = a.Attr("recruit");
-                var ring = Ring(id => Player(id, id == aim ? "aim" : "", false, id == aim ? Mark(false) : null,
+                bool mine = me != null && a.MayAim(me), pair = !recruit && a.Attr("aimMode") == "messengers";
+                var aims = a.Attr("aim").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                string striker = a.Attr("striker"), was = a.Attr("recruit");
+                bool ready = aims.Length == (pair ? 2 : 1);
+                var ring = Ring(id => Player(id, aims.Contains(id) ? "aim" : "", false, aims.Contains(id) ? Mark(false) : null,
                                              mine && id != me ? nameof(AvalonGameFlow.Aim) : null),
                     B("rs-core", null,
-                        UiNode.T("rs-h2 rs-red", recruit ? L("Who is the Untrustworthy Servant?", "Кто Ненадёжный слуга?", "מי המשרת הלא אמין?") : L("Who is Merlin?", "Кто Мерлин?", "מי מרלין?")),
+                        UiNode.T("rs-h2 rs-red", recruit ? L("Who is the Untrustworthy Servant?", "Кто Ненадёжный слуга?", "מי המשרת הלא אמין?")
+                                               : pair ? L("Who are the Messengers?", "Кто Гонцы?", "מי השליחים?") : L("Who is Merlin?", "Кто Мерлин?", "מי מרלין?")),
                         Ic("x", "rs-red rs-coreic")));
                 string? told = was == "" ? null : was.EndsWith("=1")
                     ? L($"{a.Name(striker)} was the Untrustworthy Servant: now Evil, and the one to strike.", $"{a.Name(striker)} — Ненадёжный слуга: теперь на стороне Зла и сам наносит удар.", $"{a.Name(striker)} היה המשרת הלא אמין: עכשיו בצד הרשע, והוא זה שמכה.")
                     : L($"{a.Name(was.Split('=')[0])} is not the Untrustworthy Servant.", $"{a.Name(was.Split('=')[0])} — не Ненадёжный слуга.", $"{a.Name(was.Split('=')[0])} אינו המשרת הלא אמין.");
+                // Where the host allowed it, the striker says first whom he is after: Merlin, or both Good Messengers.
+                UiNode? modes = mine && !recruit && a.Opt("msgAssassin") ? B("rs-opts", null,
+                    Btn("rs-opt evil" + (pair ? "" : " on"), CharName("merlin"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "merlin" } }),
+                    Btn("rs-opt evil" + (pair ? " on" : ""), L("Both Good Messengers", "Оба Добрых Гонца", "שני השליחים הטובים"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "messengers" } })) : null;
                 return new List<UiNode?>
                 {
                     Top(), Track(),
                     Label(L("Three quests succeeded · Evil's last chance", "Три квеста удались · последний шанс Зла", "שלושה מסעות הצליחו · ההזדמנות האחרונה של הרשע")),
                     told == null ? null : UiNode.T("rs-hint rs-red", told),
+                    modes,
                     ring,
                     mine ? Btn("rs-btn danger", recruit ? L("Recruit", "Завербовать", "גייס") : L("Assassinate", "Убить", "התנקש"),
-                               aim == "" ? null : recruit ? nameof(AvalonGameFlow.Recruit) : nameof(AvalonGameFlow.Assassinate), null, aim == "")
+                               !ready ? null : recruit ? nameof(AvalonGameFlow.Recruit) : nameof(AvalonGameFlow.Assassinate), null, !ready)
                          : B("rs-status", recruit ? L("The Assassin is guessing who the Untrustworthy Servant is.", "Убийца угадывает, кто Ненадёжный слуга.", "המתנקש מנחש מי המשרת הלא אמין.")
                                                   : L($"{a.Name(striker)} is choosing whom to strike.", $"{a.Name(striker)} выбирает жертву.", $"{a.Name(striker)} בוחר במי לפגוע.")),
                 };
+            }
+
+            // The cards lie face down. Excalibur's holder may turn one other member's card into its opposite.
+            private List<UiNode?> ExcaliburScreen()
+            {
+                string holder = a.Excal;
+                var s = Header();
+                if (me != holder)
+                {
+                    s.Add(B("rs-vote", null, Label(CharName("excalibur")), B("rs-row", null, Player(holder, "leader")),
+                        UiNode.T("rs-p", L($"{a.Name(holder)} decides whether to make someone switch the card they played.",
+                                           $"{a.Name(holder)} решает, заставить ли кого-то поменять сыгранную карту.",
+                                           $"{a.Name(holder)} מחליט אם לגרום למישהו להחליף את הקלף ששיחק."))));
+                    return s;
+                }
+                s.Add(B("rs-vote rs-excal", null, Label(CharName("excalibur")),
+                    UiNode.T("rs-h1", L("Switch a card?", "Поменять карту?", "להחליף קלף?")),
+                    UiNode.T("rs-p", L("Pick one team member: the card they played becomes its opposite, and you alone see what it was.",
+                                       "Выберите участника команды: его карта станет противоположной, и только вы увидите, какой она была.",
+                                       "בחר חבר צוות: הקלף ששיחק יהפוך לקלף ההפוך, ורק אתה תראה מה הוא היה.")),
+                    B("rs-row", null, a.Team.Where(x => x != me).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Excalibur))).ToArray())));
+                s.Add(Btn("rs-btn", L("Leave the cards as they are", "Оставить карты как есть", "להשאיר את הקלפים כמו שהם"), nameof(AvalonGameFlow.Excalibur)));
+                return s;
+            }
+
+            // The Trapper: the leader takes one played card out of the quest, and is the only one to see it.
+            private List<UiNode?> TrapScreen()
+            {
+                string leader = a.Leader;
+                var s = Header();
+                if (me != leader)
+                {
+                    s.Add(B("rs-vote", null, Label(CharName("trapper")), B("rs-row", null, Player(leader, "leader", true)),
+                        UiNode.T("rs-p", L($"{a.Name(leader)} is choosing which played card to set aside.",
+                                           $"{a.Name(leader)} выбирает, какую сыгранную карту отложить.",
+                                           $"{a.Name(leader)} בוחר איזה קלף ששוחק להניח בצד."))));
+                    return s;
+                }
+                s.Add(B("rs-vote rs-trap", null, Label(CharName("trapper")),
+                    UiNode.T("rs-h1", L("Set one card aside", "Отложите одну карту", "הנח קלף אחד בצד")),
+                    UiNode.T("rs-p", L("Pick a team member: you alone see the card they played, and it will not count.",
+                                       "Выберите участника команды: только вы увидите его карту, и она не будет считаться.",
+                                       "בחר חבר צוות: רק אתה תראה את הקלף ששיחק, והוא לא ייספר.")),
+                    B("rs-row", null, a.Team.Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Trap))).ToArray())));
+                return s;
             }
 
             private List<UiNode?> Lady()
@@ -771,16 +1171,23 @@ namespace MG.Server.GameFlows
             protected override List<UiNode?> Over()
             {
                 bool evilWon = a.Attr("winnerRole") == "spy", recruited = a.Attr("recruit").EndsWith("=1");
-                string colour = evilWon ? "rs-red" : "rs-teal", aim = a.Attr("aim"), striker = a.Name(a.Attr("striker"));
+                string colour = evilWon ? "rs-red" : "rs-teal", striker = a.Name(a.Attr("striker"));
+                string aim = string.Join(", ", a.Attr("aim").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => a.Name(x)));
+                string rogue = a.Attr("winReason") == "rogue" ? a.Name(a.Attr("winnerIds")) : "";
                 string reason = a.Attr("winReason") switch
                 {
-                    "merlin" when recruited => L($"{striker}, recruited by Evil, found Merlin: {a.Name(aim)}", $"{striker}, завербованный Злом, нашёл Мерлина: {a.Name(aim)}", $"{striker}, שגויס לרשע, מצא את מרלין: {a.Name(aim)}"),
-                    "merlin" => L($"The Assassin found Merlin: {a.Name(aim)}", $"Убийца нашёл Мерлина: {a.Name(aim)}", $"המתנקש מצא את מרלין: {a.Name(aim)}"),
+                    "rogue" => evilWon ? L("The third failed quest, and a Rogue Fail on it", "Третий проваленный квест, и в нём «Провал Разбойника»", "המסע הכושל השלישי, ובו כישלון נוכל")
+                                       : L("The third successful quest, and a Rogue Success on it", "Третий успешный квест, и в нём «Успех Разбойника»", "המסע המוצלח השלישי, ובו הצלחת נוכל"),
+                    "messengers" => L($"The Assassin found both Good Messengers: {aim}", $"Убийца нашёл обоих Добрых Гонцов: {aim}", $"המתנקש מצא את שני השליחים הטובים: {aim}"),
+                    "merlin" when recruited => L($"{striker}, recruited by Evil, found Merlin: {aim}", $"{striker}, завербованный Злом, нашёл Мерлина: {aim}", $"{striker}, שגויס לרשע, מצא את מרלין: {aim}"),
+                    "merlin" => L($"The Assassin found Merlin: {aim}", $"Убийца нашёл Мерлина: {aim}", $"המתנקש מצא את מרלין: {aim}"),
                     "rejects" => L("5 teams rejected", "Отклонено команд: 5", "5 צוותים נדחו"),
                     _ when evilWon => L("3 quests failed", "Провалено квестов: 3", "3 מסעות נכשלו"),
                     _ => aim == "" ? L("3 quests succeeded", "Выполнено квестов: 3", "3 מסעות הצליחו")
-                                   : L($"{striker} struck {a.Name(aim)} — not Merlin", $"{striker} выбрал игрока {a.Name(aim)} — это не Мерлин", $"{striker} פגע ב-{a.Name(aim)} — לא מרלין"),
+                                   : L($"{striker} struck {aim} — a miss", $"{striker} выбрал: {aim} — мимо", $"{striker} פגע ב-{aim} — החטאה"),
                 };
+                string title = rogue != "" ? L($"{rogue} wins alone", $"{rogue} побеждает в одиночку", $"{rogue} מנצח לבדו")
+                             : evilWon ? L("Evil wins", "Зло побеждает", "הרשע מנצח") : L("Good wins", "Добро побеждает", "הטוב מנצח");
 
                 var dossier = B("rs-dossier", null, Rule(L("Who was who", "Кто кем был", "מי היה מי")));
                 foreach (var id in occ)
@@ -806,7 +1213,7 @@ namespace MG.Server.GameFlows
                     B("rs-center", null,
                         Ic(evilWon ? "spy" : "res", "rs-seal " + colour),
                         Label(reason),
-                        UiNode.T("rs-big " + colour, evilWon ? L("Evil wins", "Зло побеждает", "הרשע מנצח") : L("Good wins", "Добро побеждает", "הטוב מנצח")),
+                        UiNode.T("rs-big " + colour, title),
                         dossier,
                         B("rs-stack", null,
                             host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
@@ -836,7 +1243,7 @@ namespace MG.Server.GameFlows
                 sheet.Add(Entry("assassin", true));
                 foreach (var o in EvilOptions.Where(a.Opt)) sheet.Add(Entry(o, true));
                 if (a.Lancelot != "") sheet.Add(Entry("lancelot", false));
-                if (a.Opt("lady")) sheet.Add(Entry("lady", false));
+                foreach (var m in Modules.Where(m => m != "msgAssassin" && a.Opt(m))) sheet.Add(Entry(m, false));
                 sheet.Add(Entry("servant", false), Entry("minion", true),
                     Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"));
                 return B("rs-pop", null, sheet).SetId("info");

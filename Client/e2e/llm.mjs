@@ -19,7 +19,7 @@ function ok(name, cond, detail = '') {
 }
 
 // ---- the stand-in model: answers every question the way `mode` says, and keeps what it was asked ----
-let mode = 'reject';
+let mode = 'reject', teams = 0;
 const asked = [];
 const model = http.createServer((req, res) => {
   let raw = '';
@@ -34,8 +34,9 @@ const model = http.createServer((req, res) => {
     else {
       if (mode === 'slow') await sleep(4000);
       const size = +(user.match(/Choose exactly (\d+) players/) || [])[1] || 0;
-      const yes = mode === 'approve';
-      content = JSON.stringify(size ? { why: 'test', team: 'ABCDE'.slice(0, size).split('') }
+      // 'spread' is 'approve' with teams that move round the table, so that every seat goes on a quest
+      const yes = mode === 'approve' || mode === 'spread', from = mode === 'spread' ? 3 * teams++ : 0;
+      content = JSON.stringify(size ? { why: 'test', team: Array.from({ length: size }, (_, i) => 'ABCDEFG'[(from + i) % (mode === 'spread' ? 7 : 5)]) }
         : user.includes('"target"') ? { why: 'test', target: 'B' }
         : user.includes('Vote on it') ? { why: 'test', vote: yes ? 'approve' : 'reject' } : { why: 'test', card: yes ? 'success' : 'sabotage' });
     }
@@ -165,6 +166,18 @@ async function main() {
   const guess = asked.filter(a => a.user.includes('name the player you believe is the Untrustworthy Servant'));
   ok('if three quests succeeded, the Assassin was asked for his guess first; if not, he was not',
      guess.length === ((b.results || '').split(',').filter(x => x === 'S').length === 3 ? 1 : 0) && (guess.length === 0 || !!b.recruit), `results ${b.results}, guesses ${guess.length}, recruit ${b.recruit}`);
+  await game.end();
+
+  console.log('\n== Avalon, seven bots with Sorcerers, Messengers, Excalibur and the Trapper ==');
+  mode = 'spread'; asked.length = 0;
+  game = await botGame(me, 'AVALON', ['sorcerers', 'messengers', 'excalibur', 'trapper'], 7);
+  v = await until(game, x => x.gameStatus === 'ENDED', 170);
+  ok('the game is played to its end', v.gameStatus === 'ENDED', `status ${v.gameStatus}, phase ${v.attributes.phase}, results ${v.attributes.results}`);
+  ok('a Sorcerer is offered the Magic card, and no Fail', asked.some(a => a.user.includes('As a Sorcerer') && a.user.includes('"card": "success" or "magic"')));
+  ok('a Messenger is offered the message card', asked.some(a => /"card": "success"( or "sabotage")? or "(goodMsg|evilMsg)"/.test(a.user)));
+  ok('the holder of Excalibur is asked whose card to switch, or nobody\'s', asked.some(a => a.user.includes('You hold Excalibur') && a.schema?.properties?.target?.enum?.includes('none')));
+  ok('the leader is asked which card to set aside', asked.some(a => a.user.includes('set one played card aside')));
+  ok('the record tells every bot what was done with the cards', asked.some(a => a.user.includes('Cards turned over, by quest: 1: ')));
   await game.end();
 }
 

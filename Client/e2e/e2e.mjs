@@ -743,7 +743,7 @@ async function main() {
     more.push({ ...u, hub: x.c });
   }
   const ten = [...people, ...more];
-  const EVIL = ['assassin', 'morgana', 'mordred', 'oberon', 'lunatic', 'brute', 'revealer', 'trickster', 'lancelotE', 'minion'];
+  const EVIL = ['assassin', 'morgana', 'mordred', 'oberon', 'lunatic', 'brute', 'revealer', 'trickster', 'lancelotE', 'rogueE', 'sorcererE', 'evilM', 'minion'];
   const SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4], 8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5] };
 
   // A room of `count` people with these options. start() deals and reads who is who.
@@ -776,6 +776,20 @@ async function main() {
     };
     // One quest: the leader takes `must` and fills the team from the seats `fill` accepts; everyone
     // approves; each member plays card(seat). Returns the attributes once the result has passed.
+    r.wait = async pred => { let a = await r.attrs(); for (let i = 0; i < 60 && !pred(a); i++) { await sleep(300); a = await r.attrs(); } return a; };
+    // The leader takes exactly this team and says who carries what; everyone approves; each member plays card(seat).
+    r.play = async (team, card = () => 'success', give = {}) => {
+      const a = await r.wait(x => x.phase === 'team'), leader = r.bySeat(a.leader);
+      for (const seat of team) await r.act(leader, 'ToggleTeam', { seat });
+      if (give.excal) await r.act(leader, 'GiveExcalibur', { seat: give.excal });
+      if (give.watch) await r.act(leader, 'GiveWatch', { seat: give.watch });
+      await r.act(leader, 'ProposeTeam');
+      for (const u of seated) await r.act(u, 'Vote', { vote: 'approve' });
+      await r.wait(x => x.phase === 'mission');
+      for (const seat of team) await r.act(r.bySeat(seat), 'Mission', { card: card(seat) });
+      return r.wait(x => x.phase !== 'mission');
+    };
+    r.done = () => r.wait(x => !['excalibur', 'trap', 'missionResult'].includes(x.phase));
     r.quest = async (must, fill, card = () => 'success') => {
       let a = await r.attrs();
       for (let i = 0; i < 40 && a.phase !== 'team'; i++) { await sleep(300); a = await r.attrs(); }
@@ -791,7 +805,9 @@ async function main() {
     };
     return r;
   }
-  const lastQuest = a => a.hist.split('\n').filter(l => l.startsWith('M|')).pop();
+  // the last line of a kind in the public record: M a quest (M|quest|success|fails|cards), X Excalibur, T the Trapper
+  const lastLine = (a, kind) => (a.hist || '').split('\n').filter(l => l.startsWith(kind + '|')).pop();
+  const lastQuest = a => lastLine(a, 'M').split('|').slice(0, 4).join('|');
 
   // A: ten players - Lunatic, Brute, Revealer, Cleric, Untrustworthy Servant (found by the Assassin).
   async function gameA() {
@@ -942,6 +958,160 @@ async function main() {
     await small.end();
   }
   await Promise.all([gameA(), gameB(), gameC(), gameD()]);
+  // ------------------------------------------------- Avalon: the modules that change the quest itself
+  section('Avalon: Sorcerers, Excalibur, the Trapper, Rogues and the Watch token, Messengers');
+
+  // E: seven players - Sorcerers, Excalibur, the Trapper (teams one bigger: 3, 4, 4, 5).
+  async function gameE() {
+    const r = await room(7, { sorcerers: '1', excalibur: '1', trapper: '1' });
+    await r.start();
+    const good = s => !EVIL.includes(r.char[s]);
+    ok('E: nobody is shown the Evil Sorcerer, and he is shown nobody',
+       r.known(r.who('assassin')) === r.names('minion') && r.known(r.who('merlin')) === r.names('assassin', 'minion') && r.known(r.who('sorcererE')) === '', r.known(r.who('merlin')));
+    const sg = r.who('sorcererG').seat, se = r.who('sorcererE').seat;
+    const goods = a => a.order.split(',').filter(good);
+    const sawOf = async u => (await r.view(u)).attributes['saw:' + u.seat] || '';
+
+    // quest 1, step by step
+    let a = await r.attrs();
+    const lead1 = r.bySeat(a.leader), team1 = [sg, ...goods(a).filter(s => s !== sg)].slice(0, 3);
+    for (const seat of team1) await r.act(lead1, 'ToggleTeam', { seat });
+    await r.act(lead1, 'ProposeTeam');
+    const before = (await r.attrs()).phase;
+    await r.act(lead1, 'GiveExcalibur', { seat: lead1.seat });
+    await r.act(lead1, 'ProposeTeam');
+    ok('E: a full team does not go to the vote until Excalibur is with a member who is not the leader', before === 'team' && (await r.attrs()).phase === 'team');
+    const holder1 = r.bySeat(team1.find(s => s !== lead1.seat)), trapped1 = team1.find(s => s !== sg);
+    await r.act(lead1, 'GiveExcalibur', { seat: holder1.seat });
+    await r.act(lead1, 'ProposeTeam');
+    for (const u of r.seated) await r.act(u, 'Vote', { vote: 'approve' });
+    await r.wait(x => x.phase === 'mission');
+    for (const seat of team1) await r.act(r.bySeat(seat), 'Mission', { card: seat === sg ? 'magic' : 'success' });
+    a = await r.wait(x => x.phase !== 'mission');
+    const outsider = r.seated.find(u => u !== holder1 && u !== lead1);
+    await r.act(outsider, 'Excalibur', { seat: sg });
+    await r.act(outsider, 'Excalibur');
+    ok('E: the cards are in, and first it is Excalibur\'s holder who decides - nobody else', a.phase === 'excalibur' && (await r.attrs()).phase === 'excalibur', a.phase);
+    await r.act(holder1, 'Excalibur');
+    await r.act(outsider, 'Trap', { seat: sg });
+    ok('E: left in its sheath; then the leader, and only the leader, sets a card aside', (await r.attrs()).phase === 'trap');
+    await r.act(lead1, 'Trap', { seat: trapped1 });
+    a = await r.done();
+    ok('E: one Magic card turns a quest of Success cards into a failure; the card set aside does not count',
+       a.results === 'F' && lastLine(a, 'M') === 'M|1|0|0|magic,success', `${a.results} ${lastLine(a, 'M')}`);
+    ok('E: only the leader knows the card he set aside',
+       await sawOf(lead1) === `1:${trapped1}:success` && (await Promise.all(r.seated.filter(u => u !== lead1).map(sawOf))).every(s => s === ''), await sawOf(lead1));
+
+    // quest 2: Excalibur turns a Success into a Fail, and the leader sets that very card aside
+    a = await r.attrs();
+    const lead2 = r.bySeat(a.leader), team2 = goods(a);
+    const holder2 = r.bySeat(team2.find(s => s !== lead2.seat)), target2 = team2.find(s => s !== holder2.seat);
+    await r.play(team2, () => 'success', { excal: holder2.seat });
+    await r.act(holder2, 'Excalibur', { seat: holder2.seat });
+    ok('E: Excalibur is not turned on its own holder', (await r.attrs()).phase === 'excalibur');
+    await r.act(holder2, 'Excalibur', { seat: target2 });
+    await r.act(lead2, 'Trap', { seat: target2 });
+    a = await r.done();
+    const holderSaw = (await sawOf(holder2)).split(',').pop(), leaderSaw = (await sawOf(lead2)).split(',').pop();
+    ok('E: the holder sees the card that was played, the leader the card it became',
+       holderSaw === `2:${target2}:success` && leaderSaw === `2:${target2}:fail`, `${holderSaw} / ${leaderSaw}`);
+    ok('E: with the switched card set aside the quest succeeds; both moves are on the public record',
+       a.results === 'F,S' && lastLine(a, 'M') === 'M|2|1|0|success,success,success'
+       && lastLine(a, 'X') === `X|2|${holder2.seat}|${target2}` && lastLine(a, 'T') === `T|2|${lead2.seat}|${target2}`, `${a.results} ${lastLine(a, 'M')}`);
+
+    // quest 3: the Evil Sorcerer asks for Fail; quest 4: two Magic cards
+    const run = async (team, card) => {
+      const x = await r.attrs(), lead = r.bySeat(x.leader), holder = r.bySeat(team.find(s => s !== lead.seat));
+      await r.play(team, card, { excal: holder.seat });
+      await r.act(holder, 'Excalibur');
+      await r.act(lead, 'Trap', { seat: team.find(s => s !== sg && s !== se) });
+      return r.done();
+    };
+    a = await run([se, ...goods(a).filter(s => s !== sg)].slice(0, 4), s => s === se ? 'fail' : 'success');
+    ok('E: the Evil Sorcerer cannot play Fail', a.results === 'F,S,S' && lastLine(a, 'M') === 'M|3|1|0|success,success,success', lastLine(a, 'M'));
+    a = await run([sg, se, ...goods(a).filter(s => s !== sg)], s => s === sg || s === se ? 'magic' : 'success');
+    ok('E: two Magic cards cancel out', a.results === 'F,S,S,S' && lastLine(a, 'M') === 'M|4|1|0|magic,magic,success,success' && a.phase === 'assassin', `${lastLine(a, 'M')} ${a.phase}`);
+    await r.end();
+  }
+
+  // F: five players, both Rogues - the Watch token.  G / H: a Rogue wins alone.
+  async function gameF() {
+    const r = await room(5, { rogueG: '1', rogueE: '1' });
+    await r.start();
+    ok('F: nobody is shown the Evil Rogue, and he is shown nobody',
+       r.known(r.who('assassin')) === '' && r.known(r.who('merlin')) === r.names('assassin') && r.known(r.who('rogueE')) === '', r.known(r.who('merlin')));
+    const rg = r.who('rogueG').seat, merlin = r.who('merlin').seat, plain = r.who('servant').seat;
+    let a = await r.play([rg, plain], s => s === rg ? 'rogueSuccess' : 'success');
+    a = await r.done();
+    ok('F: a Rogue Success counts as a Success, and the table sees that it was played', a.results === 'S' && lastLine(a, 'M') === 'M|1|1|0|rogueSuccess,success', lastLine(a, 'M'));
+    await r.play([rg, merlin, plain]);
+    a = await r.done();
+    const lead = r.bySeat(a.leader);
+    for (const seat of [rg, plain]) await r.act(lead, 'ToggleTeam', { seat });
+    await r.act(lead, 'ProposeTeam');
+    ok('F: with five players the Watch token comes in on the third quest, and the team waits for it', a.results === 'S,S' && (await r.attrs()).phase === 'team');
+    await r.act(lead, 'GiveWatch', { seat: rg });
+    await r.act(lead, 'ProposeTeam');
+    for (const u of r.seated) await r.act(u, 'Vote', { vote: 'approve' });
+    await r.wait(x => x.phase === 'mission');
+    for (const seat of [rg, plain]) await r.act(r.bySeat(seat), 'Mission', { card: seat === rg ? 'rogueSuccess' : 'success' });
+    a = await r.done();
+    ok('F: a watched Rogue cannot play his card - and without it on the third quest he does not win alone',
+       lastLine(a, 'M') === 'M|3|1|0|success,success' && a.phase === 'assassin', `${lastLine(a, 'M')} ${a.phase}`);
+    await r.end();
+  }
+  async function rogueAlone(tag, evil) {
+    const r = await room(5, evil ? { rogueE: '1' } : { rogueG: '1' });
+    await r.start();
+    const good = s => !EVIL.includes(r.char[s]);
+    const rogue = r.who(evil ? 'rogueE' : 'rogueG').seat, card = evil ? 'rogueFail' : 'rogueSuccess';
+    const mates = r.seated.map(u => u.seat).filter(s => s !== rogue && good(s));
+    await r.play([rogue, mates[0]], s => s === rogue ? card : 'success');
+    await r.done();
+    await r.play([rogue, mates[0], mates[1]], s => s === rogue ? (evil ? 'fail' : 'success') : 'success');
+    await r.done();
+    await r.play([rogue, mates[0]], s => s === rogue ? card : 'success', { watch: mates[0] });
+    await r.wait(x => x.phase === 'over');
+    const end = await r.view(alice);
+    ok(`${tag}: the Rogue card on the third ${evil ? 'failed' : 'successful'} quest and on an earlier one: that Rogue wins alone, at once`,
+       end.gameStatus === 'ENDED' && end.attributes.winReason === 'rogue' && end.attributes.winnerIds === rogue && end.attributes.results === (evil ? 'F,F,F' : 'S,S,S') && texts(end).includes('wins alone'),
+       `${end.gameStatus} ${end.attributes.winReason} ${end.attributes.results}`);
+    await r.end();
+  }
+
+  // M: seven players - the Messengers, and the Assassin naming both of the Good ones.
+  async function gameM() {
+    const r = await room(7, { msgAssassin: '1' });
+    ok('M: the rule about naming the Messengers brings the Messengers with it', keysOf(r.lobby, 'opt:').sort().join() === 'opt:messengers,opt:msgAssassin');
+    await r.start();
+    const seat = c => r.who(c).seat;
+    const senior = seat('seniorM'), junior = seat('juniorM'), em = seat('evilM'), minion = seat('minion'), merlin = seat('merlin'), plain = seat('servant');
+    ok('M: the Senior Messenger is shown the Junior, not the other way round', r.known(r.who('seniorM')) === r.names('juniorM') && r.known(r.who('juniorM')) === '');
+    const quest = async (team, cards) => { await r.play(team, s => cards[s] || 'success'); return r.done(); };
+    let a = await quest([senior, plain], { [senior]: 'goodMsg' });
+    ok('M: a Good Message counts as a Success, and the table sees it', a.results === 'S' && lastLine(a, 'M') === 'M|1|1|0|goodMsg,success', lastLine(a, 'M'));
+    await quest([senior, merlin, plain], { [senior]: 'goodMsg' });
+    a = await quest([senior, junior, em], { [senior]: 'goodMsg', [junior]: 'goodMsg', [em]: 'evilMsg' });
+    ok('M: a Messenger has two messages a game - the third is a plain card; an Evil Message counts as a Fail',
+       a.results === 'S,S,F' && lastLine(a, 'M') === 'M|3|0|1|evilMsg,goodMsg,success', lastLine(a, 'M'));
+    await quest([em, minion, merlin, plain], { [em]: 'fail', [minion]: 'fail' });
+    a = await quest([minion, merlin, plain, junior], { [minion]: 'fail' });
+    ok('M: on the fifth quest three Good Messages take a Fail card away',
+       a.results === 'S,S,F,F,S' && lastLine(a, 'M') === 'M|5|1|0|fail,success,success,success' && a.phase === 'assassin', `${a.results} ${lastLine(a, 'M')} ${a.phase}`);
+    const assassin = r.who('assassin');
+    ok('M: the Assassin may say he is after the Messengers', actions(await r.view(assassin)).includes('AimMode'));
+    await r.act(assassin, 'AimMode', { mode: 'messengers' });
+    await r.act(assassin, 'Aim', { seat: senior });
+    await r.act(assassin, 'Assassinate');
+    ok('M: that takes two names', (await r.attrs()).phase === 'assassin');
+    await r.act(assassin, 'Aim', { seat: junior });
+    await r.act(assassin, 'Assassinate');
+    await sleep(300);
+    const end = await r.view(alice);
+    ok('M: both Good Messengers named: Evil wins', end.gameStatus === 'ENDED' && end.attributes.winnerRole === 'spy' && end.attributes.winReason === 'messengers', `${end.gameStatus} ${end.attributes.winReason}`);
+    await r.end();
+  }
+  await Promise.all([gameE(), gameF(), rogueAlone('G', false), rogueAlone('H', true), gameM()]);
   for (const u of more) await u.hub.stop().catch(() => {});
 
   for (const x of [D, E]) await x.c.stop().catch(() => {});

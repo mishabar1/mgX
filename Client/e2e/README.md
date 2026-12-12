@@ -51,6 +51,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | my role (Resistance) | once a player has seen their role, their screen keeps a button and a sheet that show it again |
 | Avalon | only the host sets options, and only the game's own; Morgana comes and goes with Percival; too many Evil characters block the start; each player is sent their own character only; Merlin, Percival, the Evil players and a Loyal Servant are each shown exactly whom they should be; the Lady of the Lake (who holds her, who may use her, on whom, what she shows and to whom, where the token goes); the Assassin's choice ends the game either way; the end shows every character |
 | Avalon, the other characters | four games at once, up to ten players: the Lunatic's and the Evil Lancelot's forced Fail, the Brute's limit, the Revealer shown after the second failed quest, what the Cleric is shown, the loyalty card the Troublemaker, the Trickster and an ordinary player pass to the Lady of the Lake, the Assassin's guess at the Untrustworthy Servant (right and wrong) and who strikes after it, the Lancelots' allegiance cards in both variants and who wins after a switch, too many Good characters block the start |
+| Avalon, the modules that change the quest | five more games: a Magic card turns the outcome around and two cancel out; the Evil Sorcerer cannot fail and nobody is shown him; Excalibur must go to a member who is not the leader, switches one other card and shows its holder the card that was played; the Trapper's leader sets a card aside and alone sees it; both moves are on the public record; Rogue cards count as ordinary ones and are seen, the Watch token blocks them, a Rogue with his card on the deciding quest and an earlier one wins alone (both sides); a Messenger has two messages, three Good ones take a Fail off the fifth quest; the Assassin naming both Good Messengers |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test
@@ -83,4 +84,6 @@ applied; a loyal bot is never told who the spies are; answers that are not JSON,
 or come too late leave the game running on the built-in rules. Then bots play Avalon: each is told what
 its character knows and nothing more, and the Assassin and the holder of the Lady of the Lake ask the
 model too; a second game of seven bots checks what the Lunatic, the Cleric, the Untrustworthy Servant,
-Merlin and a Lancelot are told. It spends nothing.
+Merlin and a Lancelot are told; a third, with Sorcerers, Messengers, Excalibur and the Trapper, checks
+that the model is offered the cards of those characters and asked the two questions of those modules.
+It spends nothing.
