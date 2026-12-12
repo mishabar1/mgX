@@ -1,6 +1,6 @@
 {
   "name": "mgx",
-  "version": "0.0.71",
+  "version": "0.0.72",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -11,21 +11,14 @@
   },
   "private": true,
   "dependencies": {
-    "@angular/animations": "^22.3.3",
     "@angular/cdk": "^22.3.3",
     "@angular/common": "^22.3.3",
     "@angular/compiler": "^22.3.3",
     "@angular/core": "^22.3.3",
     "@angular/forms": "^22.3.3",
     "@angular/platform-browser": "^22.3.3",
-    "@angular/platform-browser-dynamic": "^22.3.3",
     "@angular/router": "^22.3.3",
-    "@fortawesome/angular-fontawesome": "^5.1.0",
-    "@fortawesome/fontawesome-svg-core": "^6.7.2",
-    "@fortawesome/free-brands-svg-icons": "^6.7.2",
-    "@fortawesome/free-regular-svg-icons": "^6.7.2",
-    "@fortawesome/free-solid-svg-icons": "^6.7.2",
-    "@microsoft/signalr": "^10.0.11",
+    "@microsoft/signalr": "^11.0.0",
     "@pmndrs/pointer-events": "^6.6.32",
     "@pmndrs/uikit": "^1.0.78",
     "@pmndrs/uikit-default": "^1.0.78",
@@ -38,19 +31,19 @@
     "primeicons": "^8.1.0",
     "primeng": "^22.1.6",
     "rxjs": "~7.8.0",
-    "three": "^0.185.1",
+    "three": "^0.187.0",
     "three-mesh-ui": "^6.5.4",
     "tslib": "^2.9.1",
-    "zone.js": "~0.15.1"
+    "zone.js": "~0.16.4"
   },
   "devDependencies": {
     "@angular/build": "^22.3.1",
     "@angular/cli": "^22.3.1",
     "@angular/compiler-cli": "^22.3.3",
-    "@fortawesome/fontawesome-free": "^6.7.2",
+    "@fortawesome/fontawesome-free": "^7.3.1",
     "@types/lodash": "^4.17.28",
-    "@types/node": "^22.20.8",
-    "@types/three": "^0.185.4",
+    "@types/node": "^24.0.0",
+    "@types/three": "^0.187.0",
     "typescript": "~6.0.3"
   },
   "allowScripts": {

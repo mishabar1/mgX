@@ -15,7 +15,7 @@ USER $APP_UID
 # runs in /client, so `npm run build` emits the app to /wwwroot.
 # This means deploys always ship a FRESH UI; you no longer have to commit wwwroot.
 # ---------------------------------------------------------------------------
-FROM node:22 AS clientbuild
+FROM node:24 AS clientbuild
 WORKDIR /client
 COPY Client/package*.json ./
 RUN npm install --legacy-peer-deps

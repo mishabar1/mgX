@@ -1,6 +1,5 @@
 import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
-import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { FormsModule } from '@angular/forms';
 import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
@@ -14,7 +13,6 @@ import { GamesListComponent } from './view/games-list/games-list.component';
 import { GameSetupComponent } from './view/game-setup/game-setup.component';
 import {NgxJsonViewerModule} from 'ngx-json-viewer';
 import { EditorComponent } from './view/editor/editor.component';
-import { FontAwesomeModule } from '@fortawesome/angular-fontawesome'
 import {TooltipModule} from "primeng/tooltip";
 import {InputNumberModule} from "primeng/inputnumber";
 import {ConfirmDialogModule} from 'primeng/confirmdialog';
@@ -33,14 +31,12 @@ import Aura from '@primeuix/themes/aura';
         DebugViewComponent
     ],
     bootstrap: [AppComponent], imports: [BrowserModule,
-        BrowserAnimationsModule,
         FormsModule,
         AppRoutingModule,
         ButtonModule,
         CheckboxModule,
         NgxJsonViewerModule,
         TooltipModule,
-        FontAwesomeModule,
         ConfirmDialogModule,
         InputNumberModule], providers: [
         { provide: HTTP_INTERCEPTORS, useClass: AuthInterceptor, multi: true },
