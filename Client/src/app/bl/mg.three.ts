@@ -169,7 +169,6 @@ export class MgThree{
   hitTestSourceRequested: any;
   hitTestSource: any;
 
-  clock = new THREE.Clock();
   rendererContainerElement!:HTMLDivElement;
   animationMixers:AnimationMixer[]=[];
   gridHelper!: THREE.GridHelper;
@@ -345,7 +344,7 @@ export class MgThree{
     // Soft shadows give the pieces contact/inter-piece shadows so they read as
     // separate 3D forms instead of one flat blob.
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(this.rendererContainerElement.clientWidth, this.rendererContainerElement.clientHeight);
     this.rendererContainerElement.appendChild(this.renderer.domElement);
     // Let the canvas consume touch gestures (orbit/zoom + tap-to-select) instead of the
@@ -521,8 +520,6 @@ export class MgThree{
       intersectEveryFrame: true,
     });
 
-    this.clock = new THREE.Clock();
-
     // Start the animation loop
     this.renderer.setAnimationLoop(() => {
 
@@ -598,17 +595,16 @@ export class MgThree{
       }
     }
 
+    const delta = this.frameDelta();   // ms since the previous frame
     if (this.animationMixers.length ){
-      let delta = this.clock.getDelta();
       forEach(this.animationMixers,mixer=>{
-        if ( mixer ) mixer.update( delta );
+        if ( mixer ) mixer.update( delta / 1000 );
       })
     }
 
     // The frame hooks (the in-scene panel's UI library) run BEFORE renderer.render() below, so an
     // exception in one of them would skip the render and blank the entire canvas, board included.
     // Each is therefore isolated: a hook that throws is reported once, and the frame still draws.
-    const delta = this.frameDelta();
     for (const hook of this.frameHooks) this.safeFrame('frameHook', () => hook(delta));
 
     if (this.controllers) {
@@ -656,7 +652,7 @@ export class MgThree{
     r.setPixelRatio(window.devicePixelRatio || 1);
     r.setSize(size, size, false);
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
     this.magRenderer = r;
 
     this.magCamera = new THREE.PerspectiveCamera(75, 1, 0.1, 5000);

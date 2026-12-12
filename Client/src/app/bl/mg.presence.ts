@@ -146,7 +146,7 @@ export class MgPresence {
       map: dotTexture(tint), depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true,
     }));
     dot.scale.setScalar(0.035);
-    dot.renderOrder = 999;
+    dot.renderOrder = 5;   // after the table's own transparent things, before the panels (HUD_RENDER_ORDER)
 
     // The head, life-size in a world where one unit is one metre (which a headset assumes), with
     // a nose so one can tell where it is looking. A hand is a flat block, long the way it points.

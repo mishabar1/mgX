@@ -72,6 +72,16 @@ the client prepends the base. Adding a game's assets = drop files in `GameConten
 no client rebuild. Only generic client render assets stay in the client: `src/assets/fonts` (3D-text
 font) and `src/assets/skyboxes`. Angular's build ignores `src/assets/games|heads` (see `angular.json`).
 
+### Narrow and upright screens
+All of it is the client's doing; a game flow does nothing for it.
+- Panels: on an upright screen they are full-width sheets (see the panel bullet above), and while
+  a bottom sheet shows, the 3D view is pushed up so the table sits in the free part of the screen.
+- Camera: on an upright screen it backs away from the table along the server's own line of sight,
+  so what fits across a square view still fits (`MgGame.framed`).
+- Holders hanging off the camera (a hand of cards, a tray) are scaled down while they are wider
+  than the view, and back up to the server's size when there is room (`MgGame.fitHeldToView`).
+- The game toolbar shows icons only below 640px.
+
 ### Live presence
 Where the other players' pointers, heads and hands are right now. NOT game state: nothing is
 stored and no game flow sees it. A client sends its pose to the hub (`NotificationHub.Presence`),

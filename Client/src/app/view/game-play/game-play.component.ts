@@ -314,6 +314,8 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
           seatId => this.mgGame.seatTint(seatId),
           pose => this.signalRService.sendPresence(this.gameId!, pose));
         this.mgThree.addFrameHook(this.presence.tick);
+        // A hand of cards or a tray hanging off the camera stays inside the width of the view.
+        this.mgThree.addFrameHook(() => this.mgGame?.fitHeldToView());
         this.setupServerPanel();   // generic server-driven panel: renders PlayerData.Screen for any game
       });
     });

@@ -377,6 +377,8 @@ interface PanelSpec {
   worldWidth?: number;
 }
 
+/** Draw order of the screen panels; the world's objects are at 0. */
+export const HUD_RENDER_ORDER = 10;
 /** Distance in front of the eye that docked panels hang at, in world units. */
 const HUD_DIST = 2;
 /** How wide a panel is when carried in VR, in metres. */
@@ -824,6 +826,9 @@ export class MgPanel3d {
       backgroundColor: SURFACE.panel,
       opacity: 0.94,
       borderRadius: RADIUS.lg,
+      // A screen panel is drawn after everything in the world. Name tags ignore depth, so drawn
+      // later than the panel they showed on top of it.
+      ...(spec.anchor === 'world' ? {} : { renderOrder: HUD_RENDER_ORDER }),
       // 1px, not 2px. A 2px border on a floating panel reads as a debug outline; a hairline
       // reads as an edge.
       borderWidth: 1,

@@ -88,29 +88,34 @@ export class SignalrService {
   private watchedGameId: string | null = null;
   private watchingLobby = false;
 
+  // A watch asked for while the socket is still opening (every page load) or reconnecting is only
+  // recorded: restoreWatches() asserts it once the connection is up. Sending it now would fail
+  // and log a warning for nothing; a new connection is in no group, so there is nothing to leave.
+  private get connected(): boolean { return this.hubConnection?.state === 'Connected'; }
+
   watchGame(gameId: string | null) {
     if (!gameId) return;
     // Defensive: leave a previous game if a view forgot to (or navigation raced).
     if (this.watchedGameId && this.watchedGameId !== gameId) this.unwatchGame(this.watchedGameId);
     this.watchedGameId = gameId;
-    this.send('WatchGame', gameId);
+    if (this.connected) this.send('WatchGame', gameId);
   }
 
   unwatchGame(gameId?: string | null) {
     const id = gameId || this.watchedGameId;
     if (!id) return;
     if (this.watchedGameId === id) this.watchedGameId = null;
-    this.send('UnwatchGame', id);
+    if (this.connected) this.send('UnwatchGame', id);
   }
 
   watchLobby() {
     this.watchingLobby = true;
-    this.send('WatchLobby');
+    if (this.connected) this.send('WatchLobby');
   }
 
   unwatchLobby() {
     this.watchingLobby = false;
-    this.send('UnwatchLobby');
+    if (this.connected) this.send('UnwatchLobby');
   }
 
   // ------------------------------------------------------------------------------------
@@ -156,7 +161,7 @@ export class SignalrService {
   // Live presence (mg.presence.ts): my pointer / head / hands, relayed to the others in the game.
   // Sent ten times a second, so while the connection is down it is dropped without a word.
   sendPresence(gameId: string, pose: any) {
-    if (this.hubConnection?.state === 'Connected') this.send('Presence', gameId, pose);
+    if (this.connected) this.send('Presence', gameId, pose);
   }
 
   // Invoke an action from a UI (the DM console) with key/value params instead of a clicked

@@ -156,9 +156,9 @@ export class MgGame{
     this.addPlayers();
     this.applyAnchors();          // needs the avatars, so it runs after addPlayers()
     if (this.playerData) {
-      this.mgThree.camera.position.set(this.playerData.camera.position.x, this.playerData.camera.position.y, this.playerData.camera.position.z);
+      this.mgThree.camera.position.copy(this.framed(this.playerData.camera.position));
     } else {
-      this.mgThree.camera.position.set(this.gameData.observer.position.x, this.gameData.observer.position.y, this.gameData.observer.position.z);
+      this.mgThree.camera.position.copy(this.framed(this.gameData.observer.position));
     }
     this.lastServerCam = this.serverCamKey(this.gameData);
 
@@ -170,6 +170,20 @@ export class MgGame{
   // growing board needs a higher viewpoint) — glide there. While the server value is unchanged,
   // the user's manual orbit is never touched.
   private lastServerCam: string | null = null;
+
+  /**
+   * Where the camera stands for a camera position the server gave.
+   *
+   * The server picks it for a wide screen. On an upright one the view is narrower than it is
+   * tall and the table ran off both sides, so the camera backs away from what it looks at, along
+   * the same line, by as much as the view is narrower than a square: what fits across a square
+   * view then still fits.
+   */
+  private framed(p: { x: number, y: number, z: number }): THREE.Vector3 {
+    const back = Math.max(1, 1 / (this.mgThree.camera.aspect || 1));
+    const target = this.mgThree.orbitControls.target;
+    return new THREE.Vector3(p.x, p.y, p.z).sub(target).multiplyScalar(back).add(target);
+  }
   private serverCamKey(g: GameData): string | null {
     const me = g.players?.find((p: PlayerData) => p.id === this.playerData?.id);
     const pos = me?.camera?.position ?? g.observer?.position;
@@ -180,8 +194,9 @@ export class MgGame{
     if (!key || key === this.lastServerCam) return;
     this.lastServerCam = key;
     const [x, y, z] = key.split(',').map(Number);
+    const to = this.framed({ x, y, z });
     new TWEEN.Tween(this.mgThree.camera.position)
-      .to({ x, y, z }, 900)
+      .to({ x: to.x, y: to.y, z: to.z }, 900)
       .easing(TWEEN.Easing.Quadratic.InOut)
       .start();
   }
@@ -1208,8 +1223,65 @@ export class MgGame{
     const target = controller || this.mgThree?.camera;
     if (!target) return;
 
-    for (const { mesh } of this.handAnchored) target.add(mesh);
+    for (const { mesh } of this.handAnchored) {
+      target.add(mesh);
+      if (!controller && !this.viewHeld.includes(mesh)) this.viewHeld.push(mesh);
+    }
     if (!controller) this.mgThree.scene?.add(this.mgThree.camera);
+  }
+
+  /** Holders hanging off the camera (a hand of cards, a tray). See fitHeldToView. */
+  private viewHeld: THREE.Object3D[] = [];
+
+  /**
+   * Keep everything that hangs off the camera inside the width of the view. Called every frame.
+   *
+   * The server places and sizes a holder for a wide screen. On an upright phone, or once a hand
+   * has grown, it ran off both sides - where a card can be neither seen nor tapped. A holder
+   * wider than the view is therefore scaled down about its own origin until it fits, and back
+   * up - never past the size the server gave it - when there is room again.
+   */
+  fitHeldToView() {
+    const cam = this.mgThree?.camera as THREE.PerspectiveCamera;
+    if (!cam || this.mgThree.renderer.xr.isPresenting) return;
+    this.viewHeld = this.viewHeld.filter(m => m.parent === cam);
+    if (!this.viewHeld.length) return;
+
+    const edge = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 0.96;   // |x / z| at the side of the view, less a margin
+    const toCam = new THREE.Matrix4().copy(cam.matrixWorld).invert();
+    const m4 = new THREE.Matrix4();
+    for (const held of this.viewHeld) {
+      // The scale the server gave it. Whatever is on the mesh that this method did not put there
+      // came from the server (a new holder, or an update), and is the size to fit from.
+      const base: THREE.Vector3 = held.userData['fitBase'] ??= new THREE.Vector3();
+      const mine: THREE.Vector3 = held.userData['fitMine'] ??= new THREE.Vector3(NaN, NaN, NaN);
+      if (!held.scale.equals(mine)) base.copy(held.scale);
+      const now = held.scale.x / (base.x || 1);                              // the factor it is at
+
+      // Every corner of every part, relative to the holder's origin, in camera space.
+      held.updateWorldMatrix(true, true);
+      const corners: THREE.Vector3[] = [];
+      held.traverse((o: any) => {
+        if (!o.isMesh || !o.geometry) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        const b: THREE.Box3 = o.geometry.boundingBox;
+        m4.multiplyMatrices(toCam, o.matrixWorld);
+        for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z])
+          corners.push(new THREE.Vector3(x, y, z).applyMatrix4(m4).sub(held.position));
+      });
+      if (!corners.length) continue;
+
+      // How far past the side of the view the widest corner is at factor k (1 = just touching).
+      const reach = (k: number) => Math.max(...corners.map(c => {
+        const x = held.position.x + c.x * (k / now), z = held.position.z + c.z * (k / now);
+        return z < 0 ? Math.abs(x / z) / edge : 0;
+      }));
+      let k = 1;
+      for (let i = 0; i < 4 && reach(k) > 1; i++) k /= reach(k);
+
+      mine.copy(base).multiplyScalar(k);
+      if (!held.scale.equals(mine)) held.scale.copy(mine);
+    }
   }
 
   private applyAnchors() {
@@ -1225,6 +1297,7 @@ export class MgGame{
         if (anchor === 'hand') this.handAnchored.push({ item, mesh });
         const controller = anchor === 'hand' ? this.mgThree.leftController?.() : null;
         (controller || this.mgThree.camera).add(mesh);
+        if (!controller) this.viewHeld.push(mesh);
         // A camera is not normally in the scene graph, and children of an unparented camera are
         // never rendered. Adding it is idempotent.
         if (!controller) this.mgThree.scene?.add(this.mgThree.camera);
