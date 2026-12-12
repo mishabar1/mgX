@@ -19,7 +19,6 @@ import {InteractionManager} from '../services/mg.interaction.manager';
 // so it is also the path that carries VR controller rays later.
 import {forwardHtmlEvents} from '@pmndrs/pointer-events';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
-import * as ThreeMeshUI from 'three-mesh-ui';
 import * as TWEEN from '@tweenjs/tween.js';
 import {environment} from '../../environments/environment';
 
@@ -28,7 +27,6 @@ export const GAMES_BASE = environment.serverURL + '/games/';
 export const HEADS_BASE = environment.serverURL + '/heads/';
 import {XRTargetRaySpace} from 'three/src/renderers/webxr/WebXRController.js';
 import {XRControllerModelFactory} from 'three/examples/jsm/webxr/XRControllerModelFactory.js';
-import {ThreeHelper} from './three.helper';
 import {forEach} from 'lodash';
 
 export class MgThree{
@@ -302,12 +300,6 @@ export class MgThree{
       this.magShowBtn?.remove();
       this.magZoomBar?.remove();
     } catch {}
-  }
-
-  constructor() {
-
-    // let x = ThreeHelper.func1(1);
-
   }
 
   initThree(nativeElement: any,onFinish:any) {
@@ -613,11 +605,9 @@ export class MgThree{
       })
     }
 
-    // Third-party UI libraries need a per-frame update, and this runs BEFORE renderer.render()
-    // below — so an exception in one of them skips the render and blanks the entire canvas, board
-    // included. Each is therefore isolated: a hook that throws is reported once and dropped, and
-    // the frame still draws.
-    this.safeFrame('three-mesh-ui', () => ThreeMeshUI.update());
+    // The frame hooks (the in-scene panel's UI library) run BEFORE renderer.render() below, so an
+    // exception in one of them would skip the render and blank the entire canvas, board included.
+    // Each is therefore isolated: a hook that throws is reported once, and the frame still draws.
     const delta = this.frameDelta();
     for (const hook of this.frameHooks) this.safeFrame('frameHook', () => hook(delta));
 

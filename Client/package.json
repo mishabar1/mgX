@@ -1,6 +1,6 @@
 {
   "name": "mgx",
-  "version": "0.0.82",
+  "version": "0.0.83",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -33,7 +33,6 @@
     "primeng": "^22.1.6",
     "rxjs": "~7.8.0",
     "three": "^0.187.0",
-    "three-mesh-ui": "^6.5.4",
     "tslib": "^2.9.1",
     "zone.js": "~0.16.4"
   },

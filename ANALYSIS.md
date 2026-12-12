@@ -184,8 +184,6 @@ Bonus bug: `mg.game.ts:1369-1370` removes the `'click'` listener twice instead o
 ### 5.10 🟡 A broken dev/prod split
 `environment.development.ts:3` hardcodes `production: true`, so there's no runtime dev/prod distinction; budgets are raised to 100 MB; there's no lazy loading; and `debug-view.component.ts:61` ships a live `debugger` statement.
 
-Also: `mg.game.ts:667` fetches the TEXT3D font from **`threejs.org`** at render time — a third-party CDN on the hot path.
-
 ### 5.11 🟡 Client-side leaks of game logic (violations of the core rule)
 Mostly clean, but these will drift as games are added:
 - `game-setup.component.html:39` hardcodes a **D&D image path**; `game-setup.component.ts:56` hardcodes the card-back filename table.

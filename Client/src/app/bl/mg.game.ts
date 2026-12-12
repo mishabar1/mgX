@@ -4,7 +4,6 @@ import {UserData} from '../entities/user.data';
 import {ItemData} from '../entities/item.data';
 import * as THREE from 'three';
 import {TextGeometry} from 'three/examples/jsm/geometries/TextGeometry.js';
-import * as ThreeMeshUI from 'three-mesh-ui';
 import {PlayerData} from '../entities/player.data';
 import {find, forEach, keys} from 'lodash';
 import {V3} from '../entities/V3';
@@ -15,46 +14,6 @@ import {SignalrService} from '../services/SignalrService';
 import {Vector3} from "three/src/math/Vector3.js";
 import {Box3} from "three/src/math/Box3.js";
 import {Group} from "three/src/objects/Group.js";
-
-// three-mesh-ui CRASHES on any character missing from its MSDF atlas: it logs "The character
-// 'x' is not included in the font characters set." and then dereferences the absent glyph in
-// mapUVs. That throw lands inside ThreeMeshUI.update() in the render loop, i.e. before the frame
-// is drawn, so one stray character costs the whole scene.
-//
-// Do NOT assume "ASCII is safe" — this atlas is missing '>' as well as '·'. The only reliable
-// answer is the atlas's own character list, so read it from the font JSON and filter against it.
-// Until that arrives, letters/digits/space are the conservative subset every atlas carries.
-const MSDF_FONT_JSON = '/assets/fonts/Roboto-msdf.json';   // absolute: a relative path resolves
-                                                           // against /game-play/<id>/ and the SPA
-                                                           // fallback answers it with index.html
-let msdfCharset: Set<string> | null = null;
-fetch(MSDF_FONT_JSON).then(r => r.json()).then(j => {
-  const cs = new Set<string>();
-  if (typeof j?.info?.charset === 'string') for (const c of j.info.charset) cs.add(c);
-  if (Array.isArray(j?.chars)) for (const c of j.chars) if (c?.char) cs.add(c.char);
-  cs.add(' ');
-  msdfCharset = cs;
-}).catch(() => { /* keep the conservative fallback */ });
-
-// Fold the typographic characters the server actually uses onto plain ones. Note arrows collapse
-// to '-' rather than '->' precisely because '>' is NOT in this atlas.
-const MSDF_MAP: [RegExp, string][] = [
-  [/[\u00b7\u2022]/g, '-'], [/[\u2014\u2013]/g, '-'],
-  [/[\u2192\u2190]/g, '-'],
-  [/[\u2018\u2019]/g, "'"], [/[\u201c\u201d]/g, '"'],
-  [/[\u2714\u2713]/g, 'v'], [/\u00d7/g, 'x'], [/\u2026/g, '...'],
-];
-
-function msdfSafe(s: any): string {
-  let t = String(s ?? '');
-  for (const [re, to] of MSDF_MAP) t = t.replace(re, to);
-  if (msdfCharset) {
-    let out = '';
-    for (const c of t) out += msdfCharset.has(c) ? c : ' ';
-    return out;
-  }
-  return t.replace(/[^A-Za-z0-9 ]/g, ' ');
-}
 
 export class MgGame{
 
@@ -408,17 +367,21 @@ export class MgGame{
     return (to(f(0)) << 16) | (to(f(8)) << 8) | to(f(4));
   }
 
-  // Build a billboard text label (canvas texture) that always faces the camera.
+  // Build a billboard text label (canvas texture) that always faces the camera. "\n" in the text
+  // starts a new line; every line is drawn at the same size, so a longer text is a taller label.
   makeTextSprite(text: string, bg: string, fg: string): THREE.Sprite {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d')!;
     const fontSize = 52;
     const font = `bold ${fontSize}px Arial, sans-serif`;
+    const lines = String(text || ' ').split('\n');
+    const lineH = Math.ceil(fontSize * 1.2);
     ctx.font = font;
-    const textW = Math.max(40, ctx.measureText(text || ' ').width);
+    const textW = Math.max(40, ...lines.map(l => ctx.measureText(l).width));
     const pad = 26;
+    const oneLineH = Math.ceil(fontSize + pad * 2);
     canvas.width = Math.ceil(textW + pad * 2);
-    canvas.height = Math.ceil(fontSize + pad * 2);
+    canvas.height = oneLineH + (lines.length - 1) * lineH;
     ctx.font = font;                       // re-set (resizing the canvas clears state)
     ctx.fillStyle = bg;
     ctx.beginPath();
@@ -428,16 +391,25 @@ export class MgGame{
     ctx.fillStyle = fg;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    lines.forEach((l, i) => ctx.fillText(l, canvas.width / 2, oneLineH / 2 + i * lineH));
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;   // canvas colours are sRGB — keep labels crisp, not washed out
     tex.needsUpdate = true;
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
     const spr = new THREE.Sprite(mat);
-    const h = 0.9;
+    const h = 0.9 * (canvas.height / oneLineH);   // 0.9 world units per single-line label
     spr.scale.set(h * (canvas.width / canvas.height), h, 1);
     return spr;
+  }
+
+  // The 3D-text font, fetched once and shared by every TEXT3D item.
+  private font3d?: Promise<any>;
+  private loadFont3d(): Promise<any> {
+    return this.font3d ??= new Promise((resolve, reject) =>
+      // ABSOLUTE (leading slash): a relative path resolves against /game-play/<id>/, which the SPA
+      // fallback answers with index.html.
+      this.mgThree.fontLoader.load('/assets/fonts/helvetiker_regular.typeface.json', resolve, undefined, reject));
   }
 
   /**
@@ -828,7 +800,7 @@ export class MgGame{
           this.allItems[itemData.id] = itemData;
           return;
         }
-        this.mgThree.fontLoader.load('https://threejs.org/examples/fonts/helvetiker_regular.typeface.json', (font) => {
+        this.loadFont3d().then((font) => {
 
           const geometry = new TextGeometry(itemData.text!, {
             font: font,
@@ -855,37 +827,14 @@ export class MgGame{
 
       }
       if (assetType == "TEXTBLOCK") {
-
-        // DOCS ! - RTFM !
-        // https://github.com/felixmariotto/three-mesh-ui/wiki/API-documentation
-        //
-        const container: any = new ThreeMeshUI.Block({
-
-          bestFit: 'auto',
-          width: 100,
-          height: 100,
-          justifyContent: 'center',
-          textAlign: 'center',
-          // ABSOLUTE (leading slash): three-mesh-ui resolves these against the CURRENT PAGE URL,
-          // so a relative path becomes '/game-play/<id>/assets/...', which the SPA fallback answers
-          // with index.html (HTTP 200!) instead of the font — every glyph metric then comes back
-          // undefined and the library crashes in BufferGeometry.translate.
-          fontFamily: '/assets/fonts/Roboto-msdf.json',
-          fontTexture: '/assets/fonts/Roboto-msdf.png',
-          fontColor: new THREE.Color(0x000000),
-          // borderRadius: 0.05,
-          backgroundOpacity: 0
-        });
-
-        // container.position.set( 0, 0, 0 );
-        // container.rotation.x = -0.55;
-        // this.scene.add( container );
-
-        const t1: any = new ThreeMeshUI.Text({content: msdfSafe(itemData.text)});
-        container.add(t1);
-
-        this.processItem(itemData, container, parentMesh);
-
+        // A billboard block of text: the same canvas sprite as the name tags, several lines tall.
+        const spr = this.makeTextSprite(itemData.text || '', 'rgba(18,28,38,0.72)', '#ffffff');
+        const p: any = itemData.position;
+        if (p) spr.position.set(p.x, p.y, p.z);
+        (spr as any).userData['ItemData'] = itemData;
+        itemData.mesh = spr as any;
+        if (parentMesh) parentMesh.add(spr); else this.mgThree.scene.add(spr);
+        this.allItems[itemData.id] = itemData;
       }
       if (assetType == "SOUND") {
 
@@ -1200,9 +1149,16 @@ export class MgGame{
       item.mesh = fresh;
       return;
     }
-    if (item.asset == "TEXTBLOCK") {
+    // A TEXTBLOCK's text is drawn into its sprite's texture, so new text means a new sprite.
+    if (item.mesh && (this.gameData?.assets?.[item.asset] as any)?.type === 'TEXTBLOCK') {
       item.text = text;
-      (item.mesh! as any).childrenTexts[0].set({content: msdfSafe(text)});
+      const fresh = this.makeTextSprite(text || '', 'rgba(18,28,38,0.72)', '#ffffff');
+      const parent = item.mesh.parent;
+      fresh.position.copy(item.mesh.position);
+      fresh.userData['ItemData'] = item;
+      item.mesh.removeFromParent();
+      parent?.add(fresh);
+      item.mesh = fresh as any;
     }
   }
 
