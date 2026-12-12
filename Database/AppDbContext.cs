@@ -3,10 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace MG.Server.Database
 {
     /// <summary>
-    /// One row per top-level collection, stored as a single JSON document.
+    /// One row per JSON document: the users list, and each game on its own row.
     /// This deliberately avoids a fragile relational mapping of the rich, tree-shaped
     /// game object graph (GameData -> ItemData tree, polymorphic AssetData, players, etc.)
-    /// while still giving durable storage. Keys used: "users" and "games".
+    /// while still giving durable storage. Keys used: "users" and "game:&lt;id&gt;".
     /// </summary>
     public class StoreRecord
     {

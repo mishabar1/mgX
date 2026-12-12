@@ -386,7 +386,9 @@ async function main() {
   section('Durak: a card can actually be played from the holder');
   const playable = cardsIn(myHand || {}).find(c => Object.keys(c.clickActions || {}).length > 0);
   if (playable) {
-    const before = (asMeK.attributes?.['hand:' + seatK.seatId] || '').split(',').filter(Boolean).length;
+    // Compare the CARDS, not how many there are: when the AI defender cannot beat the card it
+    // takes it, and the attacker draws straight back up to six - same count, different hand.
+    const before = asMeK.attributes?.['hand:' + seatK.seatId] || '';
     clear(A);
     // A board-item click: the holder's cards are ordinary items, so the code comes off d.Item.
     await A.c.invoke('ExecuteAction', {
@@ -395,10 +397,10 @@ async function main() {
     });
     await sleep(1200);
     const after = (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, alice.token)).json;
-    const now = (after.attributes?.['hand:' + seatK.seatId] || '').split(',').filter(Boolean).length;
+    const now = after.attributes?.['hand:' + seatK.seatId] || '';
     ok('playing a card from the holder changes the game state',
        now !== before || (after.attributes?.field || '') !== (asMeK.attributes?.field || ''),
-       `hand ${before} -> ${now}, field "${asMeK.attributes?.field}" -> "${after.attributes?.field}"`);
+       `hand "${before}" -> "${now}", field "${asMeK.attributes?.field}" -> "${after.attributes?.field}"`);
     ok('the play was broadcast to the watching client', A.inbox.gameUpdated.some(g => g.id === gK.id));
   } else {
     ok('playing a card from the holder changes the game state', false, 'no playable card was offered');

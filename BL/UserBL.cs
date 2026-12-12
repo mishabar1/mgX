@@ -66,7 +66,7 @@ namespace MG.Server.BL
                 _dataRepository.Users.Add(user);
             }
 
-            await _dataRepository.Save();
+            await _dataRepository.SaveUsers();
 
             // (C2) issue a signed JWT the client sends on subsequent API/SignalR calls.
             var token = _tokenService.CreateToken(user);

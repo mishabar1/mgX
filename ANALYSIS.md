@@ -15,7 +15,7 @@ A **server-authoritative 3D multiplayer board-game platform**. One ASP.NET Core 
 |---|---|
 | Server | .NET 11 (`net11.0`), ASP.NET Core, SignalR, EF Core 11 + SQLite, JWT bearer, Swashbuckle 11.0.1 |
 | Client | Angular 22 (NgModule, zone.js), TypeScript 6, three.js 0.187, `@pmndrs/uikit` (3D panels), PrimeNG 22, `@microsoft/signalr` 11 |
-| Persistence | **Two JSON blobs** in one SQLite table (`Store`: keys `users`, `games`) — no relational mapping |
+| Persistence | JSON documents in one SQLite table (`Store`): the users list (`users`) and one row per game (`game:<id>`) — no relational mapping |
 | Deploy | Dockerfile → image published by GitHub Actions → one DigitalOcean Droplet (Docker Compose + Caddy); SQLite on a Docker volume, kept across deploys. See `deploy/README.md` |
 
 ---
@@ -165,11 +165,6 @@ if (current.User != null && data.Player.User?.Id != current.User.Id) return;
 ```
 (`TikTakToe:167`, `Gomoku:84`, `Reversi:79`, `Checkers:88`) **skips entirely when the turn holder is an AI** (AI seats have `User == null`), so in human-vs-AI a human can play the AI's moves. Chess has no caller check at all (`ChessSelect:289`, `ChessMove:331`).
 
-### 5.5 🟠 Every action does a full double save + a global broadcast
-`AfterAction` calls `HubGameUpdated` **and** `HubGamesUpdated`; each calls `DataRepository.Save()`, which serializes **all users + all games** to JSON and writes both rows. So one click = two full-database serializations. And every broadcast is `Clients.All` with the complete `GameData` — every connected client receives every game's full state and filters by id (`game-play.component.ts:131`).
-
-This is also the **information leak** `CLAUDE.md` flags: Resistance roles, ONW cards, other seats' `Screen` trees all go over the wire to everyone. Per-user SignalR groups already exist (`NotificationHub.cs:46`) — the redaction point is `DataRepository.HubGameUpdated`.
-
 ### 5.6 🟠 Unvalidated args crash the action, silently desyncing state
 Any exception inside a `[GameAction]` propagates out of `DispatchAction` and **skips `AfterAction()`** — so mutations already applied are neither broadcast nor saved. Clients and DB silently diverge until the next successful action. Reachable examples: `int.Parse(Arg(d,"x"))` before any check (`Carcassonne:191-192`), `Attributes["lastX"]` direct indexer (`Carcassonne:210`), unchecked `data.Item` (`TikTakToe:172-181`, `Durak:166`), `Convert.ToDouble(null-or-garbage)` in `BaseData.GetNumberAttribute` (`BaseData.cs:35`).
 
@@ -184,7 +179,7 @@ Bonus bug: `mg.game.ts:1369-1370` removes the `'click'` listener twice instead o
 `UndoLastMove` restores only `Table, Attributes, Winners, CurrentTurnId, GameStatus` — not `player.Hand`/`Table`/`Screen` — and never calls `RefreshScreens()`, so panels stay pre-undo for every game that overrides it. **Catan, Carcassonne, Splendor, ONW and D&D never call `SaveUndoPoint()` at all**, so the undo button is a silent no-op there. Small World saves 8 undo points but has no `AfterUndo()`.
 
 ### 5.9 🟡 Unbounded memory
-`HistoryGameData` (`:360`) and `_undo` (`:258`) both grow forever, one full `GameData` JSON round-trip per action, retained for the process lifetime, per game. `mgThree.animationMixers` is append-only. Nothing trims.
+`_undo` keeps one full `GameData` copy per undoable move for as long as the game is in memory (by design: undo goes all the way back to the start). `mgThree.animationMixers` is append-only. Nothing trims.
 
 ### 5.10 🟡 Missing client assets + a broken dev/prod split
 `angular.json:32-38` declares `src/favicon.ico` and `src/assets/**` — **neither exists**. So `assets/env.js` (`index.html:9`), six skybox JPGs (`mg.three.ts:280`) and `Roboto-msdf.json/.png` (`mg.game.ts:27,709`) all 404 into the SPA index.html fallback. Separately, `environment.development.ts:3` hardcodes `production: true`, so there's no runtime dev/prod distinction; budgets are raised to 100 MB; there's no lazy loading; and `debug-view.component.ts:61` ships a live `debugger` statement.
@@ -221,11 +216,9 @@ Zero `catchError` in `dal.service.ts`; no error callback at any call site. A fai
 
 **Worth doing if this grows:**
 7. Pull the duplicated helpers into `BaseGameFlow` / an `AttrCodec` mixin (~300 lines deleted, and new games get them free).
-8. Per-seat redaction at `DataRepository.HubGameUpdated` + switch to per-game SignalR groups — fixes the leak *and* the broadcast cost in one change (§5.5).
-9. Debounce/queue `Save()` instead of two full serializations per click (§5.5).
-10. Implement `MgThree.dispose()` / `MgGame.dispose()` properly (§5.7).
-11. Add a test project — even 20 tests over `ChessRules`, `CheckersRules`, `DurakRules`, `ReversiRules`, `GomokuRules` would pay for itself immediately; they're already cleanly separated and pure.
-12. Fix the `src/assets` gap so skyboxes/fonts stop 404-ing (§5.10).
+8. Implement `MgThree.dispose()` / `MgGame.dispose()` properly (§5.7).
+9. Add a test project — even 20 tests over `ChessRules`, `CheckersRules`, `DurakRules`, `ReversiRules`, `GomokuRules` would pay for itself immediately; they're already cleanly separated and pure.
+10. Fix the `src/assets` gap so skyboxes/fonts stop 404-ing (§5.10).
 
 ---
 
@@ -238,5 +231,5 @@ Zero `catchError` in `dal.service.ts`; no error callback at any call site. A fai
 | Where's the 2D panel built? | `RefreshScreens()` → `player.Screen` (`List<UiNode>`); rendered by `MgPanel3d.build()` |
 | How does a click reach the server? | `ItemData.ClickActions[playerId or ""] = "<ActionName>"` → SignalR `ExecuteAction` → reflection to the `[GameAction]` method |
 | Where do assets live? | `GameContent/games/**` and `GameContent/heads/**`, served at `/games` and `/heads` |
-| Where's state persisted? | Two JSON blobs in SQLite (`Store` table, keys `users`/`games`), file in the OS temp dir |
+| Where's state persisted? | JSON documents in SQLite (`Store` table: `users`, and `game:<id>` per game). Production: `/data/mgx.db` on a Docker volume; local dev: the OS temp dir |
 | How do I run it? | `dotnet run` at the repo root; `cd Client && npm start` for the dev client (builds into `../wwwroot`) |

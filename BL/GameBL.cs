@@ -57,11 +57,10 @@ namespace MG.Server.BL
             _dataRepository.Games.Add(game);
 
 
+            await _dataRepository.SaveGame(game);
+
             //update all clients
             await DataRepository.Singleton.HubGamesUpdated(game);
-
-            //save db
-            await _dataRepository.Save();
 
             return game;
         }
@@ -95,10 +94,6 @@ namespace MG.Server.BL
 
             }
 
-            //save db
-            await _dataRepository.Save();
-
-
             return new { x = "TODO !!! SetupGame" };
         }
 
@@ -112,10 +107,6 @@ namespace MG.Server.BL
                 await game.GameFlow.RunStartFlow();
             }
 
-            //save db
-            await _dataRepository.Save();
-
-
             return new { x = "TODO !!! StartGame" };
         }
 
@@ -125,7 +116,6 @@ namespace MG.Server.BL
         /// Deliberately does NOT run each game's EndGameFlow — that exists to finish a game
         /// gracefully (winners, result text, a broadcast); these are being thrown away. Stopping the
         /// AI timers IS essential, or a deleted game's agents keep ticking against state nobody owns.
-        /// One Save() at the end rather than one per game, since Save() serializes the whole store.
         /// </summary>
         internal async Task<object> DeleteAllGames()
         {
@@ -138,13 +128,11 @@ namespace MG.Server.BL
                 _dataRepository.Games.Remove(game);
             }
 
-            await _dataRepository.Save();
-
-            // Tell everyone AFTER the store is consistent, so a client that reacts by refetching
-            // cannot read a half-emptied list. Anyone sitting in one of these games gets kicked
-            // back to the list by their GameDeleted handler.
+            // Tell everyone AFTER the list is empty, so a client that reacts by refetching cannot
+            // read a half-emptied list. Anyone sitting in one of these games gets kicked back to
+            // the list by their GameDeleted handler. HubGameDeleted also removes the stored row.
             foreach (var game in doomed)
-                await DataRepository.Singleton.HubGameDeleted(game.Id, save: false);
+                await DataRepository.Singleton.HubGameDeleted(game.Id);
 
             _logger.LogInformation("DeleteAllGames removed {Count} game(s)", doomed.Count);
             return new { deleted = doomed.Count };
@@ -164,10 +152,6 @@ namespace MG.Server.BL
             foreach (var p in game.Players) p.AIAgent?.Stop(); // stop AI timers for the deleted game
             _dataRepository.Games.Remove(game);
             await DataRepository.Singleton.HubGameDeleted(data.gameId);
-
-            //save db
-            await _dataRepository.Save();
-
 
             return new { x = "TODO !!! DeleteGame" };
         }
@@ -196,7 +180,6 @@ namespace MG.Server.BL
                 await DataRepository.Singleton.HubGameUpdated(game);
             }
 
-            await _dataRepository.Save();
             return new { ok = true };
         }
 
@@ -211,7 +194,6 @@ namespace MG.Server.BL
                 await DataRepository.Singleton.HubGameUpdated(game);
             }
 
-            await _dataRepository.Save();
             return new { ok = true };
         }
 
@@ -225,7 +207,6 @@ namespace MG.Server.BL
                 game.Attributes["cardBack"] = allowed.Contains(data.value) ? data.value : "red";
                 await DataRepository.Singleton.HubGameUpdated(game);
             }
-            await _dataRepository.Save();
             return new { ok = true };
         }
 
@@ -282,9 +263,6 @@ namespace MG.Server.BL
                 await DataRepository.Singleton.HubGameUpdated(game);
                 await DataRepository.Singleton.HubGamesUpdated(game);
             }
-
-            //save db
-            await _dataRepository.Save();
 
             return new { x = "TODO !!! JoinGame" };
         }

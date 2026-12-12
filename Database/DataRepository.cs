@@ -69,7 +69,7 @@ namespace MG.Server.Database
 
         internal async Task HubGameUpdated(GameData game)
         {
-            await Save();
+            await SaveGame(game);
 
             // FAST PATH — nothing to hide (12 of 14 games). One shared payload, zero copies:
             // exactly what this did before redaction existed.
@@ -98,18 +98,12 @@ namespace MG.Server.Database
 
         internal async Task HubGamesUpdated(GameData game)
         {
-            await Save();
             await Hub.Clients.Group(LobbyGroup).SendAsync("GamesUpdated", game.Id);
         }
 
-        /// <param name="save">
-        /// Pass false when deleting several games at once: Save() serializes EVERY game, so saving
-        /// once per deletion would re-serialize the whole store N times for one user action.
-        /// The caller is then responsible for one Save() at the end.
-        /// </param>
-        internal async Task HubGameDeleted(string gameId, bool save = true)
+        internal async Task HubGameDeleted(string gameId)
         {
-            if (save) await Save();
+            DeleteStoredGame(gameId);
             // Both audiences: the lobby drops it from the list, and anyone with the game still
             // open has to be kicked back to the list. A connection in both groups (only possible
             // transiently, mid-navigation) may get this twice — both client handlers are
@@ -122,43 +116,48 @@ namespace MG.Server.Database
         {
             lock (_sync)
             {
-                try
+                using var db = _dbFactory.CreateDbContext();
+
+                // rowid order is the order the rows were first written, so the games come back in
+                // the order they were created - the order the games list shows them in.
+                var rows = db.Store.FromSqlRaw("SELECT * FROM Store ORDER BY rowid").AsNoTracking().ToList();
+
+                foreach (var row in rows)
                 {
-                    using var db = _dbFactory.CreateDbContext();
-                    var usersRow = db.Store.AsNoTracking().FirstOrDefault(x => x.Key == "users");
-                    var gamesRow = db.Store.AsNoTracking().FirstOrDefault(x => x.Key == "games");
-
-                    Users = usersRow == null
-                        ? new List<UserData>()
-                        : JsonSerializer.Deserialize<List<UserData>>(usersRow.Json, JsonOpts) ?? new List<UserData>();
-
-                    Games = gamesRow == null
-                        ? new List<GameData>()
-                        : JsonSerializer.Deserialize<List<GameData>>(gamesRow.Json, JsonOpts) ?? new List<GameData>();
-
-                    // Rebuild runtime-only state that is [JsonIgnore]'d: the GameFlow behaviour
-                    // object and the AI agent timers for games that are mid-play.
-                    foreach (var game in Games)
+                    if (row.Key == UsersKey)
                     {
-                        AttachGameFlow(game);
-
-                        if (game.GameStatus == GameStatusEnum.PLAY)
+                        Users = JsonSerializer.Deserialize<List<UserData>>(row.Json, JsonOpts)!;
+                    }
+                    else if (row.Key.StartsWith(GamePrefix, StringComparison.Ordinal))
+                    {
+                        try
                         {
-                            foreach (var player in game.Players)
-                            {
-                                if (player.Type == PlayerTypeEnum.AI)
-                                {
-                                    player.AIAgent = new AIAgent(game, player);
-                                }
-                            }
+                            Games.Add(JsonSerializer.Deserialize<GameData>(row.Json, JsonOpts)!);
+                        }
+                        catch (Exception ex)
+                        {
+                            // One unreadable game must not take every other game down with it.
+                            Console.WriteLine($"DataRepository.Load: skipping '{row.Key}': {ex.Message}");
                         }
                     }
                 }
-                catch (Exception ex)
+
+                // Rebuild runtime-only state that is [JsonIgnore]'d: the GameFlow behaviour
+                // object and the AI agent timers for games that are mid-play.
+                foreach (var game in Games)
                 {
-                    Console.WriteLine("DataRepository.Load failed, starting empty: " + ex);
-                    Users = new List<UserData>();
-                    Games = new List<GameData>();
+                    AttachGameFlow(game);
+
+                    if (game.GameStatus == GameStatusEnum.PLAY)
+                    {
+                        foreach (var player in game.Players)
+                        {
+                            if (player.Type == PlayerTypeEnum.AI)
+                            {
+                                player.AIAgent = new AIAgent(game, player);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -212,41 +211,55 @@ namespace MG.Server.Database
             }
         }
 
-        public Task Save()
+        // ------------------------------------------------------------------------------------
+        // PERSISTENCE. The Store table holds JSON documents: one row for the users list
+        // ("users") and one row per game ("game:<id>"). A move writes only its own game's row,
+        // so the cost of an action does not depend on how many games the store holds.
+        // ------------------------------------------------------------------------------------
+        private const string UsersKey = "users";
+        private const string GamePrefix = "game:";
+
+        public Task SaveUsers()
         {
-            lock (_sync)
-            {
-                try
-                {
-                    // Serialize a snapshot under the lock so a concurrent mutation
-                    // can't throw "collection was modified" mid-write.
-                    var usersJson = JsonSerializer.Serialize(Users, JsonOpts);
-                    var gamesJson = JsonSerializer.Serialize(Games, JsonOpts);
-
-                    using var db = _dbFactory.CreateDbContext();
-                    UpsertRow(db, "users", usersJson);
-                    UpsertRow(db, "games", gamesJson);
-                    db.SaveChanges();
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("DataRepository.Save failed: " + ex);
-                }
-            }
-
+            lock (_sync) Write(UsersKey, JsonSerializer.Serialize(Users, JsonOpts));
             return Task.CompletedTask;
         }
 
-        private static void UpsertRow(AppDbContext db, string key, string json)
+        public Task SaveGame(GameData game)
         {
-            var row = db.Store.FirstOrDefault(x => x.Key == key);
-            if (row == null)
+            lock (_sync)
             {
-                db.Store.Add(new StoreRecord { Key = key, Json = json });
+                // Only games still in the list are stored: a save that arrives after the game was
+                // deleted (an AI turn that was already running) must not bring its row back.
+                if (Games.Contains(game))
+                    Write(GamePrefix + game.Id, JsonSerializer.Serialize(game, JsonOpts));
             }
-            else
+            return Task.CompletedTask;
+        }
+
+        private void DeleteStoredGame(string gameId)
+        {
+            lock (_sync)
             {
-                row.Json = json;
+                using var db = _dbFactory.CreateDbContext();
+                var key = GamePrefix + gameId;
+                db.Store.Where(x => x.Key == key).ExecuteDelete();
+            }
+        }
+
+        private void Write(string key, string json)
+        {
+            try
+            {
+                using var db = _dbFactory.CreateDbContext();
+                var row = db.Store.FirstOrDefault(x => x.Key == key);
+                if (row == null) db.Store.Add(new StoreRecord { Key = key, Json = json });
+                else row.Json = json;
+                db.SaveChanges();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"DataRepository: saving '{key}' failed: " + ex);
             }
         }
     }

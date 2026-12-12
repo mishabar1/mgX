@@ -45,6 +45,21 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | reconnect | a fresh connection re-watches and receives updates again |
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
 
+## Persistence test
+
+`e2e.mjs` talks to a server that is already running, so it cannot see what a restart does.
+`persistence.mjs` starts and stops the server itself (port 5198, a database in a temp folder):
+
+```bash
+dotnet build MG.Server.csproj      # at the repo root; the test runs bin/Debug/net11.0/MG.Server.dll
+cd Client
+npm run e2e:persistence
+```
+
+It asserts that the store holds one row for the users and one row per game, that after a restart
+the user is still known, the games come back in creation order and exactly as they were, a
+restored game accepts the next move, and deleted games stay deleted.
+
 ## Note on coverage
 
 This drives the **server and the wire protocol**. The Angular reconnect handler

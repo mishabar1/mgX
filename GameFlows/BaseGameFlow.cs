@@ -12,7 +12,6 @@ namespace MG.Server.GameFlows
     {
 
         public GameData GameData { get; set; }
-        public List<GameData> HistoryGameData { get; set; }
 
         // How many seats must be occupied (HUMAN or AI) before the game may start. By default
         // EVERY seat the game creates is mandatory; a game with optional seats can override this.
@@ -141,8 +140,6 @@ namespace MG.Server.GameFlows
         {
             GameData = gameData;
             GameData.GameFlow = this;
-
-            HistoryGameData = new List<GameData>();
         }
 
         public async Task RunCreateFlow()
@@ -185,9 +182,6 @@ namespace MG.Server.GameFlows
 
             await Setup();
 
-            // reset history
-            HistoryGameData = new List<GameData>() { GameData.DeepCopy() };
-
             await DataRepository.Singleton.HubGameUpdated(GameData);
             await DataRepository.Singleton.HubGamesUpdated(GameData);
         }
@@ -221,8 +215,6 @@ namespace MG.Server.GameFlows
                 if (player.Type == PlayerTypeEnum.AI)
                     player.AIAgent = new AIAgent(this.GameData, player);
             }
-
-            HistoryGameData.Add(GameData.DeepCopy());
 
             await DataRepository.Singleton.HubGameUpdated(GameData);
             await DataRepository.Singleton.HubGamesUpdated(GameData);
@@ -652,8 +644,6 @@ namespace MG.Server.GameFlows
             }
 
             RefreshScreens();   // rebuild the server-driven per-seat panels after every action
-
-            HistoryGameData.Add(GameData.DeepCopy());
 
             await DataRepository.Singleton.HubGameUpdated(GameData);
 
