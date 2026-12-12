@@ -47,6 +47,8 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | presence | a pose is relayed to the other watchers of that game; not back to the sender, not to anyone else |
 | modes + languages | the catalog and the list name each game's mode; a 2D room seats its creator; host and visitor get different waiting rooms; the same room reads in English, Russian or Hebrew per viewer, on fetch and on push |
 | the vote (Resistance) | while the table votes no other seat's vote is sent; the last vote opens them all; the result phase ends by itself |
+| my role (Resistance) | once a player has seen their role, their screen keeps a button and a sheet that show it again |
+| Avalon | only the host sets options, and only the game's own; Morgana comes and goes with Percival; too many Evil characters block the start; each player is sent their own character only; Merlin, Percival, the Evil players and a Loyal Servant are each shown exactly whom they should be; the Lady of the Lake (who holds her, who may use her, on whom, what she shows and to whom, where the token goes); the Assassin's choice ends the game either way; the end shows every character |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test
@@ -76,4 +78,6 @@ client, re-watching, and asserting delivery resumes.
 `npm run e2e:llm` (after `dotnet build MG.Server.csproj`) starts its own server, pointed at a stand-in for
 OpenRouter that the test runs and scripts, and lets bots play The Resistance: the model's decisions are
 applied; a loyal bot is never told who the spies are; answers that are not JSON, have the wrong shape
-or come too late leave the game running on the built-in rules. It spends nothing.
+or come too late leave the game running on the built-in rules. Then bots play Avalon: each is told what
+its character knows and nothing more, and the Assassin and the holder of the Lady of the Lake ask the
+model too. It spends nothing.

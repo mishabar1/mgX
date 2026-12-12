@@ -97,6 +97,11 @@ export class DALService{
     return this.http.post<any>(this.baseGameUrl + `/SetShowHeads`, {gameId, enabled});
   }
 
+  // One of the game's own options, set from its waiting room (the server decides what it accepts).
+  setOption(gameId: string, name: string, value: string): Observable<any> {
+    return this.http.post<any>(this.baseGameUrl + `/SetOption`, {gameId, name, value});
+  }
+
   // Choose the card back for card games (saved on the game).
   setCardBack(gameId: string, value: string): Observable<any> {
     return this.http.post<any>(this.baseGameUrl + `/SetCardBack`, {gameId, value});

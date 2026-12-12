@@ -215,6 +215,9 @@ namespace MG.Server.Database
                 case GameTypeEnum.RESISTANCE:
                     game.GameFlow = new ResistanceGameFlow(game);
                     break;
+                case GameTypeEnum.AVALON:
+                    game.GameFlow = new AvalonGameFlow(game);
+                    break;
                 case GameTypeEnum.DEMO:
                     game.GameFlow = new DemoGameFlow(game);
                     break;

@@ -148,6 +148,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
       case '@ai':    this.dal.joinGame(this.gameId, args['seat'], null, 'AI').subscribe(); break;
       case '@leave': this.dal.joinGame(this.gameId, args['seat'], null, 'EMPTY_SEAT').subscribe(); break;
       case '@voice': this.dal.setVoice(this.gameId, args['on'] === '1', false).subscribe(); break;
+      case '@option': this.dal.setOption(this.gameId, args['name'], args['value']).subscribe(); break;
       case '@start':
       case '@restart':
         this.dal.setupGame(this.gameId, user.id).subscribe(() => this.dal.startGame(this.gameId).subscribe());

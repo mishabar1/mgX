@@ -129,6 +129,7 @@ namespace MG.Server.Entities
         public const string CHECKERS = "CHECKERS";
         public const string DURAK = "DURAK";
         public const string RESISTANCE = "RESISTANCE";
+        public const string AVALON = "AVALON";
         public const string DEMO = "DEMO";
         public const string SPLENDOR = "SPLENDOR";
         public const string CARCASSONNE = "CARCASSONNE";

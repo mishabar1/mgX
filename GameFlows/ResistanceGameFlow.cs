@@ -273,6 +273,15 @@ namespace MG.Server.GameFlows
         // Players are named to the model by a letter, in seating order: names can repeat or be odd.
         protected string Letter(string id) => ((char)('A' + Math.Max(0, Occupied().IndexOf(id)))).ToString();
 
+        /// <summary>What this seat was told in secret, in one line for the model.</summary>
+        protected virtual string RoleBrief(string id)
+        {
+            var occ = Occupied();
+            return IsSpy(id)
+                ? $"You are {Letter(id)}. Your secret role: SPY. The spies are: {string.Join(", ", occ.Where(IsSpy).Select(Letter))}. Everyone else is loyal."
+                : $"You are {Letter(id)}. Your secret role: LOYAL. {SpyCount(occ.Count)} of the other players are spies; you do not know which.";
+        }
+
         /// <summary>Everything this seat knows: its role, and the public record of the game so far.</summary>
         protected virtual string Brief(string id)
         {
@@ -281,9 +290,7 @@ namespace MG.Server.GameFlows
             var s = new StringBuilder();
             s.AppendLine("Players, in seating order (the lead passes in this order): "
                 + string.Join(", ", occ.Select(x => Letter(x) + " " + Name(x) + (x == id ? " (you)" : ""))) + ".");
-            s.AppendLine(IsSpy(id)
-                ? $"You are {Letter(id)}. Your secret role: SPY. The spies are: {string.Join(", ", occ.Where(IsSpy).Select(Letter))}. Everyone else is loyal."
-                : $"You are {Letter(id)}. Your secret role: LOYAL. {SpyCount(n)} of the other players are spies; you do not know which.");
+            s.AppendLine(RoleBrief(id));
             s.AppendLine("Team size for missions 1 to 5: " + string.Join(", ", Enumerable.Range(1, 5).Select(m => TeamSize(n, m)))
                 + (FailsNeeded(n, 4) == 2 ? ". Mission 4 fails only with two sabotages." : "."));
 
@@ -645,6 +652,11 @@ namespace MG.Server.GameFlows
                 "offText"    => L("You are not on this mission. The team secretly plays cards to decide its outcome.", "Вы не участвуете в этой миссии. Команда тайно разыгрывает карты и решает её исход.", "לא נבחרת למשימה הזו. חברי הצוות משחקים קלפים בסתר וקובעים את התוצאה."),
                 "outcomeOk"  => L("Success", "Миссия выполнена", "הצליחה"),
                 "outcomeBad" => L("Sabotaged", "Миссия сорвана", "סוכלה"),
+                "waitRoles"  => L("Waiting for all agents to confirm their roles.", "Ждём, пока все агенты подтвердят роли.", "ממתינים שכל הסוכנים יאשרו את התפקיד."),
+                "begin"      => L("Begin briefing", "Начать брифинг", "התחל תדריך"),
+                "eyesOnly"   => L("Eyes only · agent {0}", "Только для вас · агент {0}", "לעיניך בלבד · סוכן {0}"),
+                "classified" => L("Your allegiance is classified", "Ваша сторона засекречена", "הצד שלך מסווג"),
+                "trackLetter" => "M",
                 _ => key,
             };
             protected virtual string MissionName(int m) => L($"Mission {m}", $"Миссия {m}", $"משימה {m}");
@@ -653,8 +665,11 @@ namespace MG.Server.GameFlows
             protected virtual UiNode? LobbyOptions() => null;
             /// <summary>A screen for a phase this game does not have. Null: not mine.</summary>
             protected virtual List<UiNode?>? PhaseScreen(string phase) => null;
-            /// <summary>Extra classes on a player's tile: what THIS viewer knows about that player.</summary>
-            protected virtual string Seen(string id) => "";
+            /// <summary>Why the game cannot start yet although enough players sit (shown on the start button). Null: it can.</summary>
+            protected virtual string? StartBlocker(int players) => null;
+            /// <summary>The player has opened their role, and the game is on: from then on it stays one tap away.</summary>
+            protected bool RoleSeen => me != null && started && !g.GameData.Attributes.ContainsKey("over")
+                                       && !(g.Phase == "reveal" && g.Attr("ack:" + me) != "1");
             protected static UiNode B(string cls, string? text = null, params UiNode?[] kids)
             {
                 var b = UiNode.Box(cls, kids);
@@ -693,7 +708,7 @@ namespace MG.Server.GameFlows
             {
                 var p = action == null ? B("rs-pl") : Btn("rs-pl", "", action, new() { { "seat", id } });
                 p.Text = null;
-                p.Class = ("rs-pl " + (id == me ? "me " : "") + Seen(id) + " " + cls).Trim();
+                p.Class = ("rs-pl " + (id == me ? "me " : "") + cls).Trim();
                 return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", g.Name(id)));
             }
 
@@ -710,7 +725,7 @@ namespace MG.Server.GameFlows
                     case "reveal":
                         body = me != null && g.Attr("ack:" + me) != "1"
                             ? Secret()
-                            : Table(L("Waiting for all agents to confirm their roles.", "Ждём, пока все агенты подтвердят роли.", "ממתינים שכל הסוכנים יאשרו את התפקיד."));
+                            : Table(Tx("waitRoles"));
                         break;
                     case "vote": body = Vote(); break;
                     case "voteResult": body = VoteResult(); break;
@@ -724,6 +739,8 @@ namespace MG.Server.GameFlows
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
                 frame.Add(Rules());
+                if (RoleSeen)   // the player's own role again, private: a sheet only they can open
+                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, RoleFacts().Prepend(Close("mine")).ToArray())).SetId("mine"));
                 return new List<UiNode> { B(RootClass, null, frame) };
             }
 
@@ -737,6 +754,12 @@ namespace MG.Server.GameFlows
                         Ic("res", "rs-teal"), UiNode.T("rs-num rs-teal", (n - spies).ToString()),
                         UiNode.T("rs-vs", L("vs", "против", "מול")),
                         Ic("spy", "rs-red"), UiNode.T("rs-num rs-red", spies.ToString())));
+                if (RoleSeen)
+                {
+                    var mine = Btn("rs-ibtn rs-mybtn", "", null).Toggles("mine");
+                    mine.Text = null;
+                    top.Add(mine.Add(Ic("id")));
+                }
                 var info = Btn("rs-ibtn", "", null).Toggles("info");
                 info.Text = null;
                 return top.Add(info.Add(Ic("info")));
@@ -753,7 +776,7 @@ namespace MG.Server.GameFlows
                     bool done = m <= results.Count, ok = done && results[m - 1] == "S";
                     string cls = "rs-m" + (done ? (ok ? " ok" : " bad") : m == g.MissionNum ? " cur" : "");
                     var circle = done ? B("rs-m-c", null, Ic(ok ? "res" : "spy")) : B("rs-m-c rs-num", TeamSize(n, m).ToString());
-                    var node = B(cls, null, circle, UiNode.T("rs-m-l", "M" + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
+                    var node = B(cls, null, circle, UiNode.T("rs-m-l", Tx("trackLetter") + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
                     if (done) node.Toggles("m" + m);
                     track.Add(node);
                 }
@@ -827,9 +850,10 @@ namespace MG.Server.GameFlows
                     var bot = free == null ? null : Btn("rs-tool", L("Add a bot", "Добавить бота", "הוסף בוט"), "@ai", Seat(free)).Add(Ic("bot"));
                     s.Add(B("rs-tools", null, mic, bot));
                     int missing = g.MinPlayers - seated.Count;
-                    s.Add(missing <= 0
-                        ? Btn("rs-btn primary", L("Begin briefing", "Начать брифинг", "התחל תדריך"), "@start")
-                        : Btn("rs-btn primary", L($"{missing} more to start", $"Нужно ещё: {missing}", $"חסרים עוד {missing}"), null, null, true));
+                    string? wait = missing > 0 ? L($"{missing} more to start", $"Нужно ещё: {missing}", $"חסרים עוד {missing}") : StartBlocker(seated.Count);
+                    s.Add(wait == null
+                        ? Btn("rs-btn primary", Tx("begin"), "@start")
+                        : Btn("rs-btn primary", wait, null, null, true));
                 }
                 else
                 {
@@ -844,20 +868,49 @@ namespace MG.Server.GameFlows
             // ---- the secret role: closed until the player opens it ----
             protected virtual List<UiNode?> Secret()
             {
-                bool spy = g.IsSpy(me!);
-                string name = g.Name(me!), colour = spy ? "rs-red" : "rs-teal";
+                string name = g.Name(me!);
                 var open = Btn("rs-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles("role");
 
                 var locked = B("rs-center rs-locked", null,
-                    Label(L($"Eyes only · agent {name}", $"Только для вас · агент {name}", $"לעיניך בלבד · סוכן {name}")),
+                    Label(string.Format(Tx("eyesOnly"), name)),
                     Ic("lock", "rs-lock"),
-                    UiNode.T("rs-h1", L("Your allegiance is classified", "Ваша сторона засекречена", "הצד שלך מסווג")),
+                    UiNode.T("rs-h1", Tx("classified")),
                     UiNode.T("rs-p", L("Make sure no one is watching your screen. Reveal your role when you're ready.",
                                        "Убедитесь, что никто не смотрит на ваш экран. Откройте роль, когда будете готовы.",
                                        "ודא שאף אחד לא מסתכל על המסך שלך. חשוף את התפקיד כשתהיה מוכן.")),
                     open);
 
-                var role = B("rs-center rs-role", null,
+                return new List<UiNode?> { Top(false), B("rs-secret", null, locked, RoleCard()).SetId("role") };
+            }
+
+            // Everyone around the middle, the viewer at the bottom.
+            protected UiNode Ring(Func<string, UiNode> tile, UiNode core)
+            {
+                int k = me != null ? occ.IndexOf(me) : 0;
+                var ring = B("rs-ring n" + n);
+                for (int i = 0; i < n; i++)
+                {
+                    double a = (180 + (i - k) * 360.0 / n) * Math.PI / 180;
+                    ring.Add(tile(occ[i]).Var("x", Pct(50 + 40 * Math.Sin(a))).Var("y", Pct(50 - 39 * Math.Cos(a))));
+                }
+                return ring.Add(core);
+            }
+
+            /// <summary>What the player sees after opening the role: who they are, and the button that says "seen".</summary>
+            protected virtual UiNode RoleCard()
+            {
+                bool spy = g.IsSpy(me!);
+                return B("rs-center rs-role", null, RoleFacts().ToArray())
+                    .Add(Btn("rs-btn narrow" + (spy ? " danger" : ""), spy ? L("Close channel", "Закрыть канал", "סגור ערוץ") : L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
+            }
+
+            /// <summary>What the player is told in secret: who they are and whom they know. On the role card, and on the "my role" sheet.</summary>
+            protected virtual List<UiNode?> RoleFacts()
+            {
+                bool spy = g.IsSpy(me!);
+                string name = g.Name(me!), colour = spy ? "rs-red" : "rs-teal";
+                return new List<UiNode?>
+                {
                     B("rs-idcard " + colour, null, Ic(spy ? "spy" : "res"), UiNode.T("rs-pl-n", name)),
                     Label(spy ? L("Spy · undercover", "Шпион · под прикрытием", "מרגל · סמוי") : L("Resistance · loyal", "Сопротивление · верный", "המחתרת · נאמן")),
                     UiNode.T("rs-big " + colour, spy ? L("You are a spy", "Вы шпион", "אתה מרגל") : L("You are loyal", "Вы верны", "אתה נאמן")),
@@ -869,30 +922,22 @@ namespace MG.Server.GameFlows
                             "Вычислите шпионов по их голосам и миссиям. Для победы выполните 3 миссии.",
                             "זהה את המרגלים לפי ההצבעות והמשימות שלהם. השלימו 3 משימות כדי לנצח.")),
                     spy ? B("rs-mates", null, occ.Where(x => x != me && g.IsSpy(x)).Select(x => (UiNode?)Player(x)).ToArray()) : null,
-                    Btn("rs-btn narrow" + (spy ? " danger" : ""), spy ? L("Close channel", "Закрыть канал", "סגור ערוץ") : L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
-
-                return new List<UiNode?> { Top(false), B("rs-secret", null, locked, role).SetId("role") };
+                };
             }
 
-            // ---- the table: everyone around the middle, the viewer at the bottom ----
+            // ---- the table ----
             protected virtual List<UiNode?> Table(string? waiting)
             {
                 var team = g.Team;
                 int need = TeamSize(n, g.MissionNum);
                 bool leading = waiting == null && me != null && me == g.Leader;
-                int k = me != null ? occ.IndexOf(me) : 0;
 
-                var ring = B("rs-ring n" + n);
-                for (int i = 0; i < n; i++)
+                var ring = Ring(id =>
                 {
-                    string id = occ[i];
-                    double a = (180 + (i - k) * 360.0 / n) * Math.PI / 180;
                     bool on = team.Contains(id), lead = id == g.Leader;
-                    ring.Add(Player(id, (lead ? "leader " : "") + (on ? "on" : ""), lead, on ? Mark(true) : null,
-                                    leading ? nameof(ResistanceGameFlow.ToggleTeam) : null)
-                        .Var("x", Pct(50 + 40 * Math.Sin(a))).Var("y", Pct(50 - 39 * Math.Cos(a))));
-                }
-                ring.Add(B("rs-core", null,
+                    return Player(id, (lead ? "leader " : "") + (on ? "on" : ""), lead, on ? Mark(true) : null,
+                                  leading ? nameof(ResistanceGameFlow.ToggleTeam) : null);
+                }, B("rs-core", null,
                     UiNode.T("rs-h2", L("Team selection", "Выбор команды", "בחירת צוות")),
                     UiNode.T("rs-num", $"{team.Count}/{need}")));
 

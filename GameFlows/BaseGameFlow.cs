@@ -37,7 +37,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -51,6 +51,13 @@ namespace MG.Server.GameFlows
         /// Read the live GameData here; never change it.
         /// </summary>
         public virtual List<UiNode>? Screen2D(string? userId, string lang) => null;
+
+        /// <summary>
+        /// A game's own option, set from its waiting room before the start (the 2D client's
+        /// "@option" action). Keep it in an attribute that begins "opt:" - those survive the setup.
+        /// Return true when something changed. <paramref name="userId"/> is who asks.
+        /// </summary>
+        public virtual bool SetOption(string? userId, string name, string value) => false;
 
         /// <summary>One text in the viewer's language.</summary>
         protected static string T(string lang, string en, string ru, string he)
@@ -71,6 +78,7 @@ namespace MG.Server.GameFlows
             new(GameTypeEnum.DND,         "D&D",                 "pi pi-compass",    "covers/dnd.svg"),
             new(GameTypeEnum.DURAK,       "Durak",               "pi pi-clone",      "covers/durak.svg"),
             new(GameTypeEnum.RESISTANCE,  "The Resistance",      "pi pi-users",      "covers/resistance.svg"),
+            new(GameTypeEnum.AVALON,      "Avalon",              "pi pi-shield",     "covers/avalon.svg"),
             new(GameTypeEnum.SPLENDOR,    "Splendor",            "pi pi-wallet",     "covers/splendor.svg"),
             new(GameTypeEnum.CARCASSONNE, "Carcassonne",         "pi pi-map",        "covers/carcassonne.svg"),
             new(GameTypeEnum.CATAN,       "Catan",               "pi pi-sitemap",    "covers/catan.svg"),
@@ -89,6 +97,7 @@ namespace MG.Server.GameFlows
             GameTypeEnum.CHECKERS => "Checkers",
             GameTypeEnum.DURAK => "Durak",
             GameTypeEnum.RESISTANCE => "The Resistance",
+            GameTypeEnum.AVALON => "Avalon",
             GameTypeEnum.DEMO => "Demo (dev reference)",
             GameTypeEnum.SPLENDOR => "Splendor",
             GameTypeEnum.CARCASSONNE => "Carcassonne",
@@ -127,6 +136,9 @@ namespace MG.Server.GameFlows
                     break;
                 case GameTypeEnum.RESISTANCE:
                     game.GameFlow = new ResistanceGameFlow(game);
+                    break;
+                case GameTypeEnum.AVALON:
+                    game.GameFlow = new AvalonGameFlow(game);
                     break;
                 case GameTypeEnum.DEMO:
                     game.GameFlow = new DemoGameFlow(game);

@@ -1,0 +1,43 @@
+/* Avalon — The Resistance's look in the colours of Arthur's court, plus what only Avalon has.
+   The server sends the screen (AvalonGameFlow.cs); the root node carries "rs av". */
+@import url(../resistance/ui.css);
+
+.rs.av { --amber: #e6b84a; --amber-d: #b88a1e; --line: rgba(214, 222, 255, .16); --card: rgba(226, 232, 255, .05); background: #05060a; }
+.rs.av .rs-frame { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(80% 36% at 50% 0%, rgba(230, 184, 74, .13), transparent 72%),
+    radial-gradient(70% 34% at 50% 100%, rgba(70, 96, 190, .2), transparent 72%),
+    linear-gradient(180deg, #121627, #0a0c15 55%, #0d1122); }
+.rs.av .rs-frame.spy-tint { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(90% 50% at 50% 30%, rgba(239, 68, 68, .17), transparent 72%),
+    linear-gradient(180deg, #1c0f12, #0c090b 60%, #170a0d); }
+.rs.av .rs-frame.res-tint { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(90% 50% at 50% 30%, rgba(28, 200, 212, .14), transparent 72%),
+    linear-gradient(180deg, #0d1520, #090b10 60%, #0b111c); }
+.rs.av .rs-btn.primary { border-color: #ffe29a !important; background: linear-gradient(180deg, #f1c75a, #b88a1e) !important; box-shadow: 0 8px 26px rgba(230, 184, 74, .32), inset 0 1px 0 rgba(255, 255, 255, .45); }
+
+/* ---- the waiting room: the characters the host puts in the game ---- */
+.rs-optbox { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.rs-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.rs-opt { padding: 7px 12px !important; border-radius: 999px; border: 1px solid var(--line) !important; background: transparent !important;
+  font-size: 12px !important; font-weight: 700 !important; color: var(--faint) !important; transition: color .2s, border-color .2s, background .2s; }
+.rs-opt.on { color: var(--teal) !important; border-color: rgba(28, 200, 212, .55) !important; background: rgba(28, 200, 212, .1) !important; }
+.rs-opt.on.evil { color: var(--red) !important; border-color: rgba(239, 68, 68, .55) !important; background: rgba(239, 68, 68, .1) !important; }
+.rs-opt.fixed { cursor: default; }
+
+/* ---- what the player's character knows: on the role card and on the "my role" sheet ---- */
+.rs-know { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; margin-top: 4px; }
+.rs-know.good .rs-av { border-color: var(--teal); }
+.rs-col { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+
+/* ---- the Assassin's choice, and the Lady of the Lake ---- */
+.rs-pl.aim .rs-av { border-color: var(--red); box-shadow: 0 0 0 3px rgba(239, 68, 68, .2), 0 0 18px rgba(239, 68, 68, .55); }
+.rs-pl.off { opacity: .35; }
+.rs-coreic { font-size: 30px; }
+
+/* ---- Avalon's own signs: Good is a shield with a crown, Evil an eye ---- */
+.rs.av .ic-res { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3zM8 9l2 2 2-3 2 3 2-2v5.5H8V9z'/%3E%3C/svg%3E"); }
+.rs.av .ic-spy { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2 22 12 12 22 2 12 12 2zm0 5c-2 2.5-2 7.5 0 10 2-2.5 2-7.5 0-10z'/%3E%3C/svg%3E"); }
+

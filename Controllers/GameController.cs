@@ -125,6 +125,14 @@ namespace MG.Server.Controllers
             return Ok(await _gameBL.SetShowHeads(data));
         }
 
+        // One of the game's own options, from its waiting room (2D games: the "@option" action).
+        [HttpPost("SetOption")]
+        public async Task<IActionResult> SetOption(SetOptionData data)
+        {
+            _logger.LogTrace("SetOption");
+            return Ok(await _gameBL.SetOption(data, CallerUserId));
+        }
+
         // Choose the card back for card games (stored on the game, broadcast to all).
         [HttpPost("SetCardBack")]
         public async Task<IActionResult> SetCardBack(SetCardBackData data)
@@ -171,6 +179,12 @@ namespace MG.Server.Controllers
     {
         public string gameId { get; set; }
         public bool enabled { get; set; }    // show player avatar heads in the 3D scene
+    }
+    public class SetOptionData
+    {
+        public string gameId { get; set; }
+        public string name { get; set; }
+        public string value { get; set; }
     }
     public class SetCardBackData
     {

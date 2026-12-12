@@ -53,7 +53,9 @@ The server decides everything in both.
   properties; a node with `Toggle` opens and closes the node with that `Id` (view state only).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
-  (`Args["on"]`), `@back`. A `voice` node is where the platform's voice-chat controls sit on the screen.
+  (`Args["on"]`), `@back`, and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
+  in its waiting room - the flow's `SetOption` decides, and keeps it in an attribute that begins `opt:`
+  (those survive the setup). A `voice` node is where the platform's voice-chat controls sit on the screen.
   Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
 - **A phase that passes by itself** (a result everyone looks at for a few seconds): the flow calls
   `Later(ms, step)`; the step runs under the game's lock and the new state is sent. A flow that
@@ -77,6 +79,8 @@ its own to fall back on. The key is the environment variable `OPENROUTER_API_KEY
 repository; on the Droplet in `/opt/mgx/.env`); without it the model is off. The model is the
 setting `Llm:Model`. Every call is logged with its time, tokens and cost. The Resistance is the
 reference: a bot is told its own role and the public record, and answers with its team, vote or card.
+In Avalon a bot is told exactly what its character knows (`RoleBrief`), and the Assassin and the holder
+of the Lady of the Lake ask the model whom to choose.
 
 ### Adding a new game = server only
 1. `GameData.cs`: add a `GameTypeEnum` const.
@@ -86,6 +90,13 @@ reference: a bot is told its own role and the public record, and answers with it
 4. New `GameFlows/<Name>GameFlow.cs : BaseGameFlow`. 3D: build the scene + `RefreshScreens()` panel +
    any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`). 2D: `Screen2D()` and,
    for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
+
+A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
+votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`), the
+Assassin's last word and the Lady of the Lake. The flow overrides the rule hooks (`AfterRolesDealt`,
+`EndWith`, `AfterMissionResult`, `RoleBrief`, `SeatSecretKeys`); its screen (`AvalonUi : Ui`) overrides the
+story words (`Tx`), what the player is told in secret (`RoleFacts`), the waiting room's options and the
+screens of its own phases (`PhaseScreen`); its stylesheet imports The Resistance's.
 
 No client file is touched. See `GameFlows/DemoGameFlow.cs` for a heavily-commented reference of
 every capability (adding items to board/hand/table/panel + interactions).
@@ -146,3 +157,5 @@ Players download every asset a game uses - on a phone too - so game art ships in
 A game that keeps secrets sets `HasHiddenInfo`. Each viewer then gets a copy of the game with
 `RedactFor` applied to it — on the SignalR push and on the REST fetch alike
 (`DataRepository.ViewFor`) — so another seat's role or cards are not on the wire at all.
+What a player was told in secret stays one tap away for the whole game: in The Resistance and Avalon the
+top line has a "my role" button that opens it again (`RoleFacts`, built for that viewer only).

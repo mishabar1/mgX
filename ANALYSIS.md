@@ -8,7 +8,7 @@
 
 A **server-authoritative 3D multiplayer board-game platform**. One ASP.NET Core host serves the API, the SignalR hub, the built Angular SPA (`wwwroot/`) and all game art (`GameContent/`). The Angular client is a *dumb renderer*: the server ships a 3D item tree + a per-seat 2D UI tree, the client draws them and posts actions back.
 
-**14 games ship today:** Tic-Tac-Toe, Chess, Gomoku, Reversi, Checkers, Durak, Splendor, Carcassonne, Catan, The Resistance, One Night Werewolf, Small World, D&D (GM sandbox), Demo (reference).
+**15 games ship today:** Tic-Tac-Toe, Chess, Gomoku, Reversi, Checkers, Durak, Splendor, Carcassonne, Catan, The Resistance, Avalon, One Night Werewolf, Small World, D&D (GM sandbox), Demo (reference).
 
 ### Stack
 | Layer | Tech |

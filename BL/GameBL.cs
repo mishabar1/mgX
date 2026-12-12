@@ -190,6 +190,15 @@ namespace MG.Server.BL
             return new { ok = true };
         }
 
+        // One of the game's own options, set from its waiting room. The game decides what it accepts.
+        internal async Task<object?> SetOption(SetOptionData data, string? userId)
+        {
+            var game = _dataRepository.Games.FirstOrDefault(x => x.Id == data.gameId);
+            if (game?.GameFlow != null && game.GameFlow.SetOption(userId, data.name, data.value))
+                await DataRepository.Singleton.HubGameUpdated(game);
+            return new { ok = true };
+        }
+
         // Persist the chosen card back on the game and broadcast.
         internal async Task<object?> SetCardBack(SetCardBackData data)
         {

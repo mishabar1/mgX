@@ -468,6 +468,8 @@ async function main() {
   ok('Resistance leaves the reveal phase once the human acknowledges',
      phaseBefore === 'reveal' && phaseAfter !== 'reveal',
      `phase went ${phaseBefore} -> ${phaseAfter} (expected reveal -> team)`);
+  ok('once seen, the role stays one tap away: a button and a sheet of the player\'s own',
+     !texts(rBefore).includes('rs-mybtn') && texts(rFinal).includes('rs-mybtn') && texts(rFinal).includes('rs-mine'));
   ok('the acting player still sees their own role after the action',
      roleKeys(rFinal).includes('role:' + seatR.seatId), `roles: ${JSON.stringify(roleKeys(rFinal))}`);
   ok('and still sees no other seat\'s role', roleKeys(rFinal).length === 1, `roles: ${JSON.stringify(roleKeys(rFinal))}`);
@@ -544,6 +546,162 @@ async function main() {
      !!pushA && !!pushB && texts(pushA).includes('Assemble the cell') && texts(pushB).includes('אספו את התא'));
   await api('/api/User/SetLang', 'POST', { lang: 'en' }, bob.token);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gL.id }, alice.token);
+
+  // ------------------------------------------------------------------ Avalon
+  // The Resistance's rules with characters who know things. Five people play two games at once:
+  // in one the Assassin misses Merlin, in the other he finds him.
+  section('Avalon: the host\'s options, what each character is told, the Lady of the Lake, the Assassin');
+  ok('the catalog has Avalon, a 2D game', typeList.find(t => t.type === 'AVALON')?.mode === '2D');
+  const dan = await login('E2E_Dan'), eve = await login('E2E_Eve');
+  const D = connect('dan', dan.token), E = connect('eve', eve.token);
+  for (const x of [D, E]) { await x.c.start(); await x.c.invoke('SetConnectionIDUser', null); }
+  const people = [[alice, A2], [bob, B], [carol, C], [dan, D], [eve, E]].map(([u, x]) => ({ ...u, hub: x.c }));
+  const keysOf = (g, prefix) => Object.keys(g?.attributes || {}).filter(k => k.startsWith(prefix));
+  // every text under the nodes of a class, e.g. the names inside the "what you know" boxes
+  const under = (g, cls) => {
+    const out = [];
+    const w = (n, inside) => {
+      if (!n) return;
+      inside = inside || (' ' + (n.class || '') + ' ').includes(' ' + cls + ' ');
+      if (inside && n.text) out.push(n.text);
+      (n.children || []).forEach(k => w(k, inside));
+    };
+    (g?.screen || []).forEach(n => w(n, false));
+    return out;
+  };
+
+  async function avalon(tag, { failFirst, hitMerlin, lobbyChecks }) {
+    const five = people.map(u => ({ ...u }));
+    const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'AVALON' }, alice)).json;
+    const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
+    const opt = (who, name, value) => post('SetOption', { gameId: g.id, name, value }, who);
+    const seats = (await view(alice)).players.map(p => p.id);
+
+    if (lobbyChecks) {
+      ok('the host\'s waiting room offers the characters; a visitor\'s does not',
+         actions(await view(alice)).includes('@option') && !actions(await view(bob)).includes('@option'));
+      await opt(bob, 'morgana', '1');
+      ok('only the host sets an option', keysOf(await view(alice), 'opt:').length === 0);
+      await opt(alice, 'cheat', '1');
+      ok('and only an option the game has', keysOf(await view(alice), 'opt:').length === 0);
+      await opt(alice, 'morgana', '1');
+      ok('Morgana brings Percival with her', keysOf(await view(alice), 'opt:').sort().join() === 'opt:morgana,opt:percival');
+      await opt(alice, 'percival', '0');
+      ok('and leaves with him', keysOf(await view(alice), 'opt:').length === 0);
+    }
+    for (let i = 1; i < 5; i++) await post('JoinGame', { gameId: g.id, playerId: seats[i], user: five[i].user, type: 'HUMAN' }, five[i]);
+    await opt(alice, 'morgana', '1');
+    await opt(alice, 'lady', '1');
+    if (lobbyChecks) {
+      ok('five players, two Evil characters: the game can start', actions(await view(alice)).includes('@start'));
+      await opt(alice, 'mordred', '1');
+      const full = await view(alice);
+      ok('a third Evil character is one too many for five: no start, and the button says why',
+         !actions(full).includes('@start') && texts(full).includes('Too many Evil characters'));
+      await opt(alice, 'mordred', '0');
+    }
+    await post('StartGame', { gameId: g.id }, alice);
+    await sleep(400);
+
+    // who is who: every player's own view carries their own character, and only theirs
+    const seatOf = {}, char = {}, evil = {}, first = {};
+    for (const u of five) {
+      const v = first[u.name] = await view(u);
+      const seat = seatOf[u.name] = v.players.find(p => p.user?.id === u.user.id).id;
+      char[seat] = v.attributes['char:' + seat];
+      evil[seat] = v.attributes['role:' + seat] === 'spy';
+      u.seat = seat;
+    }
+    const who = c => five.find(u => char[seatOf[u.name]] === c);
+    ok(`${tag}: each player is sent their own character and nobody else's`,
+       five.every(u => keysOf(first[u.name], 'char:').join() === 'char:' + seatOf[u.name] && keysOf(first[u.name], 'role:').length === 1));
+    ok(`${tag}: the characters are the ones the host chose`,
+       Object.values(char).sort().join() === 'assassin,merlin,morgana,percival,servant', Object.values(char).sort().join());
+    const known = u => [...new Set(under(first[u.name], 'rs-know').filter(t => t.startsWith('E2E_')))].sort().join();
+    const names = (...cs) => cs.map(c => who(c).name).sort().join();
+    ok(`${tag}: Merlin is shown the Evil players`, known(who('merlin')) === names('assassin', 'morgana'), known(who('merlin')));
+    ok(`${tag}: Percival is shown Merlin and Morgana, not which is which`,
+       known(who('percival')) === names('merlin', 'morgana') && texts(first[who('percival').name]).includes('One is Merlin, the other Morgana'), known(who('percival')));
+    ok(`${tag}: the Evil players are shown each other`,
+       known(who('assassin')) === names('morgana') && known(who('morgana')) === names('assassin'));
+    ok(`${tag}: a Loyal Servant is shown nobody`, known(who('servant')) === '' && !texts(first[who('servant').name]).includes('rs-know'));
+
+    const act = (u, actionId, args = {}) => u.hub.invoke('ExecuteAction', { gameId: g.id, playerId: u.seat, actionId, args, itemId: '', dragTargetItemId: null, point: null });
+    for (const u of five) await act(u, 'Ready');
+
+    const bySeat = seat => five.find(u => u.seat === seat);
+    const sizes = [2, 3, 2, 3, 3];
+    let ladies = 0, lastHolder = null, leaked = false, v = await view(alice);
+    for (let i = 0; i < 200 && !['assassin', 'over'].includes(v.attributes.phase); i++) {
+      const a = v.attributes, quest = +a.mnum;
+      if (a.phase === 'team') {
+        // quest 1 of the "failFirst" game takes an Evil player along, who fails it
+        const order = a.order.split(',');
+        const pick = failFirst && quest === 1 ? [order.find(s => evil[s]), order.find(s => !evil[s])] : order.filter(s => !evil[s]).slice(0, sizes[quest - 1]);
+        for (const seat of pick) await act(bySeat(a.leader), 'ToggleTeam', { seat });
+        await act(bySeat(a.leader), 'ProposeTeam');
+      } else if (a.phase === 'vote') {
+        for (const u of five) await act(u, 'Vote', { vote: 'approve' });
+      } else if (a.phase === 'mission') {
+        for (const u of five) leaked = leaked || keysOf(await view(u), 'char:').length !== 1 || keysOf(await view(u), 'know:').some(k => k !== 'know:' + u.seat);
+        for (const seat of a.team.split(',')) await act(bySeat(seat), 'Mission', { card: failFirst && quest === 1 ? 'fail' : 'success' });
+      } else if (a.phase === 'lady') {
+        ladies++;
+        const holder = bySeat(a.lady), other = five.find(u => u !== holder && u.seat !== lastHolder);
+        if (ladies === 1) {
+          ok(`${tag}: the Lady of the Lake comes after the second quest, to the player before the first leader`,
+             a.results.split(',').length === 2 && a.lady === a.order.split(',').at(a.order.split(',').indexOf(a.hist.split('\n')[0].split('|')[2]) - 1), `results ${a.results}, lady ${a.lady}`);
+          await act(other, 'LadyLook', { seat: holder.seat });
+          ok(`${tag}: only her holder may use her`, (await view(alice)).attributes.phase === 'lady');
+        } else {
+          await act(holder, 'LadyLook', { seat: lastHolder });
+          ok(`${tag}: she cannot be turned on a player who has used her`, (await view(alice)).attributes.phase === 'lady');
+        }
+        await act(holder, 'LadyLook', { seat: other.seat });
+        const bystander = five.find(u => u !== holder && u !== other), hv = await view(holder), ov = await view(bystander);
+        ok(`${tag}: her holder learns the true side of the player, in secret (${ladies})`,
+           hv.attributes.phase === 'ladySeen' && hv.attributes['know:' + holder.seat]?.endsWith(other.seat + '=' + (evil[other.seat] ? '1' : '0'))
+           && texts(hv).includes('Only you see this') && keysOf(ov, 'know:').every(k => k === 'know:' + bystander.seat) && !texts(ov).includes('Only you see this'),
+           `know ${hv.attributes['know:' + holder.seat]}, others see ${keysOf(ov, 'know:')}`);
+        await act(holder, 'LadyDone');
+        const after = (await view(alice)).attributes;
+        ok(`${tag}: and the token passes to that player (${ladies})`, after.phase === 'team' && after.lady === other.seat, `phase ${after.phase}`);
+        lastHolder = holder.seat;
+      } else await sleep(600);
+      v = await view(alice);
+    }
+    ok(`${tag}: in the middle of the game nobody is sent another player's character or what the Lady showed`, !leaked);
+    ok(`${tag}: three successful quests do not end the game: the Assassin gets his say`,
+       v.attributes.phase === 'assassin' && v.gameStatus === 'PLAY' && v.attributes.results.split(',').filter(r => r === 'S').length === 3,
+       `phase ${v.attributes.phase}, results ${v.attributes.results}`);
+    ok(`${tag}: the Lady was used ${failFirst ? 'twice (after quests 2 and 3)' : 'once (after quest 2)'}`, ladies === (failFirst ? 2 : 1), 'times: ' + ladies);
+
+    const assassin = who('assassin'), merlin = who('merlin'), servant = who('servant');
+    await act(servant, 'Aim', { seat: merlin.seat });
+    await act(servant, 'Assassinate');
+    const sv = await view(servant), av = await view(assassin);
+    ok(`${tag}: only the Assassin can strike`,
+       sv.attributes.phase === 'assassin' && !sv.attributes.aim && !actions(sv).includes('Aim') && actions(av).includes('Aim') && !actions(av).includes('Assassinate'));
+    const target = hitMerlin ? merlin : servant;
+    await act(assassin, 'Aim', { seat: target.seat });
+    ok(`${tag}: he points at a player, then confirms`, actions(await view(assassin)).includes('Assassinate'));
+    await act(assassin, 'Assassinate');
+    await sleep(300);
+    const end = await view(servant);
+    ok(`${tag}: ${hitMerlin ? 'Merlin found: Evil wins' : 'the wrong player: Good wins'}`,
+       end.gameStatus === 'ENDED' && end.attributes.winnerRole === (hitMerlin ? 'spy' : 'resistance') && end.attributes.winReason === (hitMerlin ? 'merlin' : 'missions'),
+       `status ${end.gameStatus}, ${end.attributes.winnerRole}/${end.attributes.winReason}`);
+    ok(`${tag}: the end shows everybody's character`, keysOf(end, 'char:').length === 5 && texts(end).includes('Who was who'));
+    const row = JSON.stringify((await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === g.id));
+    ok(`${tag}: the games list says how it ended`, row.includes(hitMerlin ? 'Merlin was assassinated' : 'Merlin stayed hidden'), row.slice(0, 200));
+    await post('DeleteGame', { gameId: g.id }, alice);
+  }
+  await Promise.all([
+    avalon('game 1', { failFirst: false, hitMerlin: false, lobbyChecks: true }),
+    avalon('game 2', { failFirst: true, hitMerlin: true, lobbyChecks: false }),
+  ]);
+  for (const x of [D, E]) await x.c.stop().catch(() => {});
 
   // --------------------------------------------------------------- presence
   // A pose (pointer / head / hands) is not game state: the hub stores nothing and only passes it

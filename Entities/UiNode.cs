@@ -57,7 +57,8 @@ namespace MG.Server.Entities
     //   "voice"  - where the platform's voice-chat controls go on this screen (without one they
     //              sit in a corner over the game)
     //   An Action starting with "@" is the platform's, not the game's: "@back" (games list),
-    //   "@join" / "@ai" / "@leave" (Args["seat"]), "@start", "@restart".
+    //   "@join" / "@ai" / "@leave" (Args["seat"]), "@start", "@restart", "@voice" (Args["on"]),
+    //   "@option" (Args["name"], Args["value"]: one of the game's own options, BaseGameFlow.SetOption).
     //
     // Style keywords that pick a FILL colour (button / banner / chip): ok, no, primary, team,
     // win, lose, cur. Anything else falls through to a neutral fill, so the server can invent a

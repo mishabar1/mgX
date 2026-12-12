@@ -34,8 +34,10 @@ const model = http.createServer((req, res) => {
     else {
       if (mode === 'slow') await sleep(4000);
       const size = +(user.match(/Choose exactly (\d+) players/) || [])[1] || 0;
+      const yes = mode === 'approve';
       content = JSON.stringify(size ? { why: 'test', team: 'ABCDE'.slice(0, size).split('') }
-        : user.includes('Vote on it') ? { why: 'test', vote: 'reject' } : { why: 'test', card: 'sabotage' });
+        : user.includes('"target"') ? { why: 'test', target: 'B' }
+        : user.includes('Vote on it') ? { why: 'test', vote: yes ? 'approve' : 'reject' } : { why: 'test', card: yes ? 'success' : 'sabotage' });
     }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 1, completion_tokens: 1, cost: 0 } }));
@@ -64,9 +66,10 @@ async function api(p, method = 'GET', body = null, token = null) {
   try { return text ? JSON.parse(text) : null; } catch { return null; }
 }
 
-// A game of The Resistance with five bots and nobody else. Returns a function that reads it.
-async function botGame(me) {
-  const g = await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType: 'RESISTANCE' }, me.token);
+// A game with five bots and nobody else. Returns a function that reads it.
+async function botGame(me, gameType = 'RESISTANCE', options = []) {
+  const g = await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType }, me.token);
+  for (const name of options) await api('/api/Game/SetOption', 'POST', { gameId: g.id, name, value: '1' }, me.token);
   const view = () => api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token);
   const seats = (await view()).players;
   for (let i = 0; i < 5; i++) await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[i].id, user: null, type: 'AI' }, me.token);
@@ -117,6 +120,34 @@ async function main() {
     ok('the model was asked', asked.length > 0, `questions: ${asked.length}`);
     await game.end();
   }
+
+  // Avalon: the same players, but each character knows something else, and two more moments ask the model.
+  console.log('\n== Avalon: each bot is told what its character knows; the Lady and the Assassin ask too ==');
+  mode = 'approve'; asked.length = 0;
+  game = await botGame(me, 'AVALON', ['morgana', 'lady']);
+  v = await until(game, x => x.gameStatus === 'ENDED', 120);
+  const at = v.attributes, order = (at.order || '').split(',');
+  const letter = c => 'ABCDE'[order.findIndex(s => at['char:' + s] === c)];
+  const letters = (...cs) => cs.map(letter).sort().join(', ');
+  const told = c => asked.filter(a => a.user.includes(`You are ${letter(c)}. `));
+  const all = (c, ...parts) => told(c).length > 0 && told(c).every(a => parts.every(p => a.user.includes(p)));
+  ok('told to approve and to succeed, the bots bring three quests home and the game ends with the Assassin',
+     v.gameStatus === 'ENDED' && at.results === 'S,S,S' && !!at.aim, `status ${v.gameStatus}, phase ${at.phase}, results ${at.results}`);
+  ok('the rules the model is given are Avalon\'s', asked.length > 0 && asked.every(a => a.system.includes('Avalon')));
+  ok('Merlin is told who is Evil', all('merlin', 'Your character: Merlin. ', `You know these players are Evil: ${letters('assassin', 'morgana')}.`), told('merlin')[0]?.user.slice(0, 300));
+  ok('Percival is told the two who may be Merlin', all('percival', `You were shown: ${letters('merlin', 'morgana')}. One of them is Merlin`), told('percival')[0]?.user.slice(0, 300));
+  ok('the Evil players are told each other',
+     all('assassin', `The Evil players you know: ${letter('morgana')}.`) && all('morgana', `The Evil players you know: ${letter('assassin')}.`));
+  ok('a Loyal Servant is told nobody',
+     all('servant', 'a Loyal Servant of Arthur', 'you do not know which') && told('servant').every(a => !/You know these players|The Evil players you know|You were shown/.test(a.user)));
+  const strike = asked.filter(a => a.user.includes('name the one player you believe is Merlin'));
+  ok('the Assassin, and only he, is asked who Merlin is', strike.length === 1 && strike[0].user.includes('Your character: the Assassin'), 'questions: ' + strike.length);
+  ok('and the player the model names is the one he strikes',
+     ['assassin', 'morgana'].includes(at['char:' + order[1]]) ? !!at.aim : at.aim === order[1],
+     `aim ${at.aim}, B is ${order[1]} (${at['char:' + order[1]]})`);
+  ok('the holder of the Lady of the Lake is asked whom to examine', asked.some(a => a.user.includes('You hold the Lady of the Lake')));
+  ok('and is told afterwards what she showed', asked.some(a => a.user.includes('The Lady of the Lake showed you for certain')));
+  await game.end();
 }
 
 main()
