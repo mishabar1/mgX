@@ -20,14 +20,10 @@ builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogL
 // ---------------------------------------------------------------------------
 // Persistence (C4): EF Core + SQLite. Registered as a factory so the singleton
 // DataRepository can create short-lived contexts safely.
-// NOTE for DigitalOcean: App Platform has an EPHEMERAL filesystem, so the SQLite
-// file is wiped on every deploy/restart. Attach a persistent volume (Droplet) or
-// switch the provider to Managed Postgres for durable production data.
 // ---------------------------------------------------------------------------
-// The SQLite file must live in a WRITABLE location. In the container the app runs as a
-// non-root user (can't write under /app) and the "Database/" folder isn't published — which
-// caused "SQLite Error 14: unable to open database file" on startup. Use the OS temp dir,
-// which is writable on both Linux containers and Windows dev. Data is ephemeral — fine for POC.
+// The SQLite file must live in a WRITABLE location. Production sets the path through
+// ConnectionStrings__DefaultConnection (deploy/docker-compose.yml: /data/mgx.db on a Docker
+// volume, so the data survives deploys). Without that setting - local dev - the OS temp dir is used.
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connectionString))
 {
@@ -46,7 +42,7 @@ builder.Configuration.GetSection("Jwt").Bind(jwtSettings);
 if (string.IsNullOrWhiteSpace(jwtSettings.Key))
 {
     // POC: auth is NOT enforced (controllers/hub have no [Authorize]) and no external key is
-    // required, so the app always starts — no env var needed on DigitalOcean.
+    // required, so the app always starts — no env var needed in production.
     // For real production: set Jwt__Key via environment and re-add [Authorize] (see git history).
     jwtSettings.Key = "poc-only-insecure-signing-key-change-me-0123456789ABCDEF";
 }
@@ -138,7 +134,7 @@ if (app.Environment.IsDevelopment())
 }
 
 // (H5) HTTPS redirect only outside Production. In the container, TLS is terminated
-// by DigitalOcean, so redirecting here causes redirect loops.
+// by Caddy (deploy/Caddyfile), so redirecting here causes redirect loops.
 if (!app.Environment.IsProduction())
 {
     app.UseHttpsRedirection();

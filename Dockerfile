@@ -1,8 +1,7 @@
 #See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
 # .NET 8+ container images default Kestrel to http://+:8080 (NOT port 80).
-# Expose 8080 and point your DigitalOcean service/health-check at 8080. TLS is
-# terminated by DigitalOcean, so no in-container HTTPS.
+# Caddy (deploy/docker-compose.yml) proxies to 8080 and terminates TLS, so no in-container HTTPS.
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 EXPOSE 8080
