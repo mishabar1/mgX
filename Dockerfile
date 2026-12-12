@@ -6,6 +6,9 @@
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS base
 WORKDIR /app
 EXPOSE 8080
+# /data is where a mounted volume keeps the SQLite file across deploys (deploy/docker-compose.yml).
+# The app runs as the non-root user, so the folder has to belong to it.
+RUN mkdir /data && chown $APP_UID /data
 # Run as the non-root user shipped in the .NET images (production hardening).
 USER $APP_UID
 

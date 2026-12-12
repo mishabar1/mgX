@@ -1,0 +1,9 @@
+#cloud-config
+# First boot of the mgX Droplet: paste this as "User data" when creating it. See README.md.
+runcmd:
+  - curl -fsSL https://get.docker.com | sh
+  - mkdir -p /opt/mgx
+  - curl -fsSL https://raw.githubusercontent.com/mishabar1/mgX/main/deploy/docker-compose.yml -o /opt/mgx/docker-compose.yml
+  - curl -fsSL https://raw.githubusercontent.com/mishabar1/mgX/main/deploy/Caddyfile -o /opt/mgx/Caddyfile
+  - cd /opt/mgx && docker compose up -d
+  - echo "* * * * * root flock -n /run/mgx.lock sh -c 'cd /opt/mgx && docker compose pull -q && docker compose up -d && docker image prune -f' >/dev/null 2>&1" > /etc/cron.d/mgx

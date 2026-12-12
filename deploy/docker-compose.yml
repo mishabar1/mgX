@@ -1,0 +1,25 @@
+# mgX on one Docker host (the DigitalOcean Droplet). See README.md.
+services:
+  mgx:
+    image: ghcr.io/mishabar1/mgx:latest
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__DefaultConnection: Data Source=/data/mgx.db
+    volumes:
+      - mgx-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      MGX_SITE: ${MGX_SITE:-mg.mishabar.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  mgx-data:
+  caddy-data:

@@ -2,11 +2,13 @@ using MG.Server.BL;
 using MG.Server.Database;
 using MG.Server.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -149,12 +151,21 @@ var gameContentPath = Path.Combine(builder.Environment.ContentRootPath, "GameCon
 Directory.CreateDirectory(wwwrootPath);
 Directory.CreateDirectory(gameContentPath);
 
+// Browser caching. The Angular build puts a content hash in the name of every bundle and font
+// (main-EYJNWDZB.js), so those are cached for good. Everything else - index.html, env.js, game
+// content - is re-validated on every load (an unchanged file answers 304 with no body), so a new
+// deploy or a replaced asset shows up at once instead of a stale copy from the browser cache.
+Action<StaticFileResponseContext> cacheControl = ctx =>
+    ctx.Context.Response.Headers.CacheControl =
+        Regex.IsMatch(ctx.File.Name, @"-[\w-]{8}\.") ? "public, max-age=31536000, immutable" : "no-cache";
+
 app.UseDefaultFiles();
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new PhysicalFileProvider(wwwrootPath),
     RequestPath = "",
-    ServeUnknownFileTypes = true
+    ServeUnknownFileTypes = true,
+    OnPrepareResponse = cacheControl
 });
 
 // Game CONTENT (art/models/sounds + fallback avatar heads) lives with the SERVER — the single
@@ -166,7 +177,11 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new PhysicalFileProvider(gameContentPath),
     RequestPath = "",
     ServeUnknownFileTypes = true,
-    OnPrepareResponse = ctx => ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*"
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers["Access-Control-Allow-Origin"] = "*";
+        ctx.Context.Response.Headers.CacheControl = "no-cache";
+    }
 });
 
 app.UseRouting();
@@ -180,6 +195,6 @@ app.MapControllers();
 app.MapHub<NotificationHub>("/notifications");
 
 // Replaces the removed SpaServices UseSpa(): client-side routing fallback.
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", new StaticFileOptions { OnPrepareResponse = cacheControl });
 
 app.Run();
