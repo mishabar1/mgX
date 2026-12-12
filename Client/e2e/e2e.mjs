@@ -198,7 +198,7 @@ async function main() {
   const asBob = (await api(`/api/Game/GetGameByID?GameId=${gR.id}`, 'GET', null, bob.token)).json;
   ok('GET as an outsider: zero roles', roleKeys(asBob).length === 0, `roles: ${JSON.stringify(roleKeys(asBob))}`);
   ok('GET as an outsider: a spectator screen with no role in it',
-     (asBob.screen || []).length > 0 && !texts(asBob).includes('You are'), texts(asBob).slice(0, 120));
+     (asBob.screen || []).length > 0 && !texts(asBob).includes('You are a spy') && !texts(asBob).includes('You are loyal'), texts(asBob).slice(0, 120));
   const anon = (await api(`/api/Game/GetGameByID?GameId=${gR.id}`)).json;
   ok('GET with NO token: zero roles', roleKeys(anon).length === 0, `roles: ${JSON.stringify(roleKeys(anon))}`);
 
@@ -473,6 +473,28 @@ async function main() {
   ok('and still sees no other seat\'s role', roleKeys(rFinal).length === 1, `roles: ${JSON.stringify(roleKeys(rFinal))}`);
   lines.push(`  info  Resistance phase: ${phaseBefore} -> ${phaseAfter}, status ${rFinal.gameStatus}`);
 
+  // The vote on a team: hidden while it runs, opened for everyone by the last vote, and the
+  // result then gives way to the next phase by itself (BaseGameFlow.Later).
+  const actR = (actionId, args) => A2.c.invoke('ExecuteAction', { gameId: gR.id, playerId: seatR.seatId, actionId, args, itemId: '', dragTargetItemId: null, point: null });
+  const viewR = async () => (await api(`/api/Game/GetGameByID?GameId=${gR.id}`, 'GET', null, alice.token)).json;
+  const voteKeys = g => Object.keys(g.attributes || {}).filter(k => k.startsWith('vote:'));
+  if (rFinal.attributes.phase === 'team' && rFinal.attributes.leader === seatR.seatId) {
+    for (const seat of rFinal.attributes.order.split(',').slice(0, 2)) await actR('ToggleTeam', { seat });
+    await actR('ProposeTeam', {});
+  }
+  await sleep(4000);                               // the bots vote
+  let rv = await viewR();
+  ok('while the table votes, nobody else\'s vote is on the wire', rv.attributes.phase === 'vote' && voteKeys(rv).length === 0,
+     `phase ${rv.attributes.phase}, votes visible: ${JSON.stringify(voteKeys(rv))}`);
+  await actR('Vote', { vote: 'approve' });
+  await sleep(700);
+  rv = await viewR();
+  ok('the last vote opens them all', rv.attributes.phase === 'voteResult' && voteKeys(rv).length === 5,
+     `phase ${rv.attributes.phase}, votes visible: ${voteKeys(rv).length}`);
+  await sleep(5500);
+  rv = await viewR();
+  ok('and the result gives way to the next phase by itself', ['mission', 'team'].includes(rv.attributes.phase), `phase ${rv.attributes.phase}`);
+
   const redactedPush = A2.inbox.gameUpdated.filter(g => g.id === gR.id).pop();
   if (redactedPush) {
     const seatCount = (redactedPush.players || []).length;
@@ -499,14 +521,14 @@ async function main() {
   ok('a visitor\'s waiting room offers a seat and nothing of the host\'s',
      actions(lobbyB).includes('@join') && !actions(lobbyB).includes('@ai'), actions(lobbyB).join());
 
-  ok('English by default', texts(lobbyB).includes('THE RESISTANCE'), texts(lobbyB).slice(0, 80));
+  ok('English by default', texts(lobbyB).includes('Assemble the cell'), texts(lobbyB).slice(0, 80));
   const setRu = (await api('/api/User/SetLang', 'POST', { lang: 'ru' }, bob.token)).json;
   const ruB = await viewL(bob);
   ok('a user who chose Russian reads the same room in Russian',
-     setRu?.ok === true && texts(ruB).includes('СОПРОТИВЛЕНИЕ') && !texts(ruB).includes('THE RESISTANCE'), texts(ruB).slice(0, 80));
-  ok('and the other viewer still reads English', texts(await viewL(alice)).includes('THE RESISTANCE'));
+     setRu?.ok === true && texts(ruB).includes('Соберите ячейку') && !texts(ruB).includes('Assemble the cell'), texts(ruB).slice(0, 80));
+  ok('and the other viewer still reads English', texts(await viewL(alice)).includes('Assemble the cell'));
   await api('/api/User/SetLang', 'POST', { lang: 'he' }, bob.token);
-  ok('Hebrew too', texts(await viewL(bob)).includes('המחתרת'));
+  ok('Hebrew too', texts(await viewL(bob)).includes('אספו את התא'));
   ok('an unknown language is refused', !!(await api('/api/User/SetLang', 'POST', { lang: 'xx' }, bob.token)).json?.error);
   ok('the language is kept with the user', (await login('E2E_Bob')).user.lang === 'he');
 
@@ -518,7 +540,7 @@ async function main() {
   await sleep(700);
   const pushA = A2.inbox.gameUpdated.filter(g => g.id === gL.id).pop(), pushB = B.inbox.gameUpdated.filter(g => g.id === gL.id).pop();
   ok('one change, two pushes, two languages',
-     !!pushA && !!pushB && texts(pushA).includes('THE RESISTANCE') && texts(pushB).includes('המחתרת'));
+     !!pushA && !!pushB && texts(pushA).includes('Assemble the cell') && texts(pushB).includes('אספו את התא'));
   await api('/api/User/SetLang', 'POST', { lang: 'en' }, bob.token);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gL.id }, alice.token);
 

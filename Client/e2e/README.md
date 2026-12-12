@@ -46,6 +46,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
 | presence | a pose is relayed to the other watchers of that game; not back to the sender, not to anyone else |
 | modes + languages | the catalog and the list name each game's mode; a 2D room seats its creator; host and visitor get different waiting rooms; the same room reads in English, Russian or Hebrew per viewer, on fetch and on push |
+| the vote (Resistance) | while the table votes no other seat's vote is sent; the last vote opens them all; the result phase ends by itself |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test

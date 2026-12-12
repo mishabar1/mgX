@@ -84,8 +84,12 @@ export class Game2dComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The screen itself says where the voice controls go (a "voice" node). */
+  voiceInScreen = false;
+
   private show(game: GameData) {
     this.game = game;
+    this.voiceInScreen = JSON.stringify(game.screen || []).includes('"type":"voice"');
     if (game.css && !this.cssLink) {
       this.cssLink = document.createElement('link');
       this.cssLink.rel = 'stylesheet';
@@ -101,7 +105,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
   }
 
   // ---- one node -> one element ----
-  kind(n: UiNode): string { return n.type === 'button' || n.type === 'image' ? n.type : 'box'; }
+  kind(n: UiNode): string { return n.type === 'button' || n.type === 'image' || n.type === 'voice' ? n.type : 'box'; }
 
   cls(n: UiNode): string {
     const c = ['t-' + (n.type || 'text')];

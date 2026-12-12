@@ -1,6 +1,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using MG.Server.Controllers;
 using MG.Server.Database;
@@ -40,9 +41,12 @@ namespace MG.Server.GameFlows
             if (view.GameStatus == GameStatusEnum.ENDED
                 || view.Attributes?.GetValueOrDefault("over") == "1") return;
 
-            RedactOtherSeatKeys(view, SeatSecrets, SeatIdsOf(view, userId));
-            // Team approve/reject votes ("vote:") stay public on purpose — in Resistance they are
-            // revealed simultaneously and the discussion depends on them.
+            var mine = SeatIdsOf(view, userId);
+            RedactOtherSeatKeys(view, SeatSecrets, mine);
+            // The votes on a team are opened together: while the table is still voting, nobody
+            // sees how anyone else voted. After that they are public.
+            if (view.Attributes?.GetValueOrDefault("phase") == "vote")
+                RedactOtherSeatKeys(view, new[] { "vote:" }, mine);
         }
 
         public ResistanceGameFlow(GameData gameData) : base(gameData)
@@ -248,41 +252,38 @@ namespace MG.Server.GameFlows
             GameData.Attributes["phase"] = "vote";
         }
 
+        // A vote can be changed until the last one is in; then all of them are shown at once.
         private void DoVote(string id, bool approve)
         {
             if (Phase != "vote" || !IsOccupied(id)) return;
-            if (GameData.Attributes.ContainsKey("vote:" + id)) return;      // one vote each
             GameData.Attributes["vote:" + id] = approve ? "approve" : "reject";
-            ResolveVoteIfComplete();
-        }
 
-        private void ResolveVoteIfComplete()
-        {
             var occ = Occupied();
             if (!occ.All(x => GameData.Attributes.ContainsKey("vote:" + x))) return;   // still voting
 
             int approves = occ.Count(x => GameData.Attributes["vote:" + x] == "approve");
-            int rejects = occ.Count - approves;
             bool approved = approves * 2 > occ.Count;                       // strict majority; tie = reject
+            LogVote(approved, approves, occ.Count - approves);
+            GameData.Attributes["voteOk"] = approved ? "1" : "0";
+            if (!approved) GameData.Attributes["voteTrack"] = (VoteTrack + 1).ToString();
+            ShowThen("voteResult", VoteResultMs);
+        }
 
-            LogVote(approved, approves, rejects);
-
-            if (approved)
+        private void AfterVoteResult()
+        {
+            var occ = Occupied();
+            if (Attr("voteOk") == "1")
             {
                 GameData.Attributes["voteTrack"] = "0";
-                GameData.Attributes["phase"] = "mission";
                 foreach (var x in occ) GameData.Attributes.Remove("mcard:" + x);
+                GameData.Attributes["phase"] = "mission";
+                return;
             }
-            else
-            {
-                int vt = VoteTrack + 1;
-                GameData.Attributes["voteTrack"] = vt.ToString();
-                if (vt >= 5) { EndWith("spy", "rejects"); return; }
-                GameData.Attributes["leader"] = NextLeader();
-                GameData.Attributes["team"] = "";
-                foreach (var x in occ) GameData.Attributes.Remove("vote:" + x);
-                GameData.Attributes["phase"] = "team";
-            }
+            if (VoteTrack >= 5) { EndWith("spy", "rejects"); return; }
+            GameData.Attributes["leader"] = NextLeader();
+            GameData.Attributes["team"] = "";
+            foreach (var x in occ) GameData.Attributes.Remove("vote:" + x);
+            GameData.Attributes["phase"] = "team";
         }
 
         private void DoMission(string id, bool fail)
@@ -291,11 +292,7 @@ namespace MG.Server.GameFlows
             if (GameData.Attributes.ContainsKey("mcard:" + id)) return;
             if (fail && !IsSpy(id)) fail = false;                          // resistance always supports
             GameData.Attributes["mcard:" + id] = fail ? "fail" : "success";
-            ResolveMissionIfComplete();
-        }
 
-        private void ResolveMissionIfComplete()
-        {
             var team = Team;
             if (!team.All(x => GameData.Attributes.ContainsKey("mcard:" + x))) return;   // still playing
 
@@ -311,17 +308,43 @@ namespace MG.Server.GameFlows
                 foreach (var x in team)
                     GameData.Attributes["susp:" + x] = (Susp(x) + 1).ToString();
             LogMission(m, success, fails);
+            ShowThen("missionResult", MissionResultMs);
+        }
 
-            int s = results.Count(r => r == "S"), f = results.Count(r => r == "F");
-            if (s >= 3) { EndWith("resistance", "missions"); return; }
-            if (f >= 3) { EndWith("spy", "missions"); return; }
+        private void AfterMissionResult()
+        {
+            var results = Results;
+            if (results.Count(r => r == "S") >= 3) { EndWith("resistance", "missions"); return; }
+            if (results.Count(r => r == "F") >= 3) { EndWith("spy", "missions"); return; }
 
             // Next round.
-            GameData.Attributes["mnum"] = (m + 1).ToString();
+            GameData.Attributes["mnum"] = (MissionNum + 1).ToString();
             GameData.Attributes["voteTrack"] = "0";
             GameData.Attributes["leader"] = NextLeader();
             ClearRoundState();
             GameData.Attributes["phase"] = "team";
+        }
+
+        // A result is a phase of its own: everyone looks at it for a few seconds, then the game
+        // moves on by itself. The stamp ties the timer to this one showing of the phase.
+        private const int VoteResultMs = 4500, MissionResultMs = 5500;
+        private void ShowThen(string phase, int ms)
+        {
+            var stamp = Guid.NewGuid().ToString("N");
+            GameData.Attributes["phase"] = phase;
+            GameData.Attributes["stamp"] = stamp;
+            Later(ms, () =>
+            {
+                if (Phase != phase || Attr("stamp") != stamp) return false;
+                if (phase == "voteResult") AfterVoteResult(); else AfterMissionResult();
+                return true;
+            });
+        }
+
+        // A game loaded from the store in the middle of a result has lost its timer.
+        public override void Resume()
+        {
+            if (Phase == "voteResult" || Phase == "missionResult") ShowThen(Phase, 1500);
         }
 
         // winnerRole: "spy" | "resistance".  reason: "missions" (three of them) | "rejects" (five teams).
@@ -420,238 +443,569 @@ namespace MG.Server.GameFlows
         private int MissionCount() => Team.Count(x => GameData.Attributes.ContainsKey("mcard:" + x));
 
         // =====================================================================================
-        // THE SCREEN. Everything one viewer sees, in their language: every text, button and its
-        // place. `me` is the viewer's seat, or null for a spectator.
+        // THE SCREEN. Everything one viewer sees, in their language: every text, every button and
+        // where it sits. The classes are the ones in GameContent/games/resistance/ui.css.
         // =====================================================================================
-        public override List<UiNode>? Screen2D(string? userId, string lang)
+        public override string? Css => "resistance/ui.css";
+
+        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
+
+        private bool IsBot(string id) => GameData.Players.Find(p => p.Id == id)?.Type == PlayerTypeEnum.AI;
+
+        /// <summary>One viewer's screen. `me` is the viewer's seat in the game, or null for a spectator.</summary>
+        private sealed class Ui
         {
-            var me = userId == null ? null
-                : GameData.Players.FirstOrDefault(p => p.Type == PlayerTypeEnum.HUMAN && p.User?.Id == userId)?.Id;
-            string L(string en, string ru, string he) => T(lang, en, ru, he);
+            private readonly ResistanceGameFlow g;
+            private readonly string? userId;
+            private readonly string lang;
+            private readonly List<string> occ;
+            private readonly int n;
+            private readonly string? me;
+            private readonly bool host;
+            private readonly bool started;
 
-            var s = new List<UiNode> { UiNode.Title(L("THE RESISTANCE", "СОПРОТИВЛЕНИЕ", "המחתרת")) };
-            var back = UiNode.Button(L("Games list", "Список игр", "רשימת המשחקים"), "@back", null, null, "ghost");
-
-            if (GameData.GameStatus != GameStatusEnum.PLAY && GameData.GameStatus != GameStatusEnum.ENDED)
+            public Ui(ResistanceGameFlow flow, string? userId, string lang)
             {
-                s.AddRange(WaitingRoom(userId, lang));
-                s.Add(back);
-                return s;
+                g = flow; this.userId = userId; this.lang = lang;
+                occ = g.Occupied(); n = occ.Count;
+                host = userId != null && userId == g.GameData.CreatorId;
+                started = g.GameData.GameStatus == GameStatusEnum.PLAY || g.GameData.GameStatus == GameStatusEnum.ENDED;
+                var seat = userId == null ? null
+                    : g.GameData.Players.FirstOrDefault(p => p.Type == PlayerTypeEnum.HUMAN && p.User?.Id == userId)?.Id;
+                me = seat != null && occ.Contains(seat) ? seat : null;
             }
 
-            int n = Occupied().Count;
-            bool over = GameData.Attributes.ContainsKey("over");
-            string phase = Phase;
-            if (me != null && !IsOccupied(me)) me = null;
-
-            // ---------- the secret role ----------
-            if (phase == "reveal" && !over)
+            // ---- small builders ----
+            private string L(string en, string ru, string he) => T(lang, en, ru, he);
+            private static UiNode B(string cls, string? text = null, params UiNode?[] kids)
             {
-                int acks = Occupied().Count(x => Attr("ack:" + x) == "1");
-                if (me == null || Attr("ack:" + me) == "1")
+                var b = UiNode.Box(cls, kids);
+                b.Text = text;
+                return b;
+            }
+            private static UiNode Ic(string name, string cls = "") => UiNode.Box(("ic ic-" + name + " " + cls).Trim());
+            private static UiNode Label(string text) => UiNode.T("rs-label", text);
+            private static UiNode Rule(string text) => B("rs-rule", null, Label(text));
+            private static UiNode Btn(string cls, string text, string? action, Dictionary<string, string>? args = null, bool disabled = false)
+                => new UiNode { Type = "button", Class = cls, Text = text, Action = action, Args = args, Disabled = disabled };
+            private static UiNode Mark(bool yes) => B("rs-b mark " + (yes ? "yes" : "no"), null, Ic(yes ? "check" : "x"));
+            private static string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+
+            private static string Initials(string name)
+            {
+                var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) return "?";
+                var s = parts.Length == 1 ? parts[0].Substring(0, Math.Min(2, parts[0].Length))
+                                          : parts[0].Substring(0, 1) + parts[1].Substring(0, 1);
+                return s.ToUpperInvariant();
+            }
+
+            // The tile that stands for a player: initials on that seat's own colour.
+            private UiNode Av(string id, bool crown = false, UiNode? mark = null)
+            {
+                int i = Math.Max(0, occ.IndexOf(id));
+                var av = B("rs-av", Initials(g.Name(id))).Var("h", ((i * 360 / Math.Max(1, n)) + 24).ToString());
+                if (crown) av.Add(B("rs-b crown", null, Ic("crown")));
+                if (g.IsBot(id)) av.Add(B("rs-b bot", null, Ic("bot")));
+                if (mark != null) av.Add(mark);
+                return av;
+            }
+
+            private UiNode Player(string id, string cls = "", bool crown = false, UiNode? mark = null, string? action = null)
+            {
+                var p = action == null ? B("rs-pl") : Btn("rs-pl", "", action, new() { { "seat", id } });
+                p.Text = null;
+                p.Class = ("rs-pl " + (id == me ? "me " : "") + cls).Trim();
+                return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", g.Name(id)));
+            }
+
+            // ---- the whole screen ----
+            public List<UiNode> Build()
+            {
+                string tint = "";
+                List<UiNode?> body;
+                if (!started) body = WaitingRoom();
+                else if (g.GameData.Attributes.ContainsKey("over")) { body = Over(); tint = g.Attr("winnerRole") == "spy" ? " spy-tint" : " res-tint"; }
+                else switch (g.Phase)
                 {
-                    s.Add(UiNode.Note(L($"Waiting for all agents to confirm their roles… ({acks}/{n})",
-                                        $"Ждём, пока все агенты подтвердят роли… ({acks}/{n})",
-                                        $"ממתינים שכל הסוכנים יאשרו את התפקיד… ({acks}/{n})")));
+                    case "reveal":
+                        body = me != null && g.Attr("ack:" + me) != "1"
+                            ? Secret()
+                            : Table(L("Waiting for all agents to confirm their roles.", "Ждём, пока все агенты подтвердят роли.", "ממתינים שכל הסוכנים יאשרו את התפקיד."));
+                        break;
+                    case "vote": body = Vote(); break;
+                    case "voteResult": body = VoteResult(); break;
+                    case "mission": body = Mission(); break;
+                    case "missionResult": body = MissionResult(); tint = g.Attr("results").EndsWith("S") ? " res-tint" : " spy-tint"; break;
+                    default: body = Table(null); break;
+                }
+
+                body.Add(Voice());   // the voice controls: at the bottom of every screen
+                var frame = B("rs-frame" + tint, null, body.ToArray());
+                if (started)
+                    for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
+                frame.Add(Rules());
+                return new List<UiNode> { B("rs", null, frame) };
+            }
+
+            // ---- parts every table screen shares ----
+            private UiNode Top(bool score = true)
+            {
+                int spies = SpyCount(n);
+                var top = B("rs-top");
+                if (score)
+                    top.Add(B("rs-score", null,
+                        Ic("res", "rs-teal"), UiNode.T("rs-num rs-teal", (n - spies).ToString()),
+                        UiNode.T("rs-vs", L("vs", "против", "מול")),
+                        Ic("spy", "rs-red"), UiNode.T("rs-num rs-red", spies.ToString())));
+                var info = Btn("rs-ibtn", "", null).Toggles("info");
+                info.Text = null;
+                return top.Add(info.Add(Ic("info")));
+            }
+
+            // Five missions: done ones show who won them (tap one for its record), the others the
+            // team size they need.
+            private UiNode Track()
+            {
+                var results = g.Results;
+                var track = B("rs-track");
+                for (int m = 1; m <= 5; m++)
+                {
+                    bool done = m <= results.Count, ok = done && results[m - 1] == "S";
+                    string cls = "rs-m" + (done ? (ok ? " ok" : " bad") : m == g.MissionNum ? " cur" : "");
+                    var circle = done ? B("rs-m-c", null, Ic(ok ? "res" : "spy")) : B("rs-m-c rs-num", TeamSize(n, m).ToString());
+                    var node = B(cls, null, circle, UiNode.T("rs-m-l", "M" + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
+                    if (done) node.Toggles("m" + m);
+                    track.Add(node);
+                }
+                return track;
+            }
+
+            private List<UiNode?> Header()
+            {
+                int vt = g.VoteTrack;
+                var dots = B("rs-dots");
+                for (int i = 0; i < 5; i++)
+                    dots.Add(B("rs-dot" + (i < vt ? " used" : i == vt ? " cur" : "") + (i == 4 ? " last" : "")));
+                return new List<UiNode?>
+                {
+                    Top(), Track(),
+                    g.Results.Count > 0 ? UiNode.T("rs-hint", L("Tap a finished mission to review the team & vote", "Нажмите на завершённую миссию, чтобы увидеть команду и голоса", "הקש על משימה שהסתיימה כדי לראות את הצוות וההצבעה")) : null,
+                    B("rs-meta", null, Label(L($"Mission {g.MissionNum}", $"Миссия {g.MissionNum}", $"משימה {g.MissionNum}")), dots),
+                };
+            }
+
+            private UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
+
+            private UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
+                => B("rs-chips", null, ids.Select(id => (UiNode?)UiNode.T("rs-chip" + (on(id) ? " on" : ""), g.Name(id))).ToArray());
+
+            // ---- before the game ----
+            private List<UiNode?> WaitingRoom()
+            {
+                var seated = g.GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).ToList();
+                var free = g.GameData.Players.FirstOrDefault(p => p.Type == PlayerTypeEnum.EMPTY_SEAT);
+                bool iSit = userId != null && seated.Any(p => p.User?.Id == userId);
+                Dictionary<string, string> Seat(PlayerData p) => new() { { "seat", p.Id } };
+
+                var list = B("rs-list");
+                for (int i = 0; i < seated.Count; i++)
+                {
+                    var p = seated[i];
+                    bool mine = userId != null && p.User?.Id == userId, bot = p.Type == PlayerTypeEnum.AI;
+                    bool isHost = p.User?.Id != null && p.User.Id == g.GameData.CreatorId;
+                    var av = B("rs-av", Initials(PlayerDisplayName(p))).Var("h", ((i * 360 / Math.Max(1, seated.Count)) + 24).ToString());
+                    var row = B("rs-seat", null, av, UiNode.T("rs-seat-n", PlayerDisplayName(p)),
+                        mine ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
+                        B("rs-grow"),
+                        UiNode.T("rs-tag", isHost ? L("Host", "Ведущий", "מארח") : bot ? L("Bot", "Бот", "בוט") : L("Ready", "Готов", "מוכן")));
+                    if ((host && !mine) || (mine && !host))
+                    {
+                        var x = Btn("rs-x", "", "@leave", Seat(p));
+                        x.Text = null;
+                        row.Add(x.Add(Ic("close")));
+                    }
+                    list.Add(row);
+                }
+
+                var s = new List<UiNode?>
+                {
+                    Top(false),
+                    Label(L("Waiting room", "Комната ожидания", "חדר המתנה")),
+                    UiNode.T("rs-h1", L("Assemble the cell", "Соберите ячейку", "אספו את התא")),
+                    UiNode.T("rs-p", L($"Players: {seated.Count} · {g.MinPlayers}–{MAXSEATS} to start",
+                                       $"Игроков: {seated.Count} · для начала нужно {g.MinPlayers}–{MAXSEATS}",
+                                       $"שחקנים: {seated.Count} · צריך {g.MinPlayers} עד {MAXSEATS} כדי להתחיל")),
+                    list, B("rs-grow"),
+                };
+
+                if (host)
+                {
+                    bool voice = g.GameData.Attributes.ContainsKey("allowVoice");
+                    var mic = Btn("rs-tool" + (voice ? " on" : ""), voice ? L("Voice chat: on", "Голосовой чат: включён", "שיחה קולית: פועלת")
+                                                                         : L("Voice chat: off", "Голосовой чат: выключен", "שיחה קולית: כבויה"),
+                                  "@voice", new() { { "on", voice ? "0" : "1" } }).Add(Ic("mic"));
+                    var bot = free == null ? null : Btn("rs-tool", L("Add a bot", "Добавить бота", "הוסף בוט"), "@ai", Seat(free)).Add(Ic("bot"));
+                    s.Add(B("rs-tools", null, mic, bot));
+                    int missing = g.MinPlayers - seated.Count;
+                    s.Add(missing <= 0
+                        ? Btn("rs-btn primary", L("Begin briefing", "Начать брифинг", "התחל תדריך"), "@start")
+                        : Btn("rs-btn primary", L($"{missing} more to start", $"Нужно ещё: {missing}", $"חסרים עוד {missing}"), null, null, true));
                 }
                 else
                 {
-                    bool spy = IsSpy(me);
-                    s.Add(UiNode.Text_(spy ? L("You are a SPY", "Вы ШПИОН", "אתה מרגל") : L("You are LOYAL", "Вы ВЕРНЫ Сопротивлению", "אתה נאמן למחתרת"),
-                                       spy ? "ff6b6b" : "5fd0d0", 26, "big"));
-                    s.Add(UiNode.Text_(spy
-                        ? L("Blend in. Sabotage missions without being caught.", "Не выдайте себя. Срывайте миссии так, чтобы вас не раскрыли.", "היטמע. חבל במשימות בלי להיתפס.")
-                        : L("Find the spies through their votes and missions. Complete 3 missions to win.", "Вычислите шпионов по голосам и миссиям. Для победы нужно 3 успешные миссии.", "זהה את המרגלים לפי ההצבעות והמשימות. 3 משימות מוצלחות מביאות ניצחון.")));
-                    if (spy)
-                    {
-                        var mates = Occupied().Where(x => x != me && IsSpy(x)).Select(Name).ToList();
-                        s.Add(UiNode.Text_(L("Fellow spies: ", "Другие шпионы: ", "המרגלים האחרים: ") + string.Join(", ", mates), "ffb0b0"));
-                    }
-                    s.Add(UiNode.Button(L("READY", "ГОТОВ", "מוכן"), nameof(Ready), null, null, "ok big"));
+                    if (!iSit && free != null && userId != null)
+                        s.Add(Btn("rs-btn primary", L("Join", "Присоединиться", "הצטרף"), "@join", Seat(free)));
+                    s.Add(B("rs-status", L("Waiting for the host to start.", "Ждём, пока ведущий начнёт.", "ממתינים שהמארח יתחיל.")));
                 }
+                s.Add(B("rs-row", null, Btn("rs-link", L("Games list", "Список игр", "רשימת המשחקים"), "@back")));
                 return s;
             }
 
-            // ---------- the table ----------
-            s.Add(UiNode.Text_(L($"Mission {MissionNum}", $"Миссия {MissionNum}", $"משימה {MissionNum}"), "d9b98a", 18));
-            s.Add(MissionTrack(n));
-            s.Add(UiNode.Note(L($"Rejected teams: {VoteTrack}/5", $"Отклонённых команд: {VoteTrack}/5", $"צוותים שנדחו: {VoteTrack}/5")));
-            s.Add(UiNode.Text_(L("Leader: ", "Лидер: ", "מנהיג: ") + Name(Leader), "ffe0a8", 18));
+            // ---- the secret role: closed until the player opens it ----
+            private List<UiNode?> Secret()
+            {
+                bool spy = g.IsSpy(me!);
+                string name = g.Name(me!), colour = spy ? "rs-red" : "rs-teal";
+                var open = Btn("rs-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles("role");
 
-            if (over)
-            {
-                bool spiesWon = Attr("winnerRole") == "spy";
-                s.Add(UiNode.Banner(ResultText(lang), spiesWon ? "lose" : "win"));
-                s.Add(UiNode.Col(Occupied().Select(x => UiNode.Text_(
-                    Name(x) + " — " + (IsSpy(x) ? L("spy", "шпион", "מרגל") : L("loyal", "верный", "נאמן")),
-                    IsSpy(x) ? "ff8a80" : "7fd6d6")).ToArray()));
-                if (userId != null && userId == GameData.CreatorId)
-                    s.Add(UiNode.Button(L("NEW GAME", "НОВАЯ ИГРА", "משחק חדש"), "@restart", null, null, "primary big"));
+                var locked = B("rs-center rs-locked", null,
+                    Label(L($"Eyes only · agent {name}", $"Только для вас · агент {name}", $"לעיניך בלבד · סוכן {name}")),
+                    Ic("lock", "rs-lock"),
+                    UiNode.T("rs-h1", L("Your allegiance is classified", "Ваша сторона засекречена", "הצד שלך מסווג")),
+                    UiNode.T("rs-p", L("Make sure no one is watching your screen. Reveal your role when you're ready.",
+                                       "Убедитесь, что никто не смотрит на ваш экран. Откройте роль, когда будете готовы.",
+                                       "ודא שאף אחד לא מסתכל על המסך שלך. חשוף את התפקיד כשתהיה מוכן.")),
+                    open);
+
+                var role = B("rs-center rs-role", null,
+                    B("rs-idcard " + colour, null, Ic(spy ? "spy" : "res"), UiNode.T("rs-pl-n", name)),
+                    Label(spy ? L("Spy · undercover", "Шпион · под прикрытием", "מרגל · סמוי") : L("Resistance · loyal", "Сопротивление · верный", "המחתרת · נאמן")),
+                    UiNode.T("rs-big " + colour, spy ? L("You are a spy", "Вы шпион", "אתה מרגל") : L("You are loyal", "Вы верны", "אתה נאמן")),
+                    UiNode.T("rs-p", spy
+                        ? L("Blend in. Sabotage missions without being caught. You know your fellow spies.",
+                            "Не выдайте себя. Срывайте миссии так, чтобы вас не раскрыли. Вы знаете других шпионов.",
+                            "היטמע. חבל במשימות בלי להיתפס. אתה מכיר את שאר המרגלים.")
+                        : L("Identify the spies through their votes and missions. Complete 3 missions to win.",
+                            "Вычислите шпионов по их голосам и миссиям. Для победы выполните 3 миссии.",
+                            "זהה את המרגלים לפי ההצבעות והמשימות שלהם. השלימו 3 משימות כדי לנצח.")),
+                    spy ? B("rs-mates", null, occ.Where(x => x != me && g.IsSpy(x)).Select(x => (UiNode?)Player(x)).ToArray()) : null,
+                    Btn("rs-btn narrow" + (spy ? " danger" : ""), spy ? L("Close channel", "Закрыть канал", "סגור ערוץ") : L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
+
+                return new List<UiNode?> { Top(false), B("rs-secret", null, locked, role).SetId("role") };
             }
-            else if (phase == "team")
+
+            // ---- the table: everyone around the middle, the viewer at the bottom ----
+            private List<UiNode?> Table(string? waiting)
             {
-                int need = TeamSize(n, MissionNum);
-                var team = Team;
-                bool leading = me != null && me == Leader;
-                s.Add(UiNode.Text_(L($"Team selection {team.Count}/{need}", $"Выбор команды {team.Count}/{need}", $"בחירת צוות {team.Count}/{need}"), null, 20, "big"));
-                s.Add(UiNode.Row(Occupied().Select(x => new UiNode
+                var team = g.Team;
+                int need = TeamSize(n, g.MissionNum);
+                bool leading = waiting == null && me != null && me == g.Leader;
+                int k = me != null ? occ.IndexOf(me) : 0;
+
+                var ring = B("rs-ring n" + n);
+                for (int i = 0; i < n; i++)
                 {
-                    Type = "button", Text = Name(x), Style = team.Contains(x) ? "cur" : "ghost",
-                    Action = leading ? nameof(ToggleTeam) : null, Args = new() { { "seat", x } }, Disabled = !leading,
-                }).ToArray()));
+                    string id = occ[i];
+                    double a = (180 + (i - k) * 360.0 / n) * Math.PI / 180;
+                    bool on = team.Contains(id), lead = id == g.Leader;
+                    ring.Add(Player(id, (lead ? "leader " : "") + (on ? "on" : ""), lead, on ? Mark(true) : null,
+                                    leading ? nameof(ResistanceGameFlow.ToggleTeam) : null)
+                        .Var("x", Pct(50 + 40 * Math.Sin(a))).Var("y", Pct(50 - 39 * Math.Cos(a))));
+                }
+                ring.Add(B("rs-core", null,
+                    UiNode.T("rs-h2", L("Team selection", "Выбор команды", "בחירת צוות")),
+                    UiNode.T("rs-num", $"{team.Count}/{need}")));
+
+                var s = Header();
+                s.Add(ring);
                 if (leading)
                     s.Add(team.Count == need
-                        ? UiNode.Button(L("SEND TO VOTE", "НА ГОЛОСОВАНИЕ", "שלח להצבעה"), nameof(ProposeTeam), null, null, "primary big")
-                        : new UiNode { Type = "button", Disabled = true, Style = "big",
-                                       Text = L($"STILL TO SELECT: {need - team.Count}", $"ОСТАЛОСЬ ВЫБРАТЬ: {need - team.Count}", $"נותר לבחור: {need - team.Count}") });
+                        ? Btn("rs-btn primary", L("Send to vote", "На голосование", "שלח להצבעה"), nameof(ResistanceGameFlow.ProposeTeam))
+                        : Btn("rs-btn primary", L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
                 else
-                    s.Add(UiNode.Note(L($"Waiting for {Name(Leader)} to propose a team.", $"Ждём, пока {Name(Leader)} предложит команду.", $"ממתינים ש-{Name(Leader)} יציע צוות.")));
-            }
-            else if (phase == "vote")
-            {
-                s.Add(UiNode.Text_(L($"Team proposed by {Name(Leader)}", $"Команду предложил {Name(Leader)}", $"הצוות שהציע {Name(Leader)}"), null, 20, "big"));
-                s.Add(TeamRow());
-                s.Add(UiNode.Note(L($"Voted {VoteCount()}/{n}", $"Проголосовали {VoteCount()}/{n}", $"הצביעו {VoteCount()}/{n}")));
-                if (me != null && !GameData.Attributes.ContainsKey("vote:" + me))
-                {
-                    s.Add(UiNode.Text_(L("Do you approve this team?", "Одобряете эту команду?", "האם אתה מאשר את הצוות?")));
-                    s.Add(UiNode.Row(
-                        UiNode.Button(L("APPROVE", "ОДОБРИТЬ", "לאשר"), nameof(Vote), new() { { "vote", "approve" } }, null, "ok big"),
-                        UiNode.Button(L("REJECT", "ОТКЛОНИТЬ", "לדחות"), nameof(Vote), new() { { "vote", "reject" } }, null, "no big")));
-                }
-            }
-            else if (phase == "mission")
-            {
-                s.Add(UiNode.Text_(L("On the mission", "На миссии", "במשימה"), null, 20, "big"));
-                s.Add(TeamRow());
-                s.Add(UiNode.Note(L($"Played {MissionCount()}/{Team.Count}", $"Сыграно {MissionCount()}/{Team.Count}", $"שיחקו {MissionCount()}/{Team.Count}")));
-                if (me != null && Team.Contains(me) && !GameData.Attributes.ContainsKey("mcard:" + me))
-                {
-                    s.Add(UiNode.Text_(L("Play your card", "Сыграйте карту", "שחק את הקלף שלך")));
-                    var cards = new List<UiNode> { UiNode.Button(L("SUCCESS", "УСПЕХ", "הצלחה"), nameof(Mission), new() { { "card", "success" } }, null, "ok big") };
-                    if (IsSpy(me)) cards.Add(UiNode.Button(L("SABOTAGE", "САБОТАЖ", "חבלה"), nameof(Mission), new() { { "card", "fail" } }, null, "no big"));
-                    s.Add(UiNode.Row(cards.ToArray()));
-                }
-            }
-
-            var hist = History(lang);
-            if (hist != null) s.Add(hist);
-            s.Add(back);
-            return s;
-        }
-
-        // Before the game: who is in, and the buttons that seat people. Seats and the start are
-        // the platform's business, so these buttons carry its "@" actions.
-        private List<UiNode> WaitingRoom(string? userId, string lang)
-        {
-            string L(string en, string ru, string he) => T(lang, en, ru, he);
-            bool host = userId != null && userId == GameData.CreatorId;
-            var seated = GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).ToList();
-            var free = GameData.Players.FirstOrDefault(p => p.Type == PlayerTypeEnum.EMPTY_SEAT);
-            bool iSit = userId != null && seated.Any(p => p.User?.Id == userId);
-            Dictionary<string, string> Seat(PlayerData p) => new() { { "seat", p.Id } };
-
-            var s = new List<UiNode>
-            {
-                UiNode.Text_(L("Waiting room", "Комната ожидания", "חדר המתנה"), "d9b98a", 18),
-                UiNode.Note(L($"Players: {seated.Count} · {MinPlayers}–{MAXSEATS} to start",
-                              $"Игроков: {seated.Count} · для начала нужно {MinPlayers}–{MAXSEATS}",
-                              $"שחקנים: {seated.Count} · צריך {MinPlayers}–{MAXSEATS} כדי להתחיל")),
-            };
-            foreach (var p in seated)
-            {
-                bool mine = userId != null && p.User?.Id == userId;
-                var tags = new List<string> { PlayerDisplayName(p) };
-                if (p.Type == PlayerTypeEnum.AI) tags.Add(L("bot", "бот", "בוט"));
-                if (p.User?.Id != null && p.User.Id == GameData.CreatorId) tags.Add(L("host", "ведущий", "מארח"));
-                if (mine) tags.Add(L("you", "вы", "אתה"));
-                var row = UiNode.Row(UiNode.Text_(string.Join(" · ", tags), null, 17));
-                if (host || mine) row.Add(UiNode.Button("✕", "@leave", Seat(p), null, "ghost"));
-                s.Add(row);
-            }
-
-            if (!iSit && free != null && userId != null)
-                s.Add(UiNode.Button(L("JOIN", "ПРИСОЕДИНИТЬСЯ", "הצטרף"), "@join", Seat(free), null, "ok big"));
-            if (!host)
-            {
-                s.Add(UiNode.Note(L("Waiting for the host to start.", "Ждём, пока ведущий начнёт.", "ממתינים שהמארח יתחיל.")));
+                    s.Add(B("rs-status", waiting ?? L($"Waiting for {g.Name(g.Leader)} to propose a team.", $"Ждём, пока {g.Name(g.Leader)} предложит команду.", $"ממתינים ש-{g.Name(g.Leader)} יציע צוות.")));
                 return s;
             }
 
-            if (free != null)
-                s.Add(UiNode.Button(L("ADD A BOT", "ДОБАВИТЬ БОТА", "הוסף בוט"), "@ai", Seat(free), null, "ghost"));
-            bool voice = GameData.Attributes.ContainsKey("allowVoice");
-            s.Add(UiNode.Button(voice ? L("Voice chat: on", "Голосовой чат: включён", "שיחה קולית: פועלת")
-                                      : L("Voice chat: off", "Голосовой чат: выключен", "שיחה קולית: כבויה"),
-                                "@voice", new() { { "on", voice ? "0" : "1" } }, null, "ghost"));
-            int missing = MinPlayers - seated.Count;
-            s.Add(missing <= 0
-                ? UiNode.Button(L("BEGIN", "НАЧАТЬ", "התחל"), "@start", null, null, "primary big")
-                : new UiNode { Type = "button", Disabled = true, Style = "big",
-                               Text = L($"{missing} MORE TO START", $"НУЖНО ЕЩЁ: {missing}", $"חסרים עוד {missing}") });
-            return s;
-        }
-
-        // Five missions: done ones show their result, the others the team size they need.
-        private UiNode MissionTrack(int n)
-        {
-            var results = Results;
-            var pills = new List<UiNode>();
-            for (int m = 1; m <= 5; m++)
+            // ---- the vote on the proposed team ----
+            private List<UiNode?> Vote()
             {
-                string label = TeamSize(n, m).ToString(); string style = "pill";
-                if (m <= results.Count) { label = results[m - 1] == "S" ? "✔" : "✖"; style += results[m - 1] == "S" ? " ok" : " no"; }
-                else if (m == MissionNum && !GameData.Attributes.ContainsKey("over")) style += " cur";
-                pills.Add(UiNode.Text_(label, null, null, style));
+                string leader = g.Name(g.Leader), mine = me == null ? "" : g.Attr("vote:" + me);
+                var s = Header();
+                s.Add(B("rs-vote", null,
+                    Label(L($"Team proposed by {leader}", $"Команду предложил: {leader}", $"הצוות שהציע {leader}")),
+                    B("rs-row", null, g.Team.Select(x => (UiNode?)Player(x, "on")).ToArray()),
+                    UiNode.T("rs-h2", L("Do you approve this team?", "Вы одобряете эту команду?", "האם לאשר את הצוות?")),
+                    Label(L($"Voted {g.VoteCount()}/{n}", $"Проголосовали {g.VoteCount()}/{n}", $"הצביעו {g.VoteCount()}/{n}")),
+                    Chips(occ, x => g.GameData.Attributes.ContainsKey("vote:" + x))));
+                if (me != null)
+                {
+                    s.Add(B("rs-pair", null,
+                        Tile("yes", "check", L("Approve", "Одобрить", "בעד"), nameof(ResistanceGameFlow.Vote), "vote", "approve", mine == "approve", mine == "reject"),
+                        Tile("no", "x", L("Reject", "Отклонить", "נגד"), nameof(ResistanceGameFlow.Vote), "vote", "reject", mine == "reject", mine == "approve")));
+                    s.Add(UiNode.T("rs-foot-note", mine == ""
+                        ? L("Votes are revealed together", "Голоса раскрываются одновременно", "ההצבעות נחשפות יחד")
+                        : L("Tap the other card to change your vote. Votes stay hidden until everyone has voted.",
+                            "Нажмите на другую карту, чтобы изменить голос. Голоса скрыты, пока не проголосуют все.",
+                            "הקש על הקלף השני כדי לשנות את ההצבעה. ההצבעות נסתרות עד שכולם מצביעים.")));
+                }
+                return s;
             }
-            return UiNode.Row(pills.ToArray());
+
+            private static UiNode Tile(string kind, string icon, string text, string action, string key, string value,
+                                       bool selected, bool dim, bool disabled = false)
+            {
+                var t = Btn("rs-tile " + kind + (selected ? " sel" : "") + (dim ? " dim" : ""), text, action, new() { { key, value } }, disabled);
+                t.Children = new List<UiNode> { Ic(icon) };
+                return t;
+            }
+
+            // ---- the vote, opened: shown for a few seconds ----
+            private List<UiNode?> VoteResult()
+            {
+                bool ok = g.Attr("voteOk") == "1";
+                int yes = occ.Count(x => g.Attr("vote:" + x) == "approve");
+                string then = ok ? L("The team goes on the mission.", "Команда отправляется на миссию.", "הצוות יוצא למשימה.")
+                    : g.VoteTrack >= 5 ? L("Five teams in a row were rejected.", "Пять команд подряд отклонены.", "חמישה צוותים ברצף נדחו.")
+                    : L($"The lead passes to {g.Name(g.NextLeader())}.", $"Лидером становится {g.Name(g.NextLeader())}.", $"ההנהגה עוברת אל {g.Name(g.NextLeader())}.");
+                return new List<UiNode?>
+                {
+                    Top(),
+                    B("rs-center rs-pop-in", null,
+                        Label(L("Vote result", "Результат голосования", "תוצאת ההצבעה")),
+                        UiNode.T("rs-big " + (ok ? "rs-teal" : "rs-red"), ok ? L("Approved", "Одобрено", "אושר") : L("Rejected", "Отклонено", "נדחה")),
+                        B("rs-count", null,
+                            B("", null, UiNode.T("rs-num rs-teal", yes.ToString()), Label(L("Approve", "За", "בעד"))),
+                            B("", null, UiNode.T("rs-num rs-red", (n - yes).ToString()), Label(L("Reject", "Против", "נגד")))),
+                        B("rs-voters", null, occ.Select(x => (UiNode?)Player(x, "", false, Mark(g.Attr("vote:" + x) == "approve"))).ToArray()),
+                        UiNode.T("rs-p", then)),
+                };
+            }
+
+            // ---- the mission: the team plays its cards in secret ----
+            private List<UiNode?> Mission()
+            {
+                var team = g.Team;
+                bool onTeam = me != null && team.Contains(me);
+                string played = onTeam ? g.Attr("mcard:" + me) : "";
+                var progress = new UiNode?[]
+                {
+                    Label(L($"Played {g.MissionCount()}/{team.Count}", $"Сыграно {g.MissionCount()}/{team.Count}", $"שיחקו {g.MissionCount()}/{team.Count}")),
+                    Chips(team, x => g.GameData.Attributes.ContainsKey("mcard:" + x)),
+                };
+
+                var s = Header();
+                if (!onTeam)
+                {
+                    s.Add(B("rs-vote", null,
+                        Ic("res", "rs-lock"),
+                        UiNode.T("rs-h2", L("This one is without you", "Эта миссия без вас", "הפעם צופים מהצד")),
+                        UiNode.T("rs-p", L("You are not on this mission. The team secretly plays cards to decide its outcome.",
+                                           "Вы не участвуете в этой миссии. Команда тайно разыгрывает карты и решает её исход.",
+                                           "לא נבחרת למשימה הזו. חברי הצוות משחקים קלפים בסתר וקובעים את התוצאה.")),
+                        B("rs-row", null, team.Select(x => (UiNode?)Player(x, "on")).ToArray())).Add(progress));
+                    return s;
+                }
+
+                s.Add(B("rs-vote", null,
+                    Label(L("You are on the mission", "Вы на миссии", "אתה במשימה")),
+                    UiNode.T("rs-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
+                    UiNode.T("rs-p", L("Only spies can choose Sabotage. Your choice stays secret.",
+                                       "Саботаж могут выбрать только шпионы. Ваш выбор останется в тайне.",
+                                       "רק מרגלים יכולים לבחור חבלה. הבחירה שלך נשארת סודית."))).Add(progress));
+                s.Add(B("rs-pair cards", null,
+                    Tile("yes", "check", L("Success", "Успех", "הצלחה"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != ""),
+                    Tile("no", "x", L("Sabotage", "Саботаж", "חבלה"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || !g.IsSpy(me!))));
+                s.Add(UiNode.T("rs-foot-note", played == ""
+                    ? L("Cards are shuffled before the reveal", "Карты перемешиваются перед вскрытием", "הקלפים מעורבבים לפני החשיפה")
+                    : L("Card played. Waiting for the rest of the team.", "Карта сыграна. Ждём остальных.", "הקלף שוחק. ממתינים לשאר הצוות.")));
+                return s;
+            }
+
+            private string OutcomeText(bool success)
+                => success ? L("Success", "Миссия выполнена", "הצליחה") : L("Sabotaged", "Миссия сорвана", "סוכלה");
+            private string SabotageCount(int fails)
+                => L($"Sabotage cards played: {fails}", $"Сыграно карт саботажа: {fails}", $"קלפי חבלה ששוחקו: {fails}");
+
+            // ---- the mission's outcome: shown for a few seconds ----
+            private List<UiNode?> MissionResult()
+            {
+                var rec = g.MissionRec(g.MissionNum);
+                bool success = rec.success;
+                // The cards, mixed: nobody can tell who played which.
+                int size = g.Team.Count, at = g.Attr("stamp").Sum(ch => (int)ch);
+                var cards = new List<UiNode?>();
+                for (int i = 0; i < size; i++) cards.Add(null);
+                for (int f = 0; f < rec.fails; f++)
+                {
+                    int slot = (at + f * 2) % size;
+                    while (cards[slot] != null) slot = (slot + 1) % size;
+                    cards[slot] = B("rs-mini no", null, Ic("x"));
+                }
+                for (int i = 0; i < size; i++) cards[i] ??= B("rs-mini yes", null, Ic("check"));
+
+                string colour = success ? "rs-teal" : "rs-red";
+                return new List<UiNode?>
+                {
+                    Top(),
+                    B("rs-center rs-pop-in", null,
+                        Label(L($"Mission {g.MissionNum} · outcome", $"Миссия {g.MissionNum} · итог", $"משימה {g.MissionNum} · תוצאה")),
+                        B("rs-minis", null, cards.ToArray()),
+                        Ic(success ? "check" : "x", "rs-seal " + colour),
+                        UiNode.T("rs-big " + colour, OutcomeText(success)),
+                        UiNode.T("rs-p", SabotageCount(rec.fails))),
+                };
+            }
+
+            // ---- the end: who won, and who was who ----
+            private List<UiNode?> Over()
+            {
+                bool spies = g.Attr("winnerRole") == "spy";
+                string colour = spies ? "rs-red" : "rs-teal";
+                string reason = !spies ? L("3 missions completed", "Выполнено миссий: 3", "3 משימות הצליחו")
+                    : g.Attr("winReason") == "rejects" ? L("5 teams rejected", "Отклонено команд: 5", "5 צוותים נדחו")
+                    : L("3 missions sabotaged", "Сорвано миссий: 3", "3 משימות סוכלו");
+
+                var dossier = B("rs-dossier", null, Rule(L("Final dossier", "Итоговое досье", "התיק הסופי")));
+                foreach (var id in occ)
+                {
+                    bool spy = g.IsSpy(id);
+                    dossier.Add(B("rs-file", null,
+                        Ic(spy ? "spy" : "res", spy ? "rs-red" : "rs-teal"),
+                        UiNode.T("rs-seat-n", g.Name(id)),
+                        id == me ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
+                        UiNode.T("rs-side " + (spy ? "rs-red" : "rs-teal"), spy ? L("Spy", "Шпион", "מרגל") : L("Loyal", "Верный", "נאמן"))));
+                }
+                var results = g.Results;
+                var minis = B("rs-minis");
+                for (int m = 1; m <= 5; m++)
+                    minis.Add(m > results.Count ? B("rs-mini none", m.ToString())
+                        : B("rs-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
+                dossier.Add(Rule(L("Missions", "Миссии", "משימות")), minis);
+                if (results.Count > 0)
+                    dossier.Add(UiNode.T("rs-hint", L("Tap a mission to review the team & vote", "Нажмите на миссию, чтобы увидеть команду и голоса", "הקש על משימה כדי לראות את הצוות וההצבעה")));
+
+                return new List<UiNode?>
+                {
+                    Top(false),
+                    B("rs-center", null,
+                        Ic(spies ? "spy" : "res", "rs-seal " + colour),
+                        Label(reason),
+                        UiNode.T("rs-big " + colour, spies ? L("Spies win", "Шпионы побеждают", "המרגלים מנצחים") : L("The Resistance wins", "Сопротивление побеждает", "המחתרת מנצחת")),
+                        dossier,
+                        B("rs-stack", null,
+                            host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                            Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                };
+            }
+
+            // ---- sheets over the screen (opened by a Toggle node; the server is not told) ----
+            private UiNode Close(string id)
+            {
+                var x = Btn("rs-close", "", null).Toggles(id);
+                x.Text = null;
+                return x.Add(Ic("close"));
+            }
+
+            private UiNode Line(string id, bool crown = false, UiNode? mark = null, UiNode? side = null)
+                => B("rs-line", null, Av(id, false, mark), crown ? Ic("crown", "rs-amber") : null, UiNode.T("rs-seat-n", g.Name(id)), side);
+
+            // One finished mission: who led, who went, how everyone voted, and the teams that
+            // were turned down first.
+            private UiNode MissionRecord(int m)
+            {
+                var rec = g.MissionRec(m);
+                var sheet = B("rs-sheet", null,
+                    Close("m" + m),
+                    Label(L($"Mission {m}", $"Миссия {m}", $"משימה {m}")),
+                    B("rs-h1 " + (rec.success ? "rs-teal" : "rs-red"), null, Ic(rec.success ? "check" : "x"), UiNode.T("", OutcomeText(rec.success))),
+                    UiNode.T("rs-p", SabotageCount(rec.fails)));
+
+                var final = rec.proposals.LastOrDefault(p => p.approved);
+                if (final != null)
+                {
+                    sheet.Add(Rule(L("Leader", "Лидер", "מנהיג")), Line(final.leader, true));
+                    sheet.Add(Rule(L("Team", "Команда", "צוות")));
+                    foreach (var id in final.team) sheet.Add(Line(id));
+                    sheet.Add(Rule(L("The vote", "Голосование", "ההצבעה")));
+                    foreach (var v in final.votes)
+                        sheet.Add(Line(v.id, false, Mark(v.yes), UiNode.T("rs-side " + (v.yes ? "rs-teal" : "rs-red"),
+                            v.yes ? L("Approve", "За", "בעד") : L("Reject", "Против", "נגד"))));
+                }
+                var earlier = rec.proposals.Where(p => !p.approved).ToList();
+                if (earlier.Count > 0)
+                {
+                    sheet.Add(Rule(L("Earlier proposals this round", "Отклонённые предложения этого раунда", "הצעות קודמות בסבב הזה")));
+                    foreach (var p in earlier)
+                        sheet.Add(B("rs-old", null,
+                            B("rs-line", null, Ic("crown", "rs-amber"), UiNode.T("rs-seat-n", g.Name(p.leader)),
+                                B("rs-side rs-red rs-row", null, UiNode.T("", L("Rejected", "Отклонено", "נדחה")), UiNode.T("rs-num", $"{p.yes}–{p.no}"))),
+                            UiNode.T("rs-t", string.Join(", ", p.team.Select(g.Name)))));
+                }
+                return B("rs-pop", null, sheet).SetId("m" + m);
+            }
+
+            private UiNode Rules()
+            {
+                UiNode Side(string icon, string colour, string name, string text)
+                    => B("rs-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "rs-side-n" }, UiNode.T("rs-t", text));
+                UiNode Step(int i, string name, string text)
+                    => B("rs-step", null, UiNode.T("rs-step-n", i.ToString()), B("", null, UiNode.T("rs-step-h", name), UiNode.T("rs-t", text)));
+
+                return B("rs-pop", null, B("rs-sheet", null,
+                    Close("info"),
+                    Label(L("How to play", "Как играть", "איך משחקים")),
+                    UiNode.T("rs-h1", L("The Resistance", "Сопротивление", "המחתרת")),
+                    UiNode.T("rs-t rs-mute", L(
+                        "A game of trust and betrayal with secret roles, for 5 to 10 players. The Resistance runs missions; the spies sabotage them from within. Talk, watch how people vote, and trust no one too easily.",
+                        "Игра о доверии и предательстве с тайными ролями для 5–10 игроков. Сопротивление выполняет миссии, а шпионы срывают их изнутри. Обсуждайте, следите за голосами и не доверяйте слишком легко.",
+                        "משחק של אמון ובגידה עם תפקידים סודיים, ל-5 עד 10 שחקנים. חברי המחתרת מבצעים משימות, והמרגלים מחבלים בהן מבפנים. דברו, שימו לב להצבעות ואל תסמכו על אף אחד מהר מדי.")),
+                    B("rs-sides", null,
+                        Side("res", "rs-teal", L("The Resistance", "Сопротивление", "המחתרת"), L(
+                            "The loyal majority. They win by completing 3 of the 5 missions. A loyal player knows only their own side.",
+                            "Верное большинство. Побеждают, выполнив 3 из 5 миссий. Верный игрок знает только свою сторону.",
+                            "הרוב הנאמן. מנצחים כשמשלימים 3 מתוך 5 משימות. שחקן נאמן יודע רק באיזה צד הוא עצמו.")),
+                        Side("spy", "rs-red", L("The spies", "Шпионы", "המרגלים"), L(
+                            "The hidden minority. They win by sabotaging 3 missions, or when 5 teams in a row are rejected. Spies know each other.",
+                            "Скрытое меньшинство. Побеждают, сорвав 3 миссии, или если 5 команд подряд отклонены. Шпионы знают друг друга.",
+                            "המיעוט הסמוי. מנצחים כשמכשילים 3 משימות, או כש-5 צוותים ברצף נדחים. המרגלים מכירים זה את זה."))),
+                    Rule(L("Three steps in every round", "Три шага каждого раунда", "שלושה שלבים בכל סבב")),
+                    Step(1, L("Team proposal", "Предложение команды", "הצעת צוות"), L(
+                        "The leader picks who goes on the mission. The track shows how many players each mission needs.",
+                        "Лидер выбирает, кто идёт на миссию. На шкале видно, сколько игроков нужно каждой миссии.",
+                        "המנהיג בוחר מי יוצא למשימה. המסלול מציג כמה שחקנים נדרשים לכל משימה.")),
+                    Step(2, L("Team vote", "Голосование", "הצבעה על הצוות"), L(
+                        "Everyone votes for or against the team in secret, and the votes are revealed together. A majority sends the team; a tie rejects it and the next player leads.",
+                        "Все тайно голосуют за или против, и голоса раскрываются одновременно. Большинство отправляет команду; при равенстве она отклонена, и лидером становится следующий игрок.",
+                        "כולם מצביעים בסתר בעד או נגד, וההצבעות נחשפות יחד. רוב שולח את הצוות; תיקו פירושו דחייה, וההנהגה עוברת לשחקן הבא.")),
+                    Step(3, L("The mission", "Миссия", "ביצוע המשימה"), L(
+                        "Each team member secretly plays Success or Sabotage. Loyal players must play Success. One Sabotage fails the mission; a mission marked ×2 needs two.",
+                        "Каждый участник тайно играет «Успех» или «Саботаж». Верные обязаны играть «Успех». Одного саботажа достаточно для провала; миссии с пометкой ×2 нужно два.",
+                        "כל חבר צוות משחק בסתר הצלחה או חבלה. נאמנים חייבים לשחק הצלחה. חבלה אחת מכשילה את המשימה; במשימה שמסומנת ×2 נדרשות שתיים.")),
+                    Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"))).SetId("info");
+            }
         }
 
-        private UiNode TeamRow()
-            => UiNode.Row(Team.Select(x => UiNode.Text_(Name(x), null, null, "chip cur")).ToArray());
+        // ---- the record of one mission, read back from the history ----
+        private sealed record Proposal(string leader, List<string> team, bool approved, int yes, int no, List<(string id, bool yes)> votes);
+        private sealed record MissionRecData(bool success, int fails, List<Proposal> proposals);
 
-        // What has happened so far, newest first.
-        private UiNode? History(string lang)
+        private MissionRecData MissionRec(int m)
         {
-            string L(string en, string ru, string he) => T(lang, en, ru, he);
-            var recs = Attr("hist").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            if (recs.Length == 0) return null;
-
-            var blocks = new List<List<UiNode>>();
-            foreach (var rec in recs)
+            bool success = false; int fails = 0;
+            var proposals = new List<Proposal>();
+            foreach (var rec in Attr("hist").Split('\n', StringSplitOptions.RemoveEmptyEntries))
             {
                 var f = rec.Split('|');
-                if (f[0] == "P")
-                {
-                    bool ok = f[4] == "1";
-                    var team = string.Join(", ", f[3].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Name));
-                    var head = UiNode.Row(
-                        UiNode.Text_("M" + f[1], null, null, "chip"),
-                        UiNode.Text_($"{Name(f[2])} → {team}"),
-                        UiNode.Text_((ok ? L("APPROVED", "ОДОБРЕНО", "אושר") : L("REJECTED", "ОТКЛОНЕНО", "נדחה")) + $" {f[5]}–{f[6]}", null, null, ok ? "chip ok" : "chip no"));
-                    var votes = f[7].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v =>
-                    {
-                        var kv = v.Split(':'); bool ap = kv[1] == "1";
-                        return UiNode.Text_((ap ? "✔ " : "✖ ") + Name(kv[0]), null, null, ap ? "chip ok" : "chip no");
-                    }).ToArray();
-                    blocks.Add(new() { head, UiNode.Row(votes) });
-                }
-                else if (f[0] == "M")
-                {
-                    bool success = f[2] == "1";
-                    blocks.Add(new() { UiNode.Row(
-                        UiNode.Text_("M" + f[1], null, null, "chip"),
-                        UiNode.Text_(success
-                            ? L("Mission succeeded", "Миссия выполнена", "המשימה הצליחה")
-                            : L($"Mission sabotaged · sabotage cards: {f[3]}", $"Миссия сорвана · карт саботажа: {f[3]}", $"המשימה חובלה · קלפי חבלה: {f[3]}"),
-                            success ? "5fd882" : "ff8a80")) });
-                }
+                if (f[1] != m.ToString()) continue;
+                if (f[0] == "M") { success = f[2] == "1"; fails = int.TryParse(f[3], out var x) ? x : 0; }
+                else if (f[0] == "P")
+                    proposals.Add(new Proposal(f[2], f[3].Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(), f[4] == "1",
+                        int.Parse(f[5]), int.Parse(f[6]),
+                        f[7].Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => (v.Split(':')[0], v.Split(':')[1] == "1")).ToList()));
             }
-            blocks.Reverse();
-
-            var kids = new List<UiNode>();
-            foreach (var bl in blocks) kids.AddRange(bl);
-            return UiNode.Col(kids.ToArray());
+            return new MissionRecData(success, fails, proposals);
         }
     }
 }

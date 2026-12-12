@@ -54,6 +54,8 @@ namespace MG.Server.Entities
     //   Id + Toggle - a node with Toggle = "<id>" shows / hides the node with that Id when
     //              clicked (it gets the class "open"). View state only: the server is not told.
     //   Disabled - a button that is shown but cannot be pressed
+    //   "voice"  - where the platform's voice-chat controls go on this screen (without one they
+    //              sit in a corner over the game)
     //   An Action starting with "@" is the platform's, not the game's: "@back" (games list),
     //   "@join" / "@ai" / "@leave" (Args["seat"]), "@start", "@restart".
     //

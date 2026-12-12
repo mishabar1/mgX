@@ -53,8 +53,11 @@ The server decides everything in both.
   properties; a node with `Toggle` opens and closes the node with that `Id` (view state only).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
-  (`Args["on"]`), `@back`.
+  (`Args["on"]`), `@back`. A `voice` node is where the platform's voice-chat controls sit on the screen.
   Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
+- **A phase that passes by itself** (a result everyone looks at for a few seconds): the flow calls
+  `Later(ms, step)`; the step runs under the game's lock and the new state is sent. A flow that
+  uses it overrides `Resume()`, so a game loaded from the store mid-wait carries on.
 
 ### Languages
 English, Russian and Hebrew; Hebrew turns the page right-to-left. The language belongs to the

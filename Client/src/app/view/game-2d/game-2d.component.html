@@ -2,9 +2,11 @@
   <div class="g2d" [class.g2d-base]="!game.css" [attr.dir]="i18n.dir" [attr.lang]="i18n.lang">
     <ng-container *ngTemplateOutlet="nodes; context: {$implicit: game.screen}"></ng-container>
   </div>
-  <div class="g2d-voice" [attr.dir]="i18n.dir">
-    <app-voice-panel [game]="game" [isPlayer]="!!mySeat"></app-voice-panel>
-  </div>
+  @if (!voiceInScreen) {
+    <div class="g2d-voice" [attr.dir]="i18n.dir">
+      <app-voice-panel [game]="game" [isPlayer]="!!mySeat"></app-voice-panel>
+    </div>
+  }
 }
 
 <!-- One node, one element; its children the same way. -->
@@ -17,6 +19,9 @@
           @if (n.text) { <span>{{ n.text }}</span> }
           <ng-container *ngTemplateOutlet="nodes; context: {$implicit: n.children}"></ng-container>
         </button>
+      }
+      @case ('voice') {
+        <app-voice-panel [game]="game" [isPlayer]="!!mySeat"></app-voice-panel>
       }
       @case ('image') {
         <img [class]="cls(n)" [ngStyle]="css(n)" [src]="src(n.url)" [alt]="n.text || ''" (click)="click(n, $event)">

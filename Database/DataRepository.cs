@@ -174,6 +174,7 @@ namespace MG.Server.Database
 
                     if (game.GameStatus == GameStatusEnum.PLAY)
                     {
+                        game.GameFlow?.Resume();
                         foreach (var player in game.Players)
                         {
                             if (player.Type == PlayerTypeEnum.AI)
