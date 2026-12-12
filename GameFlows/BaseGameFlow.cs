@@ -44,7 +44,7 @@ namespace MG.Server.GameFlows
             new(GameTypeEnum.CATAN,       "Catan",               "pi pi-sitemap",    "covers/catan.svg"),
             new(GameTypeEnum.ONE_NIGHT_WEREWOLF, "One Night Werewolf", "pi pi-moon", "covers/werewolf.svg"),
             new(GameTypeEnum.SMALL_WORLD, "Small World",     "pi pi-globe",      "covers/smallworld.svg"),
-            new(GameTypeEnum.DEMO,        "Demo (dev reference)","pi pi-code",       "covers/demo.svg"),
+            new(GameTypeEnum.DEMO,        "Demo (flow test)","pi pi-code",       "covers/demo.svg"),
         };
 
         private static string PrettyName(string type) => type switch
