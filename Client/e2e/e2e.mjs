@@ -548,6 +548,33 @@ async function main() {
   await api('/api/User/SetLang', 'POST', { lang: 'en' }, bob.token);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gL.id }, alice.token);
 
+  // ------------------------------------------------------------------ seats
+  section('seats: two people who press Join on the same free seat both get one');
+  const joinRoom = async () => {
+    const g = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
+    const players = async () => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, alice.token)).json.players;
+    const seat = (await players())[1].id;
+    const join = u => api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seat, user: u.user, type: 'HUMAN' }, u.token);
+    const sits = (ps, u) => ps.filter(p => p.user?.id === u.user.id).map(p => p.id);
+    return { seat, join, players, sits, end: () => api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, alice.token) };
+  };
+  let lost = 0;
+  for (let i = 0; i < 5; i++) {
+    const r = await joinRoom();
+    await Promise.all([r.join(bob), r.join(carol)]);
+    const ps = await r.players();
+    if ([alice, bob, carol].some(u => r.sits(ps, u).length !== 1)) lost++;
+    await r.end();
+  }
+  ok('at the same moment, five rooms in a row: nobody is pushed out of a seat', lost === 0, 'rooms that lost a player: ' + lost);
+  const jr = await joinRoom();
+  await jr.join(bob);
+  await jr.join(carol);
+  const jps = await jr.players();
+  ok('one after the other: the first keeps the seat, the second gets the next free one',
+     jr.sits(jps, bob).join() === jr.seat && jr.sits(jps, carol).length === 1 && jr.sits(jps, carol)[0] !== jr.seat);
+  await jr.end();
+
   // ------------------------------------------------------------------ Avalon
   // The Resistance's rules with characters who know things. Five people play two games at once:
   // in one the Assassin misses Merlin, in the other he finds him.

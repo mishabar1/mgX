@@ -243,8 +243,16 @@ namespace MG.Server.BL
                         return new { error = "unknown user", playerId = data.playerId };
                     }
 
-                    player.User = user;
-                    player.Type = data.type;
+                    // Two people can press Join on the same free seat at the same moment. The seat
+                    // goes to the first; the second gets the next free one - never the first one's place.
+                    lock (game.Players)
+                    {
+                        if (data.type == PlayerTypeEnum.HUMAN && player.Type == PlayerTypeEnum.HUMAN && player.User?.Id != user!.Id)
+                            player = game.Players.Find(x => x.Type == PlayerTypeEnum.EMPTY_SEAT);
+                        if (player == null) return new { error = "no free seat", playerId = data.playerId };
+                        player.User = user;
+                        player.Type = data.type;
+                    }
 
                     // Give each AI a unique, friendly name (animal) — EXCEPT in D&D, where each
                     // seat already has a class/role (Warrior, Wizard…) that identifies it.
