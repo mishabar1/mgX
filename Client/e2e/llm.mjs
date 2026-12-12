@@ -147,7 +147,7 @@ async function main() {
      ['assassin', 'morgana'].includes(at['char:' + order[1]]) ? !!at.aim : at.aim === order[1],
      `aim ${at.aim}, B is ${order[1]} (${at['char:' + order[1]]})`);
   ok('the holder of the Lady of the Lake is asked whom to examine', asked.some(a => a.user.includes('You hold the Lady of the Lake')));
-  ok('and is told afterwards what she showed', asked.some(a => a.user.includes('The Lady of the Lake showed you: ')));
+  ok('and is told afterwards what she showed', asked.some(a => a.user.includes('Loyalty cards you were passed: ')));
   await game.end();
 
   console.log('\n== Avalon, seven bots with the Lunatic, the Cleric, the Untrustworthy Servant and Lancelots who change sides ==');
@@ -178,6 +178,15 @@ async function main() {
   ok('the holder of Excalibur is asked whose card to switch, or nobody\'s', asked.some(a => a.user.includes('You hold Excalibur') && a.schema?.properties?.target?.enum?.includes('none')));
   ok('the leader is asked which card to set aside', asked.some(a => a.user.includes('set one played card aside')));
   ok('the record tells every bot what was done with the cards', asked.some(a => a.user.includes('Cards turned over, by quest: 1: ')));
+  await game.end();
+
+  console.log('\n== Avalon, seven bots with the Plot cards ==');
+  mode = 'approve'; asked.length = 0;
+  game = await botGame(me, 'AVALON', ['plot'], 7);
+  v = await until(game, x => x.gameStatus === 'ENDED', 170);
+  ok('the bots hand the cards out, deal with them and play the game to its end', v.gameStatus === 'ENDED', `status ${v.gameStatus}, phase ${v.attributes.phase}, results ${v.attributes.results}`);
+  ok('a leader is asked whom to give a drawn card to, and told what the card does', asked.some(a => a.user.includes('drew this plot card: "') && a.user.includes('Name that player.')));
+  ok('who holds which card is in every later question', asked.some(a => a.user.includes('Plot cards held: ')));
   await game.end();
 }
 

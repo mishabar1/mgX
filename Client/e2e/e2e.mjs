@@ -688,14 +688,14 @@ async function main() {
         }
         await act(holder, 'LadyLook', { seat: other.seat });
         const asked = await view(other);
-        ok(`${tag}: the player she is turned on passes a loyalty card (${ladies})`, asked.attributes.phase === 'ladyPass' && actions(asked).includes('LadyPass') && !actions(await view(holder)).includes('LadyPass'));
-        await act(other, 'LadyPass', { card: evil[other.seat] ? 'good' : 'evil' });   // the wrong one: an ordinary player has no such choice
+        ok(`${tag}: the player she is turned on passes a loyalty card (${ladies})`, asked.attributes.phase === 'checkPass' && actions(asked).includes('PassLoyalty') && !actions(await view(holder)).includes('PassLoyalty'));
+        await act(other, 'PassLoyalty', { card: evil[other.seat] ? 'good' : 'evil' });   // the wrong one: an ordinary player has no such choice
         const bystander = five.find(u => u !== holder && u !== other), hv = await view(holder), ov = await view(bystander);
         ok(`${tag}: her holder learns the true side of the player, in secret (${ladies})`,
-           hv.attributes.phase === 'ladySeen' && hv.attributes['know:' + holder.seat]?.endsWith(other.seat + '=' + (evil[other.seat] ? '1' : '0'))
+           hv.attributes.phase === 'checkSeen' && hv.attributes['know:' + holder.seat]?.endsWith(other.seat + '=' + (evil[other.seat] ? '1' : '0'))
            && texts(hv).includes('Only you see this') && keysOf(ov, 'know:').every(k => k === 'know:' + bystander.seat) && !texts(ov).includes('Only you see this'),
            `know ${hv.attributes['know:' + holder.seat]}, others see ${keysOf(ov, 'know:')}`);
-        await act(holder, 'LadyDone');
+        await act(holder, 'CheckDone');
         const after = (await view(alice)).attributes;
         ok(`${tag}: and the token passes to that player (${ladies})`, after.phase === 'team' && after.lady === other.seat, `phase ${after.phase}`);
         lastHolder = holder.seat;
@@ -885,10 +885,10 @@ async function main() {
       const holder = r.bySeat((await r.attrs()).lady);
       await r.act(holder, 'LadyLook', { seat: target.seat });
       const tv = await r.view(target);
-      await r.act(target, 'LadyPass', { card });
+      await r.act(target, 'PassLoyalty', { card });
       const seen = (await r.view(holder)).attributes['know:' + holder.seat] || '';
-      ok(`B: ${what}`, tv.attributes.phase === 'ladyPass' && seen.endsWith(target.seat + '=' + shows), `phase ${tv.attributes.phase}, shown ${seen}`);
-      await r.act(holder, 'LadyDone');
+      ok(`B: ${what}`, tv.attributes.phase === 'checkPass' && seen.endsWith(target.seat + '=' + shows), `phase ${tv.attributes.phase}, shown ${seen}`);
+      await r.act(holder, 'CheckDone');
       return holder;
     };
     const check = (t) => t === trouble ? lady(t, 'good', '1', 'the Troublemaker passes Good, and Evil is what arrives')
@@ -1112,6 +1112,162 @@ async function main() {
     await r.end();
   }
   await Promise.all([gameE(), gameF(), rogueAlone('G', false), rogueAlone('H', true), gameM()]);
+  // ------------------------------------------------- Avalon: the Plot cards
+  // Ten players: three cards a quest, so all fifteen come out in five quests. The draw is random; the test
+  // deals with each card as it comes and plays every kept card at its moment.
+  section('Avalon: the Plot cards');
+  async function gameP() {
+    const r = await room(10, { plot: '1' });
+    await r.start();
+    const good = s => !EVIL.includes(r.char[s]);
+    const seats = (await r.attrs()).order.split(','), user = s => r.bySeat(s);
+    const next = (s, by) => seats[(seats.indexOf(s) + by) % 10];
+    const plotsOf = (a, s) => (a['plots:' + s] || '').split(',').filter(Boolean);
+    const holder = (a, card, not) => seats.find(s => s !== not && plotsOf(a, s).includes(card));
+    const seen = new Set(), checks = {};
+    const note = (k, cond) => { checks[k] = (checks[k] ?? true) && !!cond; };
+    let dealt = 0;
+
+    // a loyalty check that is under way: the examined player passes a card (the wrong one), the other looks
+    const check = async (by, of) => {
+      const a = await r.attrs();
+      await r.act(user(of), 'PassLoyalty', { card: good(of) ? 'evil' : 'good' });
+      const got = ((await r.view(user(by))).attributes['know:' + by] || '').split(',').pop() === of + '=' + (good(of) ? '0' : '1');
+      await r.act(user(by), 'CheckDone');
+      return a.phase === 'checkPass' && a.checkBy === by && a.checkOf === of && got;
+    };
+    // the leader hands out what was drawn for this quest
+    const deal = async () => {
+      let a = await r.wait(x => x.phase === 'plot' || x.phase === 'team');
+      while (a.phase === 'plot') {
+        const leader = a.leader, card = a.plotDrawn.split(',')[0], to = next(leader, 3);
+        seen.add(card); dealt++;
+        if (!('whom' in checks)) {
+          await r.act(user(leader), 'GivePlot', { seat: leader });
+          await r.act(user(to), 'GivePlot', { seat: next(leader, 4) });
+          note('whom', (await r.attrs()).plotDrawn === a.plotDrawn);
+        }
+        await r.act(user(leader), 'GivePlot', { seat: to });
+        const b = await r.attrs();
+        if (card === 'showYourStrength') note(card, await check(to, leader));
+        else if (card === 'areYouTheOne') {
+          await r.act(user(to), 'PlotPick', { seat: next(to, 5) });
+          const still = (await r.attrs()).phase === 'plotPick';
+          await r.act(user(to), 'PlotPick', { seat: next(to, 1) });
+          note(card, b.phase === 'plotPick' && b.pickBy === to && still && await check(to, next(to, 1)));
+        } else if (card === 'showYourTrueNature') {
+          await r.act(user(to), 'PlotPick', { seat: next(to, 5) });
+          note(card, b.phase === 'plotPick' && await check(next(to, 5), to));
+        } else if (card === 'restoreYourHonor') {
+          const from = seats.find(x => x !== to && plotsOf(a, x).length > 0);
+          if (!from) note(card, b.phase !== 'plotPick');
+          else {
+            const take = plotsOf(a, from)[0];
+            await r.act(user(to), 'PlotPick', { seat: from, card: take });
+            const c = await r.attrs();
+            note(card, b.phase === 'plotPick' && plotsOf(c, to).length === plotsOf(a, to).length + 1 && plotsOf(c, from).length === plotsOf(a, from).length - 1);
+          }
+        } else note('kept', plotsOf(b, to).length === plotsOf(a, to).length + 1 && keysOf(await r.view(user(next(leader, 6))), 'plots:').includes('plots:' + to));
+        a = await r.attrs();
+      }
+    };
+    // everyone votes this way; whoever holds Charge! goes first
+    const voteAll = async how => {
+      const a = await r.wait(x => x.phase === 'vote');
+      const first = seats.filter(s => plotsOf(a, s).includes('charge')), rest = seats.filter(s => !first.includes(s));
+      if (first.length && !('charge' in checks)) {
+        await r.act(user(rest[0]), 'Vote', { vote: how });
+        const early = keysOf(await r.view(user(rest[0])), 'vote:').length;
+        for (const s of first) await r.act(user(s), 'Vote', { vote: how });
+        const open = keysOf(await r.view(user(rest[0])), 'vote:').sort().join() === first.map(s => 'vote:' + s).sort().join();
+        await r.act(user(first[0]), 'Vote', { vote: how === 'approve' ? 'reject' : 'approve' });
+        note('charge', early === 0 && open && (await r.view(user(rest[0]))).attributes['vote:' + first[0]] === how);
+      }
+      for (const s of [...first, ...rest]) await r.act(user(s), 'Vote', { vote: how });
+      return r.wait(x => x.phase === 'voteResult');
+    };
+    const propose = async team => {
+      const a = await r.wait(x => x.phase === 'team'), leader = user(a.leader);
+      for (const seat of team) await r.act(leader, 'ToggleTeam', { seat });
+      await r.act(leader, 'ProposeTeam');
+    };
+
+    const goods = seats.filter(good), evils = seats.filter(s => !good(s));
+    const plan = ['S', 'F', 'S', 'F', 'S'];
+    let a;
+    for (let q = 1; q <= 5; q++) {
+      const fails = plan[q - 1] === 'F' ? (q === 4 ? 2 : 1) : 0;
+      const team = [...evils.slice(0, fails), ...goods].slice(0, SIZES[10][q - 1]);
+      const card = s => fails && !good(s) ? 'fail' : 'success';
+      await deal();
+      // Lead to Victory: a team is voted down on purpose, and before the new leader moves a holder takes the lead
+      a = await r.attrs();
+      if (holder(a, 'leadToVictory') && !('leadToVictory' in checks)) {
+        await propose(team);
+        await voteAll('reject');
+        a = await r.wait(x => x.phase === 'team');
+        const h = holder(a, 'leadToVictory', a.leader);       // none when its only holder is the new leader himself: the next quest will do
+        if (h) {
+          await r.act(user(h), 'UsePlot', { card: 'leadToVictory' });
+          const b = await r.attrs(), h2 = holder(b, 'leadToVictory', h);
+          if (h2) await r.act(user(h2), 'UsePlot', { card: 'leadToVictory' });
+          note('leadToVictory', b.leader === h && b.phase === 'team' && plotsOf(b, h).length === plotsOf(a, h).length - 1 && (await r.attrs()).leader === h);
+        }
+      }
+      for (let again = true; again;) {
+        again = false;
+        await propose(team);
+        a = await voteAll('approve');
+        const k = holder(a, 'kingReturns'), w = holder(a, 'weFoundYou');
+        if (k && !('kingReturns' in checks)) {
+          await r.act(user(k), 'UsePlot', { card: 'kingReturns' });
+          const b = await r.attrs();
+          note('kingReturns', b.phase === 'team' && +b.voteTrack === +a.voteTrack + 1 && b.leader !== a.leader && lastLine(b, 'P').split('|')[4] === '0');
+          again = true;
+          continue;
+        }
+        if (w) await r.act(user(w), 'UsePlot', { card: 'weFoundYou', seat: team[0] });
+        await r.wait(x => x.phase === 'mission');
+        if (w) {
+          await r.act(user(team[0]), 'Mission', { card: card(team[0]) });
+          const outsider = seats.find(s => !team.includes(s) && s !== w);
+          note('weFoundYou', (await r.attrs()).faceup === team[0] && (await r.view(user(outsider))).attributes['mcard:' + team[0]] === card(team[0]));
+        }
+        for (const seat of team) await r.act(user(seat), 'Mission', { card: card(seat) });
+        a = await r.wait(x => x.phase !== 'mission');
+        if (a.phase === 'ambush') {
+          const [h, ...others] = a.ambushLeft.split(',');
+          await r.act(user(h), 'Ambush', { seat: team[1] });
+          const saw = ((await r.view(user(h))).attributes['saw:' + h] || '').split(',').pop();
+          for (const o of others) await r.act(user(o), 'PassAmbush');
+          const b = await r.attrs();
+          note('ambush', saw === `${q}:${team[1]}:${card(team[1])}` && plotsOf(b, h).length === plotsOf(a, h).length - 1 && b.phase !== 'ambush'
+                         && others.every(o => plotsOf(b, o).includes('ambush')));
+        }
+        a = await r.wait(x => !['ambush', 'missionResult'].includes(x.phase));
+      }
+    }
+    ok('P: three cards a quest: all fifteen came out, every kind among them, and the deck is empty',
+       dealt === 15 && seen.size === 9 && (a.plotLeft || '') === '', `dealt ${dealt}, kinds ${seen.size}, left "${a.plotLeft}"`);
+    ok('P: the game itself went as planned through the cards', a.results === 'S,F,S,F,S' && a.phase === 'assassin', `${a.results} ${a.phase}`);
+    const told = {
+      whom: 'only the leader hands a card over, and never to himself',
+      kept: 'a kept card lies open in its holder\'s hand, for all to see',
+      showYourStrength: 'Show Your Strength: the leader passes his loyalty card to the receiver',
+      areYouTheOne: 'Are You the One?: the receiver is passed a neighbour\'s loyalty card - a neighbour\'s only',
+      showYourTrueNature: 'Show Your True Nature: the receiver passes his own loyalty card to a player of his choice',
+      restoreYourHonor: 'Restore Your Honor: a Plot card changes hands (or nothing happens when nobody holds one)',
+      charge: 'Charge!: its holder votes first, the vote is open to all and stands; nobody votes before him',
+      leadToVictory: 'Lead to Victory: before the new leader has moved its holder takes the lead; a second one must wait for a vote',
+      kingReturns: 'The King Returns: an approved team is turned down, on the record too, and it counts as a rejected vote',
+      weFoundYou: 'We Found You!: that team member\'s quest card is seen by everyone',
+      ambush: 'Ambush: its holder alone sees one played card; a holder who passes keeps his card',
+    };
+    for (const [k, text] of Object.entries(told)) ok('P: ' + text, checks[k] === true, `checked: ${k in checks}, held: ${checks[k]}`);
+    await r.end();
+  }
+  await gameP();
+
   for (const u of more) await u.hub.stop().catch(() => {});
 
   for (const x of [D, E]) await x.c.stop().catch(() => {});

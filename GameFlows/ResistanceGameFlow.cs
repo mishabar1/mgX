@@ -166,7 +166,7 @@ namespace MG.Server.GameFlows
             {
                 case "reveal":  return GameData.Attributes.GetValueOrDefault("ack:" + id) != "1";
                 case "team":    return id == Leader;
-                case "vote":    return IsOccupied(id) && !GameData.Attributes.ContainsKey("vote:" + id);
+                case "vote":    return IsOccupied(id) && !GameData.Attributes.ContainsKey("vote:" + id) && MayVote(id);
                 case "mission": return Team.Contains(id) && !GameData.Attributes.ContainsKey("mcard:" + id);
                 default:        return false;
             }
@@ -395,8 +395,18 @@ namespace MG.Server.GameFlows
             if (Phase != "reveal" || !IsOccupied(id)) return;
             GameData.Attributes["ack:" + id] = "1";
             if (Occupied().All(x => GameData.Attributes.GetValueOrDefault("ack:" + x) == "1"))
+            {
                 GameData.Attributes["phase"] = "team";
+                QuestBegins();
+            }
         }
+
+        /// <summary>A new mission begins (the first one, or the one after a result): the phase is "team". A game may do something first.</summary>
+        protected virtual void QuestBegins() { }
+        /// <summary>This seat may cast (or change) its vote now.</summary>
+        protected virtual bool MayVote(string id) => true;
+        /// <summary>How long the opened vote stays on the screen.</summary>
+        protected virtual int VoteResultPause => VoteResultMs;
 
         // The leader builds the team one player at a time, and the whole table watches it form.
         protected void DoToggleTeam(string leaderId, string seatId)
@@ -422,7 +432,7 @@ namespace MG.Server.GameFlows
         // A vote can be changed until the last one is in; then all of them are shown at once.
         protected void DoVote(string id, bool approve)
         {
-            if (Phase != "vote" || !IsOccupied(id)) return;
+            if (Phase != "vote" || !IsOccupied(id) || !MayVote(id)) return;
             GameData.Attributes["vote:" + id] = approve ? "approve" : "reject";
 
             var occ = Occupied();
@@ -433,7 +443,7 @@ namespace MG.Server.GameFlows
             LogVote(approved, approves, occ.Count - approves);
             GameData.Attributes["voteOk"] = approved ? "1" : "0";
             if (!approved) GameData.Attributes["voteTrack"] = (VoteTrack + 1).ToString();
-            ShowThen("voteResult", VoteResultMs);
+            ShowThen("voteResult", VoteResultPause);
         }
 
         protected virtual void AfterVoteResult()
@@ -504,6 +514,7 @@ namespace MG.Server.GameFlows
             GameData.Attributes["leader"] = NextLeader();
             ClearRoundState();
             GameData.Attributes["phase"] = "team";
+            QuestBegins();
         }
 
         // A result is a phase of its own: everyone looks at it for a few seconds, then the game
@@ -994,8 +1005,8 @@ namespace MG.Server.GameFlows
                 if (me != null)
                 {
                     s.Add(B("rs-pair", null,
-                        Tile("yes", "check", L("Approve", "Одобрить", "בעד"), nameof(ResistanceGameFlow.Vote), "vote", "approve", mine == "approve", mine == "reject"),
-                        Tile("no", "x", L("Reject", "Отклонить", "נגד"), nameof(ResistanceGameFlow.Vote), "vote", "reject", mine == "reject", mine == "approve")));
+                        Tile("yes", "check", L("Approve", "Одобрить", "בעד"), nameof(ResistanceGameFlow.Vote), "vote", "approve", mine == "approve", mine == "reject", !g.MayVote(me)),
+                        Tile("no", "x", L("Reject", "Отклонить", "נגד"), nameof(ResistanceGameFlow.Vote), "vote", "reject", mine == "reject", mine == "approve", !g.MayVote(me))));
                     s.Add(UiNode.T("rs-foot-note", mine == ""
                         ? L("Votes are revealed together", "Голоса раскрываются одновременно", "ההצבעות נחשפות יחד")
                         : L("Tap the other card to change your vote. Votes stay hidden until everyone has voted.",

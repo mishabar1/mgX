@@ -22,7 +22,8 @@ namespace MG.Server.GameFlows
     //                 variants where they change sides), the Lady of the Lake (opt:lady).
     //                 Merlin and the Assassin are always in.
     //   cleric:<seat> what the Cleric was shown about the first leader ("<seat>=1" Evil / "=0" Good).
-    //   know:<seat>   what the Lady of the Lake showed that seat (same form, comma separated).
+    //   know:<seat>   the loyalty cards that seat was passed (same form, comma separated): by the Lady of the
+    //                 Lake or by a Plot card.
     //   revealed      the Revealer's seat, once two quests have failed. Public.
     //   alleg         the Lancelots' allegiance cards, one per quest, "N" no change / "S" switch.
     //                 Variant 1: drawn as each quest begins. Variant 2: all five known from the start.
@@ -33,12 +34,21 @@ namespace MG.Server.GameFlows
     //   saw:<seat>    quest cards that seat alone was shown ("quest:seat:card", comma separated):
     //                 by Excalibur, or as the leader with the Trapper.
     //   trapped       the team member whose card the leader set aside on this quest (it does not count).
+    //   plots:<seat>  the Plot cards that seat holds, for all to see. plotLeft: what is still in the deck.
+    //   faceup        the team member made to play his quest card face up (We Found You!).
     //   In the history, besides the proposals and the quests:
     //                 X|quest|holder|target   Excalibur ("" = left in its sheath);  T|quest|leader|seat   the Trapper.
+    //                 C|quest|leader|seat|card   a Plot card handed over;  U|quest|seat|card   one used;
+    //                 F|quest|seat|card   a quest card that lay face up.
     //   Phases of its own:
-    //     "lady" / "ladyPass" / "ladySeen"  after quests 2, 3 and 4 the holder of the Lady of the
-    //                 Lake picks a player, that player passes a loyalty card, the holder looks at it;
-    //                 the token then passes to that player.
+    //     "lady"      after quests 2, 3 and 4 the holder of the Lady of the Lake picks a player to check; the
+    //                 token then passes to that player.
+    //     "checkPass" / "checkSeen"  a loyalty check (the Lady, three of the Plot cards): checkOf passes a
+    //                 loyalty card to checkBy, who looks at it. checkFor says what the check is for.
+    //     "plot" / "plotPick"  the Plot cards: as a quest begins the leader hands the cards drawn for it
+    //                 (plotDrawn) to other players; a card that acts at once may ask its receiver to choose
+    //                 (pickBy, pickFor).
+    //     "ambush"    the cards are played: whoever holds an Ambush card may look at one of them.
     //     "excalibur" the cards are played: the holder of Excalibur may make one other member switch.
     //     "trap"      the Trapper: the leader looks at one played card and sets it aside.
     //     "recruit"   three quests succeeded and the Untrustworthy Servant is in the game: the
@@ -60,7 +70,7 @@ namespace MG.Server.GameFlows
         protected static readonly string[] LancelotModes = { "1", "v1", "v2" };
         // Modules: rules that are switched on whole. "sorcerers" brings two characters, "messengers" three;
         // "msgAssassin" lets the Assassin name both Good Messengers instead of Merlin.
-        protected static readonly string[] Modules = { "lady", "excalibur", "trapper", "sorcerers", "messengers", "msgAssassin" };
+        protected static readonly string[] Modules = { "lady", "excalibur", "trapper", "plot", "sorcerers", "messengers", "msgAssassin" };
         protected bool Opt(string name) => Attr("opt:" + name) != "";
         /// <summary>"" no Lancelots; "1" they know each other; "v1" / "v2" they change sides.</summary>
         protected string Lancelot => Attr("opt:lancelot");
@@ -125,20 +135,31 @@ namespace MG.Server.GameFlows
             // Variant 2: five allegiance cards out of seven (two of them Switch) lie above the quests from the start.
             if (Lancelot == "v2")
                 GameData.Attributes["alleg"] = string.Join(",", "NNNNNSS".OrderBy(_ => rnd.Next()).Take(5));
-            BeginQuest();
+        }
+
+        // A quest has been resolved (or the game is starting). The Lady of the Lake comes first, after
+        // quests 2, 3 and 4; the new quest begins when she is done.
+        protected override void QuestBegins()
+        {
+            int done = MissionNum - 1;
+            if (Opt("lady") && done >= 2 && done <= 4) GameData.Attributes["phase"] = "lady";
+            else BeginQuest();
         }
 
         /// <summary>
-        /// A new quest begins. With the Lancelot variants its allegiance card comes up (variant 1
-        /// draws it now: six cards, two of them Switch), and on a Switch the two Lancelots change
-        /// sides - for their quest cards and for who wins.
+        /// A new quest begins: the Lancelots' allegiance card for it comes up, and the leader draws its Plot cards.
         /// </summary>
         protected void BeginQuest()
         {
-            if (!LancelotSwitches) return;
-            string quest = MissionNum.ToString();
-            if (Attr("allegAt") == quest) return;
-            GameData.Attributes["allegAt"] = quest;
+            if (LancelotSwitches) TurnAllegiance();
+            foreach (var key in new[] { "ltvUsed", "plotGiven", "faceup" }) GameData.Attributes.Remove(key);
+            if (Opt("plot")) DrawPlots();
+        }
+
+        // Variant 1 draws the card now (six cards, two of them Switch); in variant 2 it has lain there from
+        // the start. On a Switch the two Lancelots change sides - for their quest cards and for who wins.
+        private void TurnAllegiance()
+        {
             var cards = Attr("alleg").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
             if (Lancelot == "v1")
             {
@@ -146,10 +167,9 @@ namespace MG.Server.GameFlows
                 cards.Add(Random.Shared.Next(left) < switches ? "S" : "N");
                 GameData.Attributes["alleg"] = string.Join(",", cards);
             }
-            if (cards[MissionNum - 1] != "S") return;
             string? g = SeatOf("lancelotG"), e = SeatOf("lancelotE");
-            if (g == null || e == null) return;
-            (GameData.Attributes["role:" + g], GameData.Attributes["role:" + e]) = (GameData.Attributes["role:" + e], GameData.Attributes["role:" + g]);
+            if (cards[MissionNum - 1] == "S" && g != null && e != null)
+                (GameData.Attributes["role:" + g], GameData.Attributes["role:" + e]) = (GameData.Attributes["role:" + e], GameData.Attributes["role:" + g]);
         }
 
         /// <summary>
@@ -236,7 +256,7 @@ namespace MG.Server.GameFlows
         }
         private void AfterExcalibur()
         {
-            if (Opt("trapper")) GameData.Attributes["phase"] = "trap"; else Resolve();
+            if (Opt("trapper")) GameData.Attributes["phase"] = "trap"; else AfterTrap();
         }
         // That seat alone has seen the card this team member played.
         private void Saw(string id, string seat)
@@ -248,7 +268,7 @@ namespace MG.Server.GameFlows
         private void DoExcalibur(string id, string target)
         {
             if (Phase != "excalibur" || id != Excal) return;
-            if (target != "" && (!Team.Contains(target) || target == id)) return;
+            if (target != "" && (!Team.Contains(target) || target == id || target == Attr("faceup"))) return;   // a card that lies face up stays as it is
             if (target != "")
             {
                 Saw(id, target);
@@ -265,7 +285,7 @@ namespace MG.Server.GameFlows
             Saw(id, target);
             GameData.Attributes["trapped"] = target;
             AppendHist($"T|{MissionNum}|{id}|{target}");
-            Resolve();
+            AfterTrap();
         }
         protected override List<string> PlayedCards() => Team.Where(x => x != Attr("trapped")).Select(x => Attr("mcard:" + x)).ToList();
 
@@ -358,7 +378,6 @@ namespace MG.Server.GameFlows
         // ============================ after a quest: the Revealer, the Lady of the Lake ============================
         protected override void AfterMissionResult()
         {
-            int quest = MissionNum;                       // the one that has just been resolved
             if (Attr("revealed") == "" && Results.Count(r => r == "F") == 2 && SeatOf("revealer") is { } revealer)
                 GameData.Attributes["revealed"] = revealer;
             // A Rogue who played his Rogue card on his side's third quest and on an earlier one wins alone, there and then.
@@ -372,9 +391,6 @@ namespace MG.Server.GameFlows
                     return;
                 }
             base.AfterMissionResult();
-            if (Phase != "team") return;
-            if (Opt("lady") && quest >= 2 && quest <= 4) GameData.Attributes["phase"] = "lady";
-            else BeginQuest();
         }
 
         /// <summary>The Lady cannot be used on her holder, nor on anyone who has already used her.</summary>
@@ -391,29 +407,245 @@ namespace MG.Server.GameFlows
 
         private void DoLadyLook(string id, string target)
         {
-            if (Phase != "lady" || id != Attr("lady") || !LadyCanLook(target)) return;
-            GameData.Attributes["ladyTarget"] = target;
-            GameData.Attributes["phase"] = "ladyPass";
+            if (Phase == "lady" && id == Attr("lady") && LadyCanLook(target)) StartCheck(id, target, "lady");
         }
 
-        private void DoLadyPass(string id, string card)
+        // ---- a loyalty check: one player is passed another's loyalty card ----
+        private void StartCheck(string by, string of, string why)
         {
-            if (Phase != "ladyPass" || id != Attr("ladyTarget")) return;
-            string rule = PassRule(id), holder = Attr("lady");
+            GameData.Attributes["checkBy"] = by;
+            GameData.Attributes["checkOf"] = of;
+            GameData.Attributes["checkFor"] = why;
+            GameData.Attributes["phase"] = "checkPass";
+        }
+
+        private void DoCheckPass(string id, string card)
+        {
+            if (Phase != "checkPass" || id != Attr("checkOf")) return;
+            string rule = PassRule(id), by = Attr("checkBy");
             bool evil = rule == "any" ? card == "evil" : rule == "evil";
-            var seen = Attr("know:" + holder);
-            GameData.Attributes["know:" + holder] = (seen == "" ? "" : seen + ",") + id + "=" + (evil ? "1" : "0");
-            GameData.Attributes["phase"] = "ladySeen";
+            var seen = Attr("know:" + by);
+            GameData.Attributes["know:" + by] = (seen == "" ? "" : seen + ",") + id + "=" + (evil ? "1" : "0");
+            GameData.Attributes["phase"] = "checkSeen";
         }
 
-        private void DoLadyDone(string id)
+        private void DoCheckDone(string id)
         {
-            if (Phase != "ladySeen" || id != Attr("lady")) return;
+            if (Phase != "checkSeen" || id != Attr("checkBy")) return;
+            string of = Attr("checkOf"), why = Attr("checkFor");
+            foreach (var key in new[] { "checkBy", "checkOf", "checkFor" }) GameData.Attributes.Remove(key);
+            if (why != "lady") { AfterPlotCard(); return; }
+            // The Lady of the Lake passes to the player she was turned on, and the next quest begins.
             GameData.Attributes["ladyUsed"] = string.Join(",", Attr("ladyUsed").Split(',', StringSplitOptions.RemoveEmptyEntries).Append(id));
-            GameData.Attributes["lady"] = Attr("ladyTarget");
-            GameData.Attributes.Remove("ladyTarget");
+            GameData.Attributes["lady"] = of;
             GameData.Attributes["phase"] = "team";
             BeginQuest();
+        }
+
+        // ============================ plot cards ============================
+        // The deck: (card, copies with seven or more players, copies with five or six).
+        protected static readonly (string card, int full, int small)[] PlotDeck =
+        {
+            ("leadToVictory", 2, 2), ("ambush", 2, 2), ("kingReturns", 3, 1), ("charge", 2, 1), ("restoreYourHonor", 1, 1),
+            ("areYouTheOne", 2, 0), ("showYourStrength", 1, 0), ("showYourTrueNature", 1, 0), ("weFoundYou", 1, 0),
+        };
+        private List<string> ListOf(string key) => Attr(key).Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        private void SetList(string key, IEnumerable<string> items)
+        {
+            var value = string.Join(",", items);
+            if (value == "") GameData.Attributes.Remove(key); else GameData.Attributes[key] = value;
+        }
+        /// <summary>The Plot cards a seat holds. They lie open: everyone knows who holds what.</summary>
+        protected List<string> PlotsOf(string id) => ListOf("plots:" + id);
+        protected bool Holds(string id, string card) => PlotsOf(id).Contains(card);
+        /// <summary>The cards the leader has drawn for this quest and not handed over yet.</summary>
+        protected List<string> Drawn => ListOf("plotDrawn");
+
+        // One card for five or six players, two for seven or eight, three for nine or ten. What is left in
+        // the deck is kept as a plain list: everything that came out is public, so it holds no secret.
+        private void DrawPlots()
+        {
+            int n = Occupied().Count;
+            var left = GameData.Attributes.ContainsKey("plotLeft") ? ListOf("plotLeft")
+                     : PlotDeck.SelectMany(p => Enumerable.Repeat(p.card, n <= 6 ? p.small : p.full)).ToList();
+            var drawn = new List<string>();
+            for (int i = 0; i < (n <= 6 ? 1 : n <= 8 ? 2 : 3) && left.Count > 0; i++)
+            {
+                int at = Random.Shared.Next(left.Count);
+                drawn.Add(left[at]);
+                left.RemoveAt(at);
+            }
+            GameData.Attributes["plotLeft"] = string.Join(",", left);
+            SetList("plotDrawn", drawn);
+            GameData.Attributes.Remove("plotSel");
+            if (drawn.Count > 0) GameData.Attributes["phase"] = "plot";
+        }
+
+        // The leader hands the chosen card (plotSel, else the first) to another player. A card that is
+        // kept goes to that player's open hand; one that acts at once, acts.
+        private void DoGivePlot(string id, string seat)
+        {
+            var drawn = Drawn;
+            if (Phase != "plot" || id != Leader || seat == id || !IsOccupied(seat) || drawn.Count == 0) return;
+            int at = int.TryParse(Attr("plotSel"), out var v) && v >= 0 && v < drawn.Count ? v : 0;
+            string card = drawn[at];
+            drawn.RemoveAt(at);
+            SetList("plotDrawn", drawn);
+            GameData.Attributes.Remove("plotSel");
+            GameData.Attributes["plotGiven"] = "1";
+            AppendHist($"C|{MissionNum}|{id}|{seat}|{card}");
+            switch (card)
+            {
+                case "showYourStrength": StartCheck(seat, id, card); break;      // the leader passes his loyalty card to that player
+                case "areYouTheOne": case "showYourTrueNature": Pick(seat, card); break;
+                case "restoreYourHonor":
+                    if (PickPool(seat, card).Count > 0) Pick(seat, card); else AfterPlotCard();   // nobody holds a card to take
+                    break;
+                default: SetList("plots:" + seat, PlotsOf(seat).Append(card)); AfterPlotCard(); break;
+            }
+        }
+        private void Pick(string by, string card)
+        {
+            GameData.Attributes["pickBy"] = by;
+            GameData.Attributes["pickFor"] = card;
+            GameData.Attributes["phase"] = "plotPick";
+        }
+        /// <summary>Whom the receiver of a card that acts at once may choose.</summary>
+        protected List<string> PickPool(string by, string card)
+        {
+            var occ = Occupied();
+            int i = occ.IndexOf(by);
+            return card switch
+            {
+                "areYouTheOne" => new[] { occ[(i + 1) % occ.Count], occ[(i - 1 + occ.Count) % occ.Count] }.Distinct().ToList(),   // a neighbour
+                "restoreYourHonor" => occ.Where(x => x != by && PlotsOf(x).Count > 0).ToList(),
+                _ => occ.Where(x => x != by).ToList(),
+            };
+        }
+        private void DoPlotPick(string id, string seat, string card)
+        {
+            string why = Attr("pickFor");
+            if (Phase != "plotPick" || id != Attr("pickBy") || !PickPool(id, why).Contains(seat)) return;
+            GameData.Attributes.Remove("pickBy");
+            GameData.Attributes.Remove("pickFor");
+            if (why == "areYouTheOne") StartCheck(id, seat, why);                 // the receiver looks at a neighbour's card
+            else if (why == "showYourTrueNature") StartCheck(seat, id, why);     // the receiver passes his own card to that player
+            else
+            {
+                // Restore Your Honor: one Plot card of that player's changes hands.
+                var theirs = PlotsOf(seat);
+                if (!theirs.Contains(card)) card = theirs[0];
+                theirs.Remove(card);
+                SetList("plots:" + seat, theirs);
+                SetList("plots:" + id, PlotsOf(id).Append(card));
+                AppendHist($"C|{MissionNum}|{seat}|{id}|{card}");
+                AfterPlotCard();
+            }
+        }
+        private void AfterPlotCard() => GameData.Attributes["phase"] = Drawn.Count > 0 ? "plot" : "team";
+
+        private void Discard(string id, string card)
+        {
+            var mine = PlotsOf(id);
+            mine.Remove(card);
+            SetList("plots:" + id, mine);
+            AppendHist($"U|{MissionNum}|{id}|{card}");
+        }
+
+        /// <summary>A card that was kept is played. Each has its moment.</summary>
+        private void DoUsePlot(string id, string card, string target)
+        {
+            if (!Holds(id, card)) return;
+            bool approved = Phase == "voteResult" && Attr("voteOk") == "1";
+            switch (card)
+            {
+                case "leadToVictory":
+                    // Before the leader has done anything: no card handed over, nobody on the team. One per vote.
+                    bool fresh = Attr("plotGiven") != "1" && (Phase == "plot" || (Phase == "team" && Team.Count == 0));
+                    if (!fresh || id == Leader || Attr("ltvUsed") == "1") return;
+                    Discard(id, card);
+                    GameData.Attributes["leader"] = id;
+                    GameData.Attributes["ltvUsed"] = "1";
+                    break;
+                case "kingReturns":
+                    if (!approved) return;
+                    Discard(id, card);
+                    // The approved team is turned down: in the record too, and it counts as a rejected vote.
+                    var hist = Attr("hist").Split('\n').ToList();
+                    int last = hist.FindLastIndex(l => l.StartsWith("P|"));
+                    var f = hist[last].Split('|');
+                    f[4] = "0";
+                    hist[last] = string.Join("|", f);
+                    GameData.Attributes["hist"] = string.Join("\n", hist);
+                    GameData.Attributes["voteOk"] = "0";
+                    GameData.Attributes["voteTrack"] = (VoteTrack + 1).ToString();
+                    AfterVoteResult();
+                    break;
+                case "weFoundYou":
+                    // Before anyone on the team has chosen a card.
+                    if (!(approved || (Phase == "mission" && MissionCount() == 0)) || !Team.Contains(target) || Attr("faceup") != "") return;
+                    Discard(id, card);
+                    GameData.Attributes["faceup"] = target;
+                    break;
+                case "ambush":
+                    if (Phase != "ambush" || !ListOf("ambushLeft").Contains(id) || !Team.Contains(target) || ListOf("ambushed").Contains(target)) return;
+                    Discard(id, card);
+                    Saw(id, target);
+                    SetList("ambushed", ListOf("ambushed").Append(target));
+                    DoPassAmbush(id);
+                    break;
+            }
+        }
+
+        // The cards are played, Excalibur and the Trapper have had their turn: now the Ambush cards, if anyone
+        // holds one - each holder looks at one card nobody has looked at yet, or keeps the Ambush for later.
+        private void AfterTrap()
+        {
+            var holders = Occupied().Where(x => Holds(x, "ambush")).ToList();
+            GameData.Attributes.Remove("ambushed");
+            SetList("ambushLeft", holders);
+            if (holders.Count > 0) GameData.Attributes["phase"] = "ambush"; else TurnOver();
+        }
+        private void DoPassAmbush(string id)
+        {
+            var left = ListOf("ambushLeft");
+            if (Phase != "ambush" || !left.Remove(id)) return;
+            SetList("ambushLeft", left);
+            if (left.Count == 0) TurnOver();
+        }
+        private void TurnOver()
+        {
+            string up = Attr("faceup");
+            if (up != "") AppendHist($"F|{MissionNum}|{up}|{Attr("mcard:" + up)}");
+            Resolve();
+        }
+
+        // Charge!: its holders vote first, and what they say stands; the others vote once they have.
+        protected override bool MayVote(string id)
+        {
+            var first = Occupied().Where(x => Holds(x, "charge")).ToList();
+            return first.Contains(id) ? !GameData.Attributes.ContainsKey("vote:" + id)
+                                      : first.All(x => GameData.Attributes.ContainsKey("vote:" + x));
+        }
+        // An approved team stays on the screen longer while somebody holds a card that is played at that moment.
+        protected override int VoteResultPause
+            => Attr("voteOk") == "1" && Occupied().Any(x => Holds(x, "kingReturns") || Holds(x, "weFoundYou")) ? 9000 : base.VoteResultPause;
+        protected override void AfterVoteResult()
+        {
+            GameData.Attributes.Remove("ltvUsed");               // a vote has been taken
+            if (Attr("voteOk") != "1") { GameData.Attributes.Remove("plotGiven"); GameData.Attributes.Remove("faceup"); }   // a new leader, who has done nothing yet
+            base.AfterVoteResult();
+        }
+        public override void RedactFor(GameData view, string? userId)
+        {
+            base.RedactFor(view, userId);
+            if (view.Attributes == null || GameData.Attributes.ContainsKey("over")) return;
+            // Charge!: once all its holders have voted, their votes lie open while the others vote.
+            var first = Occupied().Where(x => Holds(x, "charge")).ToList();
+            if (Phase == "vote" && first.Count > 0 && first.All(x => GameData.Attributes.ContainsKey("vote:" + x)))
+                foreach (var x in first) view.Attributes["vote:" + x] = GameData.Attributes["vote:" + x];
+            // We Found You!: that player's quest card lies face up.
+            if (GameData.Attributes.TryGetValue("mcard:" + Attr("faceup"), out var card)) view.Attributes["mcard:" + Attr("faceup")] = card;
         }
 
         // ============================ player actions ============================
@@ -446,17 +678,31 @@ namespace MG.Server.GameFlows
         [GameAction] public async Task Recruit(ExecuteActionData d)     { DoRecruit(d.Player!.Id, Attr("aim")); await Task.CompletedTask; }
         [GameAction] public async Task Assassinate(ExecuteActionData d) { DoAssassinate(d.Player!.Id); await Task.CompletedTask; }
         [GameAction] public async Task LadyLook(ExecuteActionData d)    { DoLadyLook(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
-        [GameAction] public async Task LadyPass(ExecuteActionData d)    { DoLadyPass(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
-        [GameAction] public async Task LadyDone(ExecuteActionData d)    { DoLadyDone(d.Player!.Id); await Task.CompletedTask; }
+        [GameAction] public async Task PassLoyalty(ExecuteActionData d) { DoCheckPass(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
+        [GameAction] public async Task CheckDone(ExecuteActionData d)   { DoCheckDone(d.Player!.Id); await Task.CompletedTask; }
+        [GameAction] public async Task PickPlot(ExecuteActionData d)
+        {
+            if (Phase == "plot" && d.Player!.Id == Leader) GameData.Attributes["plotSel"] = Arg(d, "card");
+            await Task.CompletedTask;
+        }
+        [GameAction] public async Task GivePlot(ExecuteActionData d)    { DoGivePlot(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task PlotPick(ExecuteActionData d)    { DoPlotPick(d.Player!.Id, Arg(d, "seat"), Arg(d, "card")); await Task.CompletedTask; }
+        [GameAction] public async Task UsePlot(ExecuteActionData d)     { DoUsePlot(d.Player!.Id, Arg(d, "card"), Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task Ambush(ExecuteActionData d)      { DoUsePlot(d.Player!.Id, "ambush", Arg(d, "seat")); await Task.CompletedTask; }
+        [GameAction] public async Task PassAmbush(ExecuteActionData d)  { DoPassAmbush(d.Player!.Id); await Task.CompletedTask; }
 
         // ============================ AI ============================
-        private bool OwnPhase(string phase) => phase is "recruit" or "assassin" or "lady" or "ladyPass" or "ladySeen" or "excalibur" or "trap";
+        private bool OwnPhase(string phase) => phase is "recruit" or "assassin" or "lady" or "checkPass" or "checkSeen" or "excalibur" or "trap" or "plot" or "plotPick" or "ambush";
 
         public override bool IsAITurn(PlayerData player) => Phase switch
         {
             "recruit" or "assassin" => MayAim(player.Id),
-            "lady" or "ladySeen" => player.Id == Attr("lady"),
-            "ladyPass" => player.Id == Attr("ladyTarget"),
+            "lady" => player.Id == Attr("lady"),
+            "checkPass" => player.Id == Attr("checkOf"),
+            "checkSeen" => player.Id == Attr("checkBy"),
+            "plot" => player.Id == Leader,
+            "plotPick" => player.Id == Attr("pickBy"),
+            "ambush" => ListOf("ambushLeft").Contains(player.Id),
             "excalibur" => player.Id == Excal,
             "trap" => player.Id == Leader,
             _ => base.IsAITurn(player),
@@ -468,6 +714,8 @@ namespace MG.Server.GameFlows
             "lady" => Occupied().Where(LadyCanLook).ToList(),
             "excalibur" => Team.Where(x => x != id).ToList(),
             "trap" => Team,
+            "plotPick" => PickPool(id, Attr("pickFor")),
+            "ambush" => Team.Where(x => !ListOf("ambushed").Contains(x)).ToList(),
             _ => Occupied().Where(x => x != id).ToList(),
         };
 
@@ -476,7 +724,7 @@ namespace MG.Server.GameFlows
             string phase = Phase;
             if (!OwnPhase(phase)) return base.PrepareAI(player);
             // Passing a loyalty card and looking at one take no thought.
-            if (!IsAITurn(player) || phase is "ladyPass" or "ladySeen") return null;
+            if (!IsAITurn(player) || phase is "checkPass" or "checkSeen") return null;
 
             var id = player.Id;
             string moment = Moment();
@@ -484,7 +732,7 @@ namespace MG.Server.GameFlows
             if (Llm.On)
             {
                 var letters = Pool(id).Select(Letter).ToList();
-                if (phase == "excalibur") letters.Add("none");
+                if (phase is "excalibur" or "ambush") letters.Add("none");
                 brief = Brief(id) + "\n\n" + (phase switch
                 {
                     "assassin" => "Three quests have succeeded. It is on you to strike: name the one player you believe is Merlin. Merlin knew who was Evil from the start - "
@@ -495,6 +743,10 @@ namespace MG.Server.GameFlows
                                  + "(a success becomes a fail and the other way round), and you alone then see the card they had played. Name that player, or \"none\" to leave the cards as they are. ",
                     "trap" => "The team has played its cards face down. As the leader you now set one played card aside: you alone will see it, and it will not count. "
                             + "Name the team member whose card you take. ",
+                    "plot" => $"A new quest begins and you, the leader, drew this plot card: {PlotEnglish(Drawn[0])} You must give it to another player. Name that player. ",
+                    "plotPick" => "You were handed this plot card: " + PlotEnglish(Attr("pickFor")) + " Name the player you choose. ",
+                    "ambush" => "The team has played its cards face down. You hold an Ambush card: you may look at one played card in secret. "
+                              + "Name the team member whose card you look at, or \"none\" to keep the Ambush for later. ",
                     _ => "You hold the Lady of the Lake. Choose one player whose loyalty card you will see in secret; the token then passes to that player. ",
                 }) + "Answer as JSON: {\"why\": one short sentence, \"target\": the letter of the player}.";
                 schema = Schema("target", new { type = "string", @enum = letters });
@@ -516,8 +768,8 @@ namespace MG.Server.GameFlows
             if (!IsAITurn(player)) return false;
 
             var id = player.Id;
-            if (phase == "ladySeen") { DoLadyDone(id); return true; }
-            if (phase == "ladyPass") { DoLadyPass(id, "good"); return true; }   // a Trickster bot shows Good; everyone else has one card
+            if (phase == "checkSeen") { DoCheckDone(id); return true; }
+            if (phase == "checkPass") { DoCheckPass(id, "good"); return true; }   // a Trickster bot shows Good; everyone else has one card
 
             var occ = Occupied();
             string? letter = thought is Thought t && t.moment == Moment() ? Word(t.answer, "target") : null;
@@ -529,6 +781,7 @@ namespace MG.Server.GameFlows
                 // No usable name. By its own rules a bot leaves Excalibur alone unless it is Evil and a coin says
                 // otherwise, and never strikes at a player it knows to be on its side.
                 if (phase == "excalibur" && (letter == "none" || !IsSpy(id) || rnd.Next(2) == 0)) { DoExcalibur(id, ""); return true; }
+                if (phase == "ambush" && (letter == "none" || pool.Count == 0)) { DoPassAmbush(id); return true; }
                 var blind = phase is "assassin" or "recruit" ? pool.Where(x => Sees(id, x) is "" or "merlin?").ToList() : pool;
                 named = blind[rnd.Next(blind.Count)];
             }
@@ -538,6 +791,9 @@ namespace MG.Server.GameFlows
                 case "recruit": DoRecruit(id, named); break;
                 case "excalibur": DoExcalibur(id, named); break;
                 case "trap": DoTrap(id, named); break;
+                case "plot": DoGivePlot(id, named); break;
+                case "plotPick": DoPlotPick(id, named, ""); break;
+                case "ambush": DoUsePlot(id, "ambush", named); break;
                 default: DoLadyLook(id, named); break;
             }
             return true;
@@ -563,12 +819,28 @@ namespace MG.Server.GameFlows
           + "The Rogues may play a Rogue card that counts as an ordinary one; a Rogue who plays it on his side's third quest and on an earlier one wins alone. "
           + "The Messengers may play a message card that counts as an ordinary one; on the fifth quest three Good messages take one fail away and two Evil messages add one. "
           + "With Excalibur, one team member may make another switch the card he played; with the Trapper, teams are one bigger and the leader sets one played card aside. "
+          + "With Plot cards, the leader of each new quest draws cards and must hand them to other players; who holds which card is public. "
+          + "Some act at once (a loyalty check, a card changing hands), some are kept and played later, one stays for the whole game. "
           + "Only the characters and modules listed for this game are in it.\n"
           + "Play like a strong human player. If you are Good: work out who is Evil from the public record and keep them off quests; a team that needs a fifth vote in a row must not be rejected. "
           + "If you are Merlin: steer Good with what you know, but never so openly that the Assassin can tell it is you. "
           + "If you are Evil: propose and vote as a Good player plausibly would, get Evil onto quests, fail quests unless there is a clear reason not to "
           + "(two fail cards on one quest give both away; when Good already has two quests you must fail), and watch for who behaves like Merlin.\n"
           + "Answer with JSON only.";
+
+        // A Plot card for the model: its name and what it does.
+        private static string PlotEnglish(string card) => card switch
+        {
+            "leadToVictory" => "\"Lead to Victory\" (kept; its holder may make himself the leader before the leader has done anything).",
+            "ambush" => "\"Ambush\" (kept; its holder may look at one played quest card in secret).",
+            "kingReturns" => "\"The King Returns\" (kept; its holder may turn down a team that was just approved, which counts as a rejected vote).",
+            "charge" => "\"Charge!\" (stays for the whole game; its holder must vote before the others, and openly).",
+            "restoreYourHonor" => "\"Restore Your Honor\" (at once: its receiver takes one plot card from another player who holds one).",
+            "areYouTheOne" => "\"Are You the One?\" (at once: its receiver is passed the loyalty card of one of his two neighbours).",
+            "showYourStrength" => "\"Show Your Strength\" (at once: the leader passes his own loyalty card to the receiver).",
+            "showYourTrueNature" => "\"Show Your True Nature\" (at once: its receiver passes his own loyalty card to a player of his choice).",
+            _ => "\"We Found You!\" (kept; its holder may make one team member play his quest card face up).",
+        };
 
         private static string EnglishName(string c) => c switch
         {
@@ -634,11 +906,13 @@ namespace MG.Server.GameFlows
                 s += " You alone were shown: " + string.Join("; ", saw.Select(x => $"on quest {x[0]} {Letter(x[1])} had played {x[2]}")) + ".";
             var lady = LadyShowed(id);
             if (lady.Count > 0)
-                s += " The Lady of the Lake showed you: " + string.Join("; ", lady.Select(x => Letter(x.id) + " passed the " + (x.evil ? "Evil" : "Good") + " card")) + ".";
+                s += " Loyalty cards you were passed: " + string.Join("; ", lady.Select(x => Letter(x.id) + " passed the " + (x.evil ? "Evil" : "Good") + " card")) + ".";
             // what everybody at the table knows
             if (Opt("lady")) s += $" The Lady of the Lake token is with {Letter(Attr("lady"))}.";
             if (Attr("revealed") != "") s += $" {Letter(Attr("revealed"))} is the Revealer and is known to all as Evil.";
             if (LancelotSwitches) s += $" Allegiance cards so far, by quest (N no change, S the Lancelots switch): {Attr("alleg")}.";
+            var held = Occupied().Where(x => PlotsOf(x).Count > 0).Select(x => $"{Letter(x)}: {string.Join(", ", PlotsOf(x))}").ToList();
+            if (held.Count > 0) s += " Plot cards held: " + string.Join("; ", held) + ".";
             var modules = Modules.Where(m => m != "msgAssassin" && m != "lady" && Opt(m)).ToList();
             if (modules.Count > 0) s += " Modules in play: " + string.Join(", ", modules) + ".";
             if (Excal != "") s += $" On this team {Letter(Excal)} carries Excalibur.";
@@ -685,6 +959,10 @@ namespace MG.Server.GameFlows
                     if (f[0] == "X")
                         s += " " + (f[3] == "" ? L($"{a.Name(f[2])} left Excalibur in its sheath.", $"{a.Name(f[2])} не стал использовать Экскалибур.", $"{a.Name(f[2])} השאיר את אקסקליבר בנדן.")
                                                : L($"{a.Name(f[2])} turned Excalibur on {a.Name(f[3])}'s card.", $"{a.Name(f[2])} применил Экскалибур к карте игрока {a.Name(f[3])}.", $"{a.Name(f[2])} הפעיל את אקסקליבר על הקלף של {a.Name(f[3])}."));
+                    if (f[0] == "F")
+                        s += " " + L($"{a.Name(f[2])} had to play face up: {CardWord(f[3])}.", $"{a.Name(f[2])} играл в открытую: «{CardWord(f[3])}».", $"{a.Name(f[2])} נאלץ לשחק בגלוי: {CardWord(f[3])}.");
+                    if (f[0] == "U")
+                        s += " " + L($"{a.Name(f[2])} played \"{PlotName(f[3])}\".", $"{a.Name(f[2])} сыграл «{PlotName(f[3])}».", $"{a.Name(f[2])} שיחק \"{PlotName(f[3])}\".");
                     if (f[0] == "T")
                         s += " " + L($"The leader set {a.Name(f[3])}'s card aside.", $"Лидер отложил карту игрока {a.Name(f[3])}.", $"המנהיג הניח בצד את הקלף של {a.Name(f[3])}.");
                 }
@@ -808,6 +1086,7 @@ namespace MG.Server.GameFlows
                 "evilM" => L("Evil Messenger", "Злой Гонец", "השליח הרשע"),
                 "msgAssassin" => L("Assassin may name the Messengers", "Убийца может назвать Гонцов", "המתנקש יכול לנקוב בשליחים"),
                 "excalibur" => L("Excalibur", "Экскалибур", "אקסקליבר"),
+                "plot" => L("Plot cards", "Карты сюжета", "קלפי עלילה"),
                 "trapper" => L("The Trapper", "Ловец", "הלוכד"),
                 "minion" => L("Minion of Mordred", "Приспешник Мордреда", "משרת של מורדרד"),
                 "lady" => L("Lady of the Lake", "Владычица Озера", "גבירת האגם"),
@@ -866,6 +1145,9 @@ namespace MG.Server.GameFlows
                 "excalibur" => L("The leader gives Excalibur to a team member. Once the cards are played, its holder may make one other member's card its opposite, and sees what it was.",
                     "Лидер отдаёт Экскалибур участнику команды. Когда карты сыграны, его владелец может превратить карту одного из остальных в противоположную — и увидеть, какой она была.",
                     "המנהיג נותן את אקסקליבר לחבר צוות. אחרי שהקלפים שוחקו, המחזיק בו יכול להפוך קלף של חבר צוות אחר לקלף ההפוך, ולראות מה הוא היה."),
+                "plot" => L("As each quest begins its leader draws Plot cards and hands them to other players. Some act at once, some are kept for the right moment; everyone sees who holds what.",
+                    "В начале каждого квеста лидер тянет карты сюжета и раздаёт их другим игрокам. Одни действуют сразу, другие хранятся до нужного момента; все видят, у кого какая карта.",
+                    "בתחילת כל מסע המנהיג שולף קלפי עלילה ומחלק אותם לשחקנים אחרים. חלקם פועלים מיד וחלקם נשמרים לרגע המתאים; כולם רואים מי מחזיק במה."),
                 "trapper" => L("Teams are one player bigger. Once the cards are played, the leader looks at one of them and sets it aside: it does not count.",
                     "Команды на одного игрока больше. Когда карты сыграны, лидер смотрит одну из них и откладывает её: она не считается.",
                     "הצוותים גדולים בשחקן אחד. אחרי שהקלפים שוחקו, המנהיג מסתכל באחד מהם ומניח אותו בצד: הוא אינו נספר."),
@@ -876,6 +1158,30 @@ namespace MG.Server.GameFlows
                 _ => L("You are Good. Find the agents of Evil by their votes and quests. Three successful quests win, if Merlin stays hidden.",
                        "Вы на стороне Добра. Вычислите агентов Зла по голосам и квестам. Три успешных квеста приносят победу, если Мерлин останется нераскрытым.",
                        "אתה בצד הטוב. זהה את סוכני הרשע לפי ההצבעות והמסעות. שלושה מסעות מוצלחים מביאים ניצחון, אם מרלין נשאר חסוי."),
+            };
+            private string PlotName(string card) => card switch
+            {
+                "leadToVictory" => L("Lead to Victory", "Веди к победе", "הובל לניצחון"),
+                "ambush" => L("Ambush", "Засада", "מארב"),
+                "kingReturns" => L("The King Returns", "Король возвращается", "המלך חוזר"),
+                "charge" => L("Charge!", "В атаку!", "הסתערות!"),
+                "restoreYourHonor" => L("Restore Your Honor", "Верни свою честь", "השב את כבודך"),
+                "areYouTheOne" => L("Are You the One?", "Ты ли это?", "האם זה אתה?"),
+                "showYourStrength" => L("Show Your Strength", "Покажи свою силу", "הראה את כוחך"),
+                "showYourTrueNature" => L("Show Your True Nature", "Покажи своё истинное лицо", "הראה את טבעך האמיתי"),
+                _ => L("We Found You!", "Мы тебя нашли!", "מצאנו אותך!"),
+            };
+            private string PlotText(string card) => card switch
+            {
+                "leadToVictory" => L("Kept. Its holder may make himself the leader - before the leader has done anything.", "Хранится. Владелец может сам стать лидером — пока лидер ещё ничего не сделал.", "נשמר. המחזיק יכול להפוך למנהיג - לפני שהמנהיג עשה משהו."),
+                "ambush" => L("Kept. Once the quest cards are played, its holder may look at one of them in secret.", "Хранится. Когда карты квеста сыграны, владелец может тайно посмотреть одну из них.", "נשמר. אחרי שקלפי המסע שוחקו, המחזיק יכול להציץ בסתר באחד מהם."),
+                "kingReturns" => L("Kept. Its holder may turn down a team that was just approved. It counts as a rejected vote.", "Хранится. Владелец может отклонить только что одобренную команду. Это считается отклонённым голосованием.", "נשמר. המחזיק יכול לדחות צוות שזה עתה אושר. זה נחשב כהצבעה שנדחתה."),
+                "charge" => L("For the whole game: its holder votes before the others, and openly.", "На всю игру: владелец голосует раньше остальных и в открытую.", "לכל המשחק: המחזיק מצביע לפני האחרים, ובגלוי."),
+                "restoreYourHonor" => L("At once: whoever gets it takes one Plot card from another player.", "Сразу: получивший забирает одну карту сюжета у другого игрока.", "מיד: מי שמקבל לוקח קלף עלילה אחד משחקן אחר."),
+                "areYouTheOne" => L("At once: whoever gets it is passed the loyalty card of one of his two neighbours.", "Сразу: получивший смотрит карту верности одного из двух соседей.", "מיד: מי שמקבל רואה את קלף הנאמנות של אחד משני שכניו."),
+                "showYourStrength" => L("At once: the leader passes his own loyalty card to whoever gets it.", "Сразу: лидер передаёт получившему свою карту верности.", "מיד: המנהיג מעביר את קלף הנאמנות שלו למי שמקבל."),
+                "showYourTrueNature" => L("At once: whoever gets it passes his own loyalty card to a player of his choice.", "Сразу: получивший передаёт свою карту верности игроку по своему выбору.", "מיד: מי שמקבל מעביר את קלף הנאמנות שלו לשחקן שיבחר."),
+                _ => L("Kept. Before the team plays, its holder may make one member play his quest card face up.", "Хранится. Пока команда не сыграла, владелец может заставить одного участника сыграть карту квеста в открытую.", "נשמר. לפני שהצוות משחק, המחזיק יכול לחייב חבר צוות אחד לשחק את קלף המסע שלו בגלוי."),
             };
             private string Side(bool evil) => evil ? L("Evil", "Зло", "רשע") : L("Good", "Добро", "טוב");
 
@@ -904,7 +1210,7 @@ namespace MG.Server.GameFlows
                 Box("lancelotG", CharName("lancelotG"), true);
                 Box("junior", CharName("juniorM"), true);
                 Told(L("The first leader", "Первый лидер", "המנהיג הראשון"), a.ClericShown(me));
-                Told(L("The Lady of the Lake showed you", "Владычица Озера показала вам", "גבירת האגם הראתה לך"), a.LadyShowed(me));
+                Told(L("Loyalty cards you were passed", "Карты верности, которые вам передали", "קלפי נאמנות שהועברו אליך"), a.LadyShowed(me));
                 return k;
             }
 
@@ -946,6 +1252,19 @@ namespace MG.Server.GameFlows
                 h.Insert(2, Allegiance());
                 if (a.Opt("lady"))
                     h.Add(UiNode.T("rs-hint", CharName("lady") + ": " + a.Name(a.Attr("lady"))));
+                h.Add(PlotsOnTable());
+                h.Add(PlotActions());
+                var chargers = occ.Where(x => a.Holds(x, "charge")).ToList();
+                if (a.Phase == "vote" && chargers.Count > 0)
+                {
+                    // their votes are shown once all of them have voted
+                    bool open = chargers.All(x => a.GameData.Attributes.ContainsKey("vote:" + x));
+                    h.Add(UiNode.T("rs-hint", PlotName("charge") + " " + string.Join(", ", chargers.Select(x => a.Name(x) + " — "
+                        + (!open ? L("votes first", "голосует первым", "מצביע ראשון") : a.Attr("vote:" + x) == "approve" ? L("Approve", "За", "בעד") : L("Reject", "Против", "נגד"))))));
+                }
+                if (a.Attr("faceup") != "")
+                    h.Add(UiNode.T("rs-hint rs-red", PlotName("weFoundYou") + " " + a.Name(a.Attr("faceup"))
+                        + (a.GameData.Attributes.TryGetValue("mcard:" + a.Attr("faceup"), out var shown) ? ": " + CardWord(shown) : "")));
                 if (a.Excal != "")
                     h.Add(UiNode.T("rs-hint", CharName("excalibur") + ": " + a.Name(a.Excal)));
                 if (a.Watched != "")
@@ -953,6 +1272,42 @@ namespace MG.Server.GameFlows
                 if (a.Attr("revealed") != "")
                     h.Add(UiNode.T("rs-hint rs-red", CharName("revealer") + ": " + a.Name(a.Attr("revealed"))));
                 return h;
+            }
+
+            // Who holds which Plot card: open to everyone.
+            private UiNode? PlotsOnTable()
+            {
+                var holders = occ.Where(x => a.PlotsOf(x).Count > 0).ToList();
+                if (holders.Count == 0) return null;
+                var box = B("rs-plots");
+                foreach (var x in holders)
+                    box.Add(B("rs-plot-row", null, UiNode.T("rs-seat-n", a.Name(x)),
+                        B("rs-opts", null, a.PlotsOf(x).Select(c => (UiNode?)UiNode.T("rs-opt fixed on plot", PlotName(c))).ToArray())));
+                return box;
+            }
+
+            // The kept cards this player may play at this very moment.
+            private UiNode? PlotActions()
+            {
+                if (me == null) return null;
+                var mine = a.PlotsOf(me);
+                bool approved = a.Phase == "voteResult" && a.Attr("voteOk") == "1";
+                var box = B("rs-gives");
+                UiNode Use(string card, string text, string? seat = null)
+                {
+                    var args = new Dictionary<string, string> { { "card", card } };
+                    if (seat != null) args["seat"] = seat;
+                    return Btn("rs-opt plot use", text, nameof(AvalonGameFlow.UsePlot), args);
+                }
+                if (mine.Contains("leadToVictory") && me != a.Leader && a.Attr("ltvUsed") != "1" && a.Attr("plotGiven") != "1"
+                    && (a.Phase == "plot" || (a.Phase == "team" && a.Team.Count == 0)))
+                    box.Add(Use("leadToVictory", PlotName("leadToVictory") + ": " + L("become the leader", "стать лидером", "להפוך למנהיג")));
+                if (mine.Contains("kingReturns") && approved)
+                    box.Add(Use("kingReturns", PlotName("kingReturns") + ": " + L("turn this team down", "отклонить эту команду", "לדחות את הצוות הזה")));
+                if (mine.Contains("weFoundYou") && a.Attr("faceup") == "" && (approved || (a.Phase == "mission" && a.MissionCount() == 0)))
+                    box.Add(B("rs-give", null, Label(PlotName("weFoundYou") + ": " + L("who plays face up?", "кто играет в открытую?", "מי משחק בגלוי?")),
+                        B("rs-opts", null, a.Team.Select(x => (UiNode?)Use("weFoundYou", a.Name(x), x)).ToArray())));
+                return box.Children == null || box.Children.Count == 0 ? null : box;
             }
 
             // ---- the waiting room: the host chooses the characters ----
@@ -1006,11 +1361,14 @@ namespace MG.Server.GameFlows
             protected override List<UiNode?>? PhaseScreen(string phase) => phase switch
             {
                 "recruit" or "assassin" => Strike(phase == "recruit"),
+                "plot" => PlotScreen(),
+                "plotPick" => PlotPickScreen(),
+                "ambush" => AmbushScreen(),
                 "excalibur" => ExcaliburScreen(),
                 "trap" => TrapScreen(),
                 "lady" => Lady(),
-                "ladyPass" => LadyPass(),
-                "ladySeen" => LadySeen(),
+                "checkPass" => CheckPass(),
+                "checkSeen" => CheckSeen(),
                 _ => null,
             };
 
@@ -1108,63 +1466,135 @@ namespace MG.Server.GameFlows
                 return s;
             }
 
+            // A loyalty check, whatever it is for: the Lady of the Lake or a Plot card.
+            private string CheckTitle() => a.Attr("checkFor") == "lady" ? CharName("lady") : PlotName(a.Attr("checkFor"));
+
             // The examined player passes a loyalty card. Nearly everyone has one card to pass; the screen is the same for all.
-            private List<UiNode?> LadyPass()
+            private List<UiNode?> CheckPass()
             {
-                string holder = a.Attr("lady"), target = a.Attr("ladyTarget");
-                if (me != target)
+                string by = a.Attr("checkBy"), of = a.Attr("checkOf");
+                if (me != of)
                     return new List<UiNode?>
                     {
                         Top(),
-                        B("rs-center", null, Label(CharName("lady")),
-                            B("rs-row", null, Player(holder, "leader"), Player(target, "on")),
-                            UiNode.T("rs-p", me == holder
-                                ? L($"Waiting for {a.Name(target)} to pass you a loyalty card.", $"Ждём, пока {a.Name(target)} передаст вам карту верности.", $"ממתינים ש-{a.Name(target)} יעביר לך קלף נאמנות.")
-                                : L($"{a.Name(holder)} is examining {a.Name(target)}'s loyalty. The token passes to {a.Name(target)}.",
-                                    $"{a.Name(holder)} проверяет сторону игрока {a.Name(target)}. Жетон переходит к {a.Name(target)}.",
-                                    $"{a.Name(holder)} בודק את הנאמנות של {a.Name(target)}. האסימון עובר אל {a.Name(target)}."))),
+                        B("rs-center", null, Label(CheckTitle()),
+                            B("rs-row", null, Player(by, "leader"), Player(of, "on")),
+                            UiNode.T("rs-p", me == by
+                                ? L($"Waiting for {a.Name(of)} to pass you a loyalty card.", $"Ждём, пока {a.Name(of)} передаст вам карту верности.", $"ממתינים ש-{a.Name(of)} יעביר לך קלף נאמנות.")
+                                : L($"{a.Name(of)} passes a loyalty card to {a.Name(by)}, for his eyes only.",
+                                    $"{a.Name(of)} передаёт карту верности игроку {a.Name(by)} — только для него.",
+                                    $"{a.Name(of)} מעביר קלף נאמנות אל {a.Name(by)}, לעיניו בלבד."))),
                     };
-                string rule = a.PassRule(target);
+                string rule = a.PassRule(of);
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-vote", null, Label(CharName("lady")),
+                    B("rs-vote", null, Label(CheckTitle()),
                         UiNode.T("rs-h1", L("Pass your loyalty card", "Передайте карту верности", "העבר את קלף הנאמנות שלך")),
-                        UiNode.T("rs-p", L($"Only {a.Name(holder)} will see it.", $"Её увидит только {a.Name(holder)}.", $"רק {a.Name(holder)} יראה אותו."))),
+                        UiNode.T("rs-p", L($"Only {a.Name(by)} will see it.", $"Её увидит только {a.Name(by)}.", $"רק {a.Name(by)} יראה אותו."))),
                     B("rs-pair cards", null,
-                        Tile("yes", "res", Side(false), nameof(AvalonGameFlow.LadyPass), "card", "good", false, false, rule == "evil"),
-                        Tile("no", "spy", Side(true), nameof(AvalonGameFlow.LadyPass), "card", "evil", false, false, rule == "good")),
+                        Tile("yes", "res", Side(false), nameof(AvalonGameFlow.PassLoyalty), "card", "good", false, false, rule == "evil"),
+                        Tile("no", "spy", Side(true), nameof(AvalonGameFlow.PassLoyalty), "card", "evil", false, false, rule == "good")),
                     UiNode.T("rs-foot-note", rule == "any" ? L("The Trickster chooses which card to pass.", "Плут сам выбирает, какую карту передать.", "התחמן בוחר איזה קלף להעביר.")
-                        : a.Char(target) == "troublemaker" ? L("The Troublemaker must pass the Evil card.", "Смутьян обязан передать карту Зла.", "עושה הצרות חייב להעביר את קלף הרשע.")
+                        : a.Char(of) == "troublemaker" ? L("The Troublemaker must pass the Evil card.", "Смутьян обязан передать карту Зла.", "עושה הצרות חייב להעביר את קלף הרשע.")
                         : L("You pass the card of your side.", "Вы передаёте карту своей стороны.", "אתה מעביר את הקלף של הצד שלך.")),
                 };
             }
 
-            private List<UiNode?> LadySeen()
+            private List<UiNode?> CheckSeen()
             {
-                string holder = a.Attr("lady"), target = a.Attr("ladyTarget");
-                if (me != holder)
+                string by = a.Attr("checkBy"), of = a.Attr("checkOf");
+                if (me != by)
                     return new List<UiNode?>
                     {
                         Top(),
-                        B("rs-center", null, Label(CharName("lady")),
-                            B("rs-row", null, Player(holder, "leader"), Player(target, "on")),
-                            UiNode.T("rs-p", L($"{a.Name(holder)} is looking at {a.Name(target)}'s loyalty card. The token passes to {a.Name(target)}.",
-                                               $"{a.Name(holder)} смотрит карту верности игрока {a.Name(target)}. Жетон переходит к {a.Name(target)}.",
-                                               $"{a.Name(holder)} מסתכל בקלף הנאמנות של {a.Name(target)}. האסימון עובר אל {a.Name(target)}."))),
+                        B("rs-center", null, Label(CheckTitle()),
+                            B("rs-row", null, Player(by, "leader"), Player(of, "on")),
+                            UiNode.T("rs-p", L($"{a.Name(by)} is looking at {a.Name(of)}'s loyalty card.",
+                                               $"{a.Name(by)} смотрит карту верности игрока {a.Name(of)}.",
+                                               $"{a.Name(by)} מסתכל בקלף הנאמנות של {a.Name(of)}.")
+                                + (a.Attr("checkFor") == "lady" ? " " + L($"The token passes to {a.Name(of)}.", $"Жетон переходит к {a.Name(of)}.", $"האסימון עובר אל {a.Name(of)}.") : ""))),
                     };
-                bool evil = a.LadyShowed(holder).Last().evil;
+                bool evil = a.LadyShowed(by).Last().evil;
                 string colour = evil ? "rs-red" : "rs-teal";
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-center rs-pop-in", null, Label(CharName("lady")),
-                        Player(target),
+                    B("rs-center rs-pop-in", null, Label(CheckTitle()),
+                        Player(of),
                         Ic(evil ? "spy" : "res", "rs-seal " + colour),
                         UiNode.T("rs-big " + colour, Side(evil)),
                         UiNode.T("rs-p", L("Only you see this. You may tell the table whatever you like.", "Это видите только вы. Остальным можете сказать что угодно.", "רק אתה רואה את זה. לשולחן אתה יכול לומר מה שתרצה.")),
-                        Btn("rs-btn narrow", L("Continue", "Продолжить", "המשך"), nameof(AvalonGameFlow.LadyDone))),
+                        Btn("rs-btn narrow", L("Continue", "Продолжить", "המשך"), nameof(AvalonGameFlow.CheckDone))),
                 };
+            }
+
+            // A quest begins: the leader hands out the Plot cards drawn for it, one at a time, to other players.
+            private List<UiNode?> PlotScreen()
+            {
+                var drawn = a.Drawn;
+                bool mine = me == a.Leader;
+                int sel = int.TryParse(a.Attr("plotSel"), out var v) && v >= 0 && v < drawn.Count ? v : 0;
+                var cards = B("rs-cards");
+                for (int i = 0; i < drawn.Count; i++)
+                {
+                    var card = mine && drawn.Count > 1 ? Btn("rs-card" + (i == sel ? " on" : ""), "", nameof(AvalonGameFlow.PickPlot), new() { { "card", i.ToString() } }) : B("rs-card" + (i == sel && mine ? " on" : ""));
+                    card.Text = null;
+                    cards.Add(card.Add(UiNode.T("rs-card-n", PlotName(drawn[i])), UiNode.T("rs-t", PlotText(drawn[i]))));
+                }
+                var s = Header();
+                s.Add(cards);
+                s.Add(Ring(id => Player(id, id == a.Leader ? "leader" : "", id == a.Leader, null, mine && id != me ? nameof(AvalonGameFlow.GivePlot) : null),
+                    B("rs-core", null, UiNode.T("rs-h2", CharName("plot")), UiNode.T("rs-num", drawn.Count.ToString()))));
+                s.Add(B("rs-status", mine
+                    ? L($"Give \"{PlotName(drawn[sel])}\" to another player: tap them.", $"Отдайте «{PlotName(drawn[sel])}» другому игроку: нажмите на него.", $"תן את \"{PlotName(drawn[sel])}\" לשחקן אחר: הקש עליו.")
+                    : L($"{a.Name(a.Leader)} is handing out the Plot cards.", $"{a.Name(a.Leader)} раздаёт карты сюжета.", $"{a.Name(a.Leader)} מחלק את קלפי העלילה.")));
+                return s;
+            }
+
+            // A card that acts at once, and its receiver has a choice to make.
+            private List<UiNode?> PlotPickScreen()
+            {
+                string by = a.Attr("pickBy"), card = a.Attr("pickFor");
+                var s = Header();
+                var box = B("rs-vote rs-pick", null, Label(PlotName(card)), UiNode.T("rs-p", PlotText(card)));
+                if (me != by)
+                    box.Add(B("rs-row", null, Player(by, "leader")), UiNode.T("rs-p", L($"{a.Name(by)} is choosing.", $"{a.Name(by)} выбирает.", $"{a.Name(by)} בוחר.")));
+                else if (card == "restoreYourHonor")
+                    foreach (var x in a.PickPool(by, card))
+                        box.Add(B("rs-give", null, Label(a.Name(x)), B("rs-opts", null, a.PlotsOf(x).Select(c =>
+                            (UiNode?)Btn("rs-opt plot use", PlotName(c), nameof(AvalonGameFlow.PlotPick), new() { { "seat", x }, { "card", c } })).ToArray())));
+                else
+                    box.Add(B("rs-row", null, a.PickPool(by, card).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.PlotPick))).ToArray()));
+                s.Add(box);
+                return s;
+            }
+
+            // The cards lie face down, and whoever holds an Ambush may look at one of them.
+            private List<UiNode?> AmbushScreen()
+            {
+                var left = a.Attr("ambushLeft").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                var seen = a.Attr("ambushed").Split(',', StringSplitOptions.RemoveEmptyEntries);
+                var s = Header();
+                if (me == null || !left.Contains(me))
+                {
+                    s.Add(B("rs-vote", null, Label(PlotName("ambush")), B("rs-row", null, left.Select(x => (UiNode?)Player(x, "leader")).ToArray()),
+                        UiNode.T("rs-p", L("An Ambush may be sprung on one of the played cards.", "На одну из сыгранных карт может быть устроена засада.", "ייתכן מארב על אחד הקלפים ששוחקו."))));
+                    return s;
+                }
+                s.Add(B("rs-vote rs-excal", null, Label(PlotName("ambush")),
+                    UiNode.T("rs-h1", L("Look at a card?", "Посмотреть карту?", "להציץ בקלף?")),
+                    UiNode.T("rs-p", PlotText("ambush")),
+                    B("rs-row", null, a.Team.Where(x => !seen.Contains(x)).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Ambush))).ToArray())));
+                s.Add(Btn("rs-btn", L("Keep the Ambush for later", "Приберечь засаду", "לשמור את המארב להמשך"), nameof(AvalonGameFlow.PassAmbush)));
+                return s;
+            }
+
+            protected override List<UiNode?> VoteResult()
+            {
+                var s = base.VoteResult();
+                s.Add(PlotActions());
+                return s;
             }
 
             // ---- the end: who won, and who was who ----

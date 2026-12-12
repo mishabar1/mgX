@@ -96,7 +96,8 @@ A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) i
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`), the
 Assassin's last word, the Lady of the Lake, and characters that bend the rules (who must fail, who lies when
 checked, who changes sides) and modules that change the quest itself (more kinds of quest card, Excalibur,
-the Trapper, the Watch token). The flow overrides the rule hooks: `AfterRolesDealt`, `Cards` (what a seat may
+the Trapper, the Watch token, the Plot cards). The flow overrides the rule hooks: `AfterRolesDealt`, `QuestBegins`
+(what happens before a quest's team is built), `MayVote` (who votes when), `Cards` (what a seat may
 play), `TeamNeed` / `TeamReady` (the team's size, and what the leader settles before the vote), `CardsAreIn`
 (steps between the last card and the result), `PlayedCards` / `Outcome` (which cards count and what they add up
 to), `EndWith`, `AfterMissionResult`, `RoleBrief`, `SeatSecretKeys`; the header of `AvalonGameFlow.cs` lists its state; its screen (`AvalonUi : Ui`) overrides the
