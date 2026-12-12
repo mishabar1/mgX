@@ -24,7 +24,7 @@ namespace MG.Server.GameFlows
     // screen is built for them, in their language, by Screen2D.
     public class ResistanceGameFlow : BaseGameFlow
     {
-        private const int MAXSEATS = 10;
+        protected const int MAXSEATS = 10;
         public override int MinPlayers => 5;
 
         // ===================== SECRECY =====================
@@ -33,11 +33,13 @@ namespace MG.Server.GameFlows
         public override bool HasHiddenInfo => true;
 
         /// <summary>Per-seat secrets: your own role is yours to see; nobody else's is.</summary>
-        private static readonly string[] SeatSecrets =
+        protected static readonly string[] SeatSecrets =
         {
             "role:",   // "spy" | "resistance"
             "mcard:",  // mission success/sabotage card; only the FAIL COUNT is ever public
         };
+
+        protected virtual string[] SeatSecretKeys => SeatSecrets;
 
         public override void RedactFor(GameData view, string? userId)
         {
@@ -46,7 +48,7 @@ namespace MG.Server.GameFlows
                 || view.Attributes?.GetValueOrDefault("over") == "1") return;
 
             var mine = SeatIdsOf(view, userId);
-            RedactOtherSeatKeys(view, SeatSecrets, mine);
+            RedactOtherSeatKeys(view, SeatSecretKeys, mine);
             // The votes on a team are opened together: while the table is still voting, nobody
             // sees how anyone else voted. After that they are public.
             if (view.Attributes?.GetValueOrDefault("phase") == "vote")
@@ -58,15 +60,15 @@ namespace MG.Server.GameFlows
             gameData.GameType = GameTypeEnum.RESISTANCE;
         }
 
-        private static string Arg(ExecuteActionData d, string key)
+        protected static string Arg(ExecuteActionData d, string key)
             => d.args != null && d.args.TryGetValue(key, out var v) ? v : "";
 
         // ============================ rules tables ============================
         // Spies by total player count (5..10): 2,2,3,3,3,4.
-        private static int SpyCount(int n) => n switch { 5 => 2, 6 => 2, 7 => 3, 8 => 3, 9 => 3, 10 => 4, _ => Math.Max(1, n / 3) };
+        protected static int SpyCount(int n) => n switch { 5 => 2, 6 => 2, 7 => 3, 8 => 3, 9 => 3, 10 => 4, _ => Math.Max(1, n / 3) };
 
         // Team size per mission (1..5), indexed by player count. Rows from the rulebook table.
-        private static readonly Dictionary<int, int[]> TEAM = new()
+        protected static readonly Dictionary<int, int[]> TEAM = new()
         {
             { 5,  new[] { 2, 3, 2, 3, 3 } },
             { 6,  new[] { 2, 3, 4, 3, 4 } },
@@ -75,13 +77,13 @@ namespace MG.Server.GameFlows
             { 9,  new[] { 3, 4, 4, 5, 5 } },
             { 10, new[] { 3, 4, 4, 5, 5 } },
         };
-        private static int TeamSize(int n, int mission)
+        protected static int TeamSize(int n, int mission)
         {
             var row = TEAM.TryGetValue(n, out var r) ? r : TEAM[Math.Clamp(n, 5, 10)];
             return row[Math.Clamp(mission, 1, 5) - 1];
         }
         // Mission 4 in games of 7+ needs TWO sabotages to fail.
-        private static int FailsNeeded(int n, int mission) => (mission == 4 && n >= 7) ? 2 : 1;
+        protected static int FailsNeeded(int n, int mission) => (mission == 4 && n >= 7) ? 2 : 1;
 
         // ============================ lifecycle ============================
         protected override Task Create()
@@ -122,8 +124,12 @@ namespace MG.Server.GameFlows
             GameData.Attributes["leader"] = seats[rnd.Next(n)];
             GameData.Attributes["phase"] = "reveal";
             ClearRoundState();
+            AfterRolesDealt(seats, rnd);
             return Task.CompletedTask;
         }
+
+        /// <summary>For a game built on this one: deal its own characters on top of the two sides.</summary>
+        protected virtual void AfterRolesDealt(List<string> seats, Random rnd) { }
 
         protected override Task EndGame() => Task.CompletedTask;
         protected override Task<bool> IsEndGame() => Task.FromResult(GameData.Attributes.ContainsKey("over"));
@@ -163,11 +169,11 @@ namespace MG.Server.GameFlows
         }
 
         /// <summary>What a bot thought, and the moment of the game it thought it about.</summary>
-        private sealed record Thought(string moment, JsonElement? answer);
+        protected sealed record Thought(string moment, JsonElement? answer);
 
         // The moment a decision belongs to. If the game has moved on while the bot was thinking,
         // the thought is dropped.
-        private string Moment() => $"{Phase}|{MissionNum}|{VoteTrack}|{Leader}|{Attr("team")}|{Attr("hist").Length}";
+        protected string Moment() => $"{Phase}|{MissionNum}|{VoteTrack}|{Leader}|{Attr("team")}|{Attr("hist").Length}";
 
         protected override Func<Task<object?>>? PrepareAI(PlayerData player)
         {
@@ -207,7 +213,7 @@ namespace MG.Server.GameFlows
             return async () =>
             {
                 var clock = Stopwatch.StartNew();
-                JsonElement? answer = question == null ? null : await Llm.Ask("resistance." + phase, Rules, brief, schema!);
+                JsonElement? answer = question == null ? null : await Llm.Ask(AiTask + "." + phase, AiRules, brief, schema!);
                 if (clock.ElapsedMilliseconds < pause) await Task.Delay(pause - (int)clock.ElapsedMilliseconds);
                 return new Thought(moment, answer);
             };
@@ -239,7 +245,9 @@ namespace MG.Server.GameFlows
         }
 
         // ---- what the model is told ----
-        private const string Rules =
+        protected virtual string AiTask => "resistance";
+        protected virtual string AiRules => Rules;
+        protected const string Rules =
             "You are one of the players in a game of The Resistance, a hidden-role board game. You play to win for your own side.\n"
           + "The game: some players are secretly spies, the rest are loyal to the Resistance. Spies know each other; a loyal player knows only their own role.\n"
           + "There are up to five missions. Each round the leader proposes a team of the required size, then everyone votes on it at once: "
@@ -254,7 +262,7 @@ namespace MG.Server.GameFlows
           + "When the Resistance already has two missions you must sabotage, or the game is lost.\n"
           + "Answer with JSON only.";
 
-        private static object Schema(string field, object type) => new
+        protected static object Schema(string field, object type) => new
         {
             type = "object",
             properties = new Dictionary<string, object> { { "why", new { type = "string" } }, { field, type } },
@@ -263,10 +271,10 @@ namespace MG.Server.GameFlows
         };
 
         // Players are named to the model by a letter, in seating order: names can repeat or be odd.
-        private string Letter(string id) => ((char)('A' + Math.Max(0, Occupied().IndexOf(id)))).ToString();
+        protected string Letter(string id) => ((char)('A' + Math.Max(0, Occupied().IndexOf(id)))).ToString();
 
         /// <summary>Everything this seat knows: its role, and the public record of the game so far.</summary>
-        private string Brief(string id)
+        protected virtual string Brief(string id)
         {
             var occ = Occupied();
             int n = occ.Count;
@@ -302,11 +310,11 @@ namespace MG.Server.GameFlows
         }
 
         // ---- reading the model's answer; anything unusable is null and the rules decide ----
-        private static string? Word(JsonElement? answer, string field)
+        protected static string? Word(JsonElement? answer, string field)
             => answer is JsonElement a && a.ValueKind == JsonValueKind.Object
                && a.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-        private List<string>? TeamFrom(JsonElement? answer)
+        protected List<string>? TeamFrom(JsonElement? answer)
         {
             if (answer is not JsonElement a || a.ValueKind != JsonValueKind.Object
                 || !a.TryGetProperty("team", out var list) || list.ValueKind != JsonValueKind.Array) return null;
@@ -322,7 +330,7 @@ namespace MG.Server.GameFlows
         // Leader picks a team of the required size, always including self. A SPY leader fills at
         // random (guaranteeing a spy on the mission). A RESISTANCE leader prefers the least-suspected
         // players (those not seen on a failed mission).
-        private List<string> AiPickTeam(string leaderId, Random rnd)
+        protected List<string> AiPickTeam(string leaderId, Random rnd)
         {
             int size = TeamSize(Occupied().Count, MissionNum);
             var chosen = new List<string> { leaderId };
@@ -334,7 +342,7 @@ namespace MG.Server.GameFlows
             return chosen;
         }
 
-        private bool AiVoteApprove(string id, Random rnd)
+        protected bool AiVoteApprove(string id, Random rnd)
         {
             bool isSpy = IsSpy(id);
             var team = Team;
@@ -356,7 +364,7 @@ namespace MG.Server.GameFlows
             return rnd.NextDouble() < 0.75;
         }
 
-        private bool AiSabotage(string id, Random rnd)
+        protected bool AiSabotage(string id, Random rnd)
         {
             if (!IsSpy(id)) return false;                 // resistance can never sabotage
             double p = MissionNum == 1 ? 0.5 : 0.8;       // vary behaviour a little across rounds
@@ -364,7 +372,7 @@ namespace MG.Server.GameFlows
         }
 
         // ============================ state mutation / rules ============================
-        private void DoAck(string id)
+        protected void DoAck(string id)
         {
             if (Phase != "reveal" || !IsOccupied(id)) return;
             GameData.Attributes["ack:" + id] = "1";
@@ -373,7 +381,7 @@ namespace MG.Server.GameFlows
         }
 
         // The leader builds the team one player at a time, and the whole table watches it form.
-        private void DoToggleTeam(string leaderId, string seatId)
+        protected void DoToggleTeam(string leaderId, string seatId)
         {
             if (Phase != "team" || leaderId != Leader || !IsOccupied(seatId)) return;
             var team = Team;
@@ -385,7 +393,7 @@ namespace MG.Server.GameFlows
             GameData.Attributes["team"] = string.Join(",", team);
         }
 
-        private void DoPropose(string leaderId)
+        protected void DoPropose(string leaderId)
         {
             if (Phase != "team" || leaderId != Leader) return;
             if (Team.Count != TeamSize(Occupied().Count, MissionNum)) return;   // not complete yet
@@ -394,7 +402,7 @@ namespace MG.Server.GameFlows
         }
 
         // A vote can be changed until the last one is in; then all of them are shown at once.
-        private void DoVote(string id, bool approve)
+        protected void DoVote(string id, bool approve)
         {
             if (Phase != "vote" || !IsOccupied(id)) return;
             GameData.Attributes["vote:" + id] = approve ? "approve" : "reject";
@@ -410,7 +418,7 @@ namespace MG.Server.GameFlows
             ShowThen("voteResult", VoteResultMs);
         }
 
-        private void AfterVoteResult()
+        protected virtual void AfterVoteResult()
         {
             var occ = Occupied();
             if (Attr("voteOk") == "1")
@@ -427,7 +435,7 @@ namespace MG.Server.GameFlows
             GameData.Attributes["phase"] = "team";
         }
 
-        private void DoMission(string id, bool fail)
+        protected void DoMission(string id, bool fail)
         {
             if (Phase != "mission" || !Team.Contains(id)) return;
             if (GameData.Attributes.ContainsKey("mcard:" + id)) return;
@@ -452,7 +460,7 @@ namespace MG.Server.GameFlows
             ShowThen("missionResult", MissionResultMs);
         }
 
-        private void AfterMissionResult()
+        protected virtual void AfterMissionResult()
         {
             var results = Results;
             if (results.Count(r => r == "S") >= 3) { EndWith("resistance", "missions"); return; }
@@ -468,8 +476,8 @@ namespace MG.Server.GameFlows
 
         // A result is a phase of its own: everyone looks at it for a few seconds, then the game
         // moves on by itself. The stamp ties the timer to this one showing of the phase.
-        private const int VoteResultMs = 4500, MissionResultMs = 5500;
-        private void ShowThen(string phase, int ms)
+        protected const int VoteResultMs = 4500, MissionResultMs = 5500;
+        protected void ShowThen(string phase, int ms)
         {
             var stamp = Guid.NewGuid().ToString("N");
             GameData.Attributes["phase"] = phase;
@@ -489,7 +497,7 @@ namespace MG.Server.GameFlows
         }
 
         // winnerRole: "spy" | "resistance".  reason: "missions" (three of them) | "rejects" (five teams).
-        private void EndWith(string winnerRole, string reason)
+        protected virtual void EndWith(string winnerRole, string reason)
         {
             GameData.Attributes["over"] = "1";
             GameData.Attributes["phase"] = "over";
@@ -508,7 +516,7 @@ namespace MG.Server.GameFlows
                 : T(lang, "The Spies win — 3 sabotaged missions", "Шпионы победили — 3 сорванные миссии", "המרגלים ניצחו — 3 משימות חובלו");
         }
 
-        private void ClearRoundState()
+        protected void ClearRoundState()
         {
             GameData.Attributes["team"] = "";
             foreach (var id in Occupied())
@@ -523,37 +531,37 @@ namespace MG.Server.GameFlows
         // One record per line:
         //   P|mission|leaderId|teamIds(csv)|approved(1/0)|approves|rejects|votes(id:1/0 csv)
         //   M|mission|success(1/0)|sabotages
-        private void LogVote(bool approved, int approves, int rejects)
+        protected void LogVote(bool approved, int approves, int rejects)
         {
             var votes = string.Join(",", Occupied().Select(x =>
                 x + ":" + (GameData.Attributes["vote:" + x] == "approve" ? "1" : "0")));
             AppendHist($"P|{MissionNum}|{Leader}|{string.Join(",", Team)}|{(approved ? 1 : 0)}|{approves}|{rejects}|{votes}");
         }
 
-        private void LogMission(int m, bool success, int fails)
+        protected void LogMission(int m, bool success, int fails)
             => AppendHist($"M|{m}|{(success ? 1 : 0)}|{fails}");
 
-        private void AppendHist(string rec)
+        protected void AppendHist(string rec)
         {
             var cur = GameData.Attributes.GetValueOrDefault("hist", "");
             GameData.Attributes["hist"] = string.IsNullOrEmpty(cur) ? rec : cur + "\n" + rec;
         }
 
         // ============================ helpers ============================
-        private string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "");
-        private string Phase => GameData.Attributes.GetValueOrDefault("phase", "reveal");
-        private string Leader => Attr("leader");
-        private int MissionNum => int.TryParse(Attr("mnum"), out var v) ? v : 1;
-        private int VoteTrack => int.TryParse(Attr("voteTrack"), out var v) ? v : 0;
-        private List<string> Team => Attr("team").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
-        private List<string> Results => Attr("results").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        protected string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "");
+        protected string Phase => GameData.Attributes.GetValueOrDefault("phase", "reveal");
+        protected string Leader => Attr("leader");
+        protected int MissionNum => int.TryParse(Attr("mnum"), out var v) ? v : 1;
+        protected int VoteTrack => int.TryParse(Attr("voteTrack"), out var v) ? v : 0;
+        protected List<string> Team => Attr("team").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        protected List<string> Results => Attr("results").Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
 
-        private string Role(string id) => GameData.Attributes.GetValueOrDefault("role:" + id, "resistance");
-        private bool IsSpy(string id) => Role(id) == "spy";
+        protected string Role(string id) => GameData.Attributes.GetValueOrDefault("role:" + id, "resistance");
+        protected bool IsSpy(string id) => Role(id) == "spy";
         // How many failed missions this player has been seen on (public info, used by the AI).
-        private int Susp(string id) => int.TryParse(Attr("susp:" + id), out var v) ? v : 0;
+        protected int Susp(string id) => int.TryParse(Attr("susp:" + id), out var v) ? v : 0;
 
-        private List<string> Occupied()
+        protected List<string> Occupied()
         {
             // Stable seating order once the game has started.
             var stored = Attr("order");
@@ -564,9 +572,9 @@ namespace MG.Server.GameFlows
             return GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).Select(p => p.Id).ToList();
         }
 
-        private bool IsOccupied(string id) => Occupied().Contains(id);
+        protected bool IsOccupied(string id) => Occupied().Contains(id);
 
-        private string NextLeader()
+        protected string NextLeader()
         {
             var occ = Occupied();
             if (occ.Count == 0) return "";
@@ -574,14 +582,14 @@ namespace MG.Server.GameFlows
             return occ[(i < 0 ? 0 : i + 1) % occ.Count];
         }
 
-        private string Name(string id)
+        protected string Name(string id)
         {
             var p = GameData.Players.Find(x => x.Id == id);
             return p != null ? PlayerDisplayName(p) : "?";
         }
 
-        private int VoteCount() => Occupied().Count(x => GameData.Attributes.ContainsKey("vote:" + x));
-        private int MissionCount() => Team.Count(x => GameData.Attributes.ContainsKey("mcard:" + x));
+        protected int VoteCount() => Occupied().Count(x => GameData.Attributes.ContainsKey("vote:" + x));
+        protected int MissionCount() => Team.Count(x => GameData.Attributes.ContainsKey("mcard:" + x));
 
         // =====================================================================================
         // THE SCREEN. Everything one viewer sees, in their language: every text, every button and
@@ -589,21 +597,22 @@ namespace MG.Server.GameFlows
         // =====================================================================================
         public override string? Css => "resistance/ui.css";
 
-        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
+        public override List<UiNode>? Screen2D(string? userId, string lang) => NewUi(userId, lang).Build();
+        protected virtual Ui NewUi(string? userId, string lang) => new Ui(this, userId, lang);
 
-        private bool IsBot(string id) => GameData.Players.Find(p => p.Id == id)?.Type == PlayerTypeEnum.AI;
+        protected bool IsBot(string id) => GameData.Players.Find(p => p.Id == id)?.Type == PlayerTypeEnum.AI;
 
         /// <summary>One viewer's screen. `me` is the viewer's seat in the game, or null for a spectator.</summary>
-        private sealed class Ui
+        protected class Ui
         {
-            private readonly ResistanceGameFlow g;
-            private readonly string? userId;
-            private readonly string lang;
-            private readonly List<string> occ;
-            private readonly int n;
-            private readonly string? me;
-            private readonly bool host;
-            private readonly bool started;
+            protected readonly ResistanceGameFlow g;
+            protected readonly string? userId;
+            protected readonly string lang;
+            protected readonly List<string> occ;
+            protected readonly int n;
+            protected readonly string? me;
+            protected readonly bool host;
+            protected readonly bool started;
 
             public Ui(ResistanceGameFlow flow, string? userId, string lang)
             {
@@ -617,22 +626,50 @@ namespace MG.Server.GameFlows
             }
 
             // ---- small builders ----
-            private string L(string en, string ru, string he) => T(lang, en, ru, he);
-            private static UiNode B(string cls, string? text = null, params UiNode?[] kids)
+            protected string L(string en, string ru, string he) => T(lang, en, ru, he);
+
+            // The texts that belong to the game's story rather than to its rules. A game built on
+            // this one (Avalon) tells the same rules in its own words.
+            protected virtual string Tx(string key) => key switch
+            {
+                "lobbyTitle" => L("Assemble the cell", "Соберите ячейку", "אספו את התא"),
+                "tapHint"    => L("Tap a finished mission to review the team & vote", "Нажмите на завершённую миссию, чтобы увидеть команду и голоса", "הקש על משימה שהסתיימה כדי לראות את הצוות וההצבעה"),
+                "tapHint2"   => L("Tap a mission to review the team & vote", "Нажмите на миссию, чтобы увидеть команду и голоса", "הקש על משימה כדי לראות את הצוות וההצבעה"),
+                "missions"   => L("Missions", "Миссии", "משימות"),
+                "goesOn"     => L("The team goes on the mission.", "Команда отправляется на миссию.", "הצוות יוצא למשימה."),
+                "onMission"  => L("You are on the mission", "Вы на миссии", "אתה במשימה"),
+                "cardHelp"   => L("Only spies can choose Sabotage. Your choice stays secret.", "Саботаж могут выбрать только шпионы. Ваш выбор останется в тайне.", "רק מרגלים יכולים לבחור חבלה. הבחירה שלך נשארת סודית."),
+                "success"    => L("Success", "Успех", "הצלחה"),
+                "sabotage"   => L("Sabotage", "Саботаж", "חבלה"),
+                "offTitle"   => L("This one is without you", "Эта миссия без вас", "הפעם צופים מהצד"),
+                "offText"    => L("You are not on this mission. The team secretly plays cards to decide its outcome.", "Вы не участвуете в этой миссии. Команда тайно разыгрывает карты и решает её исход.", "לא נבחרת למשימה הזו. חברי הצוות משחקים קלפים בסתר וקובעים את התוצאה."),
+                "outcomeOk"  => L("Success", "Миссия выполнена", "הצליחה"),
+                "outcomeBad" => L("Sabotaged", "Миссия сорвана", "סוכלה"),
+                _ => key,
+            };
+            protected virtual string MissionName(int m) => L($"Mission {m}", $"Миссия {m}", $"משימה {m}");
+            protected virtual string RootClass => "rs";
+            /// <summary>The waiting room's own controls for the host (a game's options). None here.</summary>
+            protected virtual UiNode? LobbyOptions() => null;
+            /// <summary>A screen for a phase this game does not have. Null: not mine.</summary>
+            protected virtual List<UiNode?>? PhaseScreen(string phase) => null;
+            /// <summary>Extra classes on a player's tile: what THIS viewer knows about that player.</summary>
+            protected virtual string Seen(string id) => "";
+            protected static UiNode B(string cls, string? text = null, params UiNode?[] kids)
             {
                 var b = UiNode.Box(cls, kids);
                 b.Text = text;
                 return b;
             }
-            private static UiNode Ic(string name, string cls = "") => UiNode.Box(("ic ic-" + name + " " + cls).Trim());
-            private static UiNode Label(string text) => UiNode.T("rs-label", text);
-            private static UiNode Rule(string text) => B("rs-rule", null, Label(text));
-            private static UiNode Btn(string cls, string text, string? action, Dictionary<string, string>? args = null, bool disabled = false)
+            protected static UiNode Ic(string name, string cls = "") => UiNode.Box(("ic ic-" + name + " " + cls).Trim());
+            protected static UiNode Label(string text) => UiNode.T("rs-label", text);
+            protected static UiNode Rule(string text) => B("rs-rule", null, Label(text));
+            protected static UiNode Btn(string cls, string text, string? action, Dictionary<string, string>? args = null, bool disabled = false)
                 => new UiNode { Type = "button", Class = cls, Text = text, Action = action, Args = args, Disabled = disabled };
-            private static UiNode Mark(bool yes) => B("rs-b mark " + (yes ? "yes" : "no"), null, Ic(yes ? "check" : "x"));
-            private static string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture) + "%";
+            protected static UiNode Mark(bool yes) => B("rs-b mark " + (yes ? "yes" : "no"), null, Ic(yes ? "check" : "x"));
+            protected static string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture) + "%";
 
-            private static string Initials(string name)
+            protected static string Initials(string name)
             {
                 var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 0) return "?";
@@ -642,7 +679,7 @@ namespace MG.Server.GameFlows
             }
 
             // The tile that stands for a player: initials on that seat's own colour.
-            private UiNode Av(string id, bool crown = false, UiNode? mark = null)
+            protected virtual UiNode Av(string id, bool crown = false, UiNode? mark = null)
             {
                 int i = Math.Max(0, occ.IndexOf(id));
                 var av = B("rs-av", Initials(g.Name(id))).Var("h", ((i * 360 / Math.Max(1, n)) + 24).ToString());
@@ -652,11 +689,11 @@ namespace MG.Server.GameFlows
                 return av;
             }
 
-            private UiNode Player(string id, string cls = "", bool crown = false, UiNode? mark = null, string? action = null)
+            protected UiNode Player(string id, string cls = "", bool crown = false, UiNode? mark = null, string? action = null)
             {
                 var p = action == null ? B("rs-pl") : Btn("rs-pl", "", action, new() { { "seat", id } });
                 p.Text = null;
-                p.Class = ("rs-pl " + (id == me ? "me " : "") + cls).Trim();
+                p.Class = ("rs-pl " + (id == me ? "me " : "") + Seen(id) + " " + cls).Trim();
                 return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", g.Name(id)));
             }
 
@@ -667,6 +704,7 @@ namespace MG.Server.GameFlows
                 List<UiNode?> body;
                 if (!started) body = WaitingRoom();
                 else if (g.GameData.Attributes.ContainsKey("over")) { body = Over(); tint = g.Attr("winnerRole") == "spy" ? " spy-tint" : " res-tint"; }
+                else if (PhaseScreen(g.Phase) is { } own) body = own;
                 else switch (g.Phase)
                 {
                     case "reveal":
@@ -686,11 +724,11 @@ namespace MG.Server.GameFlows
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
                 frame.Add(Rules());
-                return new List<UiNode> { B("rs", null, frame) };
+                return new List<UiNode> { B(RootClass, null, frame) };
             }
 
             // ---- parts every table screen shares ----
-            private UiNode Top(bool score = true)
+            protected virtual UiNode Top(bool score = true)
             {
                 int spies = SpyCount(n);
                 var top = B("rs-top");
@@ -706,7 +744,7 @@ namespace MG.Server.GameFlows
 
             // Five missions: done ones show who won them (tap one for its record), the others the
             // team size they need.
-            private UiNode Track()
+            protected virtual UiNode Track()
             {
                 var results = g.Results;
                 var track = B("rs-track");
@@ -722,7 +760,7 @@ namespace MG.Server.GameFlows
                 return track;
             }
 
-            private List<UiNode?> Header()
+            protected virtual List<UiNode?> Header()
             {
                 int vt = g.VoteTrack;
                 var dots = B("rs-dots");
@@ -731,18 +769,18 @@ namespace MG.Server.GameFlows
                 return new List<UiNode?>
                 {
                     Top(), Track(),
-                    g.Results.Count > 0 ? UiNode.T("rs-hint", L("Tap a finished mission to review the team & vote", "Нажмите на завершённую миссию, чтобы увидеть команду и голоса", "הקש על משימה שהסתיימה כדי לראות את הצוות וההצבעה")) : null,
-                    B("rs-meta", null, Label(L($"Mission {g.MissionNum}", $"Миссия {g.MissionNum}", $"משימה {g.MissionNum}")), dots),
+                    g.Results.Count > 0 ? UiNode.T("rs-hint", Tx("tapHint")) : null,
+                    B("rs-meta", null, Label(MissionName(g.MissionNum)), dots),
                 };
             }
 
-            private UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
+            protected UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
 
-            private UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
+            protected UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
                 => B("rs-chips", null, ids.Select(id => (UiNode?)UiNode.T("rs-chip" + (on(id) ? " on" : ""), g.Name(id))).ToArray());
 
             // ---- before the game ----
-            private List<UiNode?> WaitingRoom()
+            protected virtual List<UiNode?> WaitingRoom()
             {
                 var seated = g.GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).ToList();
                 var free = g.GameData.Players.FirstOrDefault(p => p.Type == PlayerTypeEnum.EMPTY_SEAT);
@@ -773,11 +811,11 @@ namespace MG.Server.GameFlows
                 {
                     Top(false),
                     Label(L("Waiting room", "Комната ожидания", "חדר המתנה")),
-                    UiNode.T("rs-h1", L("Assemble the cell", "Соберите ячейку", "אספו את התא")),
+                    UiNode.T("rs-h1", Tx("lobbyTitle")),
                     UiNode.T("rs-p", L($"Players: {seated.Count} · {g.MinPlayers}–{MAXSEATS} to start",
                                        $"Игроков: {seated.Count} · для начала нужно {g.MinPlayers}–{MAXSEATS}",
                                        $"שחקנים: {seated.Count} · צריך {g.MinPlayers} עד {MAXSEATS} כדי להתחיל")),
-                    list, B("rs-grow"),
+                    list, LobbyOptions(), B("rs-grow"),
                 };
 
                 if (host)
@@ -804,7 +842,7 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the secret role: closed until the player opens it ----
-            private List<UiNode?> Secret()
+            protected virtual List<UiNode?> Secret()
             {
                 bool spy = g.IsSpy(me!);
                 string name = g.Name(me!), colour = spy ? "rs-red" : "rs-teal";
@@ -837,7 +875,7 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the table: everyone around the middle, the viewer at the bottom ----
-            private List<UiNode?> Table(string? waiting)
+            protected virtual List<UiNode?> Table(string? waiting)
             {
                 var team = g.Team;
                 int need = TeamSize(n, g.MissionNum);
@@ -870,7 +908,7 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the vote on the proposed team ----
-            private List<UiNode?> Vote()
+            protected virtual List<UiNode?> Vote()
             {
                 string leader = g.Name(g.Leader), mine = me == null ? "" : g.Attr("vote:" + me);
                 var s = Header();
@@ -894,7 +932,7 @@ namespace MG.Server.GameFlows
                 return s;
             }
 
-            private static UiNode Tile(string kind, string icon, string text, string action, string key, string value,
+            protected static UiNode Tile(string kind, string icon, string text, string action, string key, string value,
                                        bool selected, bool dim, bool disabled = false)
             {
                 var t = Btn("rs-tile " + kind + (selected ? " sel" : "") + (dim ? " dim" : ""), text, action, new() { { key, value } }, disabled);
@@ -903,11 +941,11 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the vote, opened: shown for a few seconds ----
-            private List<UiNode?> VoteResult()
+            protected virtual List<UiNode?> VoteResult()
             {
                 bool ok = g.Attr("voteOk") == "1";
                 int yes = occ.Count(x => g.Attr("vote:" + x) == "approve");
-                string then = ok ? L("The team goes on the mission.", "Команда отправляется на миссию.", "הצוות יוצא למשימה.")
+                string then = ok ? Tx("goesOn")
                     : g.VoteTrack >= 5 ? L("Five teams in a row were rejected.", "Пять команд подряд отклонены.", "חמישה צוותים ברצף נדחו.")
                     : L($"The lead passes to {g.Name(g.NextLeader())}.", $"Лидером становится {g.Name(g.NextLeader())}.", $"ההנהגה עוברת אל {g.Name(g.NextLeader())}.");
                 return new List<UiNode?>
@@ -925,7 +963,7 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the mission: the team plays its cards in secret ----
-            private List<UiNode?> Mission()
+            protected virtual List<UiNode?> Mission()
             {
                 var team = g.Team;
                 bool onTeam = me != null && team.Contains(me);
@@ -941,36 +979,32 @@ namespace MG.Server.GameFlows
                 {
                     s.Add(B("rs-vote", null,
                         Ic("res", "rs-lock"),
-                        UiNode.T("rs-h2", L("This one is without you", "Эта миссия без вас", "הפעם צופים מהצד")),
-                        UiNode.T("rs-p", L("You are not on this mission. The team secretly plays cards to decide its outcome.",
-                                           "Вы не участвуете в этой миссии. Команда тайно разыгрывает карты и решает её исход.",
-                                           "לא נבחרת למשימה הזו. חברי הצוות משחקים קלפים בסתר וקובעים את התוצאה.")),
+                        UiNode.T("rs-h2", Tx("offTitle")),
+                        UiNode.T("rs-p", Tx("offText")),
                         B("rs-row", null, team.Select(x => (UiNode?)Player(x, "on")).ToArray())).Add(progress));
                     return s;
                 }
 
                 s.Add(B("rs-vote", null,
-                    Label(L("You are on the mission", "Вы на миссии", "אתה במשימה")),
+                    Label(Tx("onMission")),
                     UiNode.T("rs-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
-                    UiNode.T("rs-p", L("Only spies can choose Sabotage. Your choice stays secret.",
-                                       "Саботаж могут выбрать только шпионы. Ваш выбор останется в тайне.",
-                                       "רק מרגלים יכולים לבחור חבלה. הבחירה שלך נשארת סודית."))).Add(progress));
+                    UiNode.T("rs-p", Tx("cardHelp"))).Add(progress));
                 s.Add(B("rs-pair cards", null,
-                    Tile("yes", "check", L("Success", "Успех", "הצלחה"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != ""),
-                    Tile("no", "x", L("Sabotage", "Саботаж", "חבלה"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || !g.IsSpy(me!))));
+                    Tile("yes", "check", Tx("success"), nameof(ResistanceGameFlow.Mission), "card", "success", played == "success", false, played != ""),
+                    Tile("no", "x", Tx("sabotage"), nameof(ResistanceGameFlow.Mission), "card", "fail", played == "fail", false, played != "" || !g.IsSpy(me!))));
                 s.Add(UiNode.T("rs-foot-note", played == ""
                     ? L("Cards are shuffled before the reveal", "Карты перемешиваются перед вскрытием", "הקלפים מעורבבים לפני החשיפה")
                     : L("Card played. Waiting for the rest of the team.", "Карта сыграна. Ждём остальных.", "הקלף שוחק. ממתינים לשאר הצוות.")));
                 return s;
             }
 
-            private string OutcomeText(bool success)
-                => success ? L("Success", "Миссия выполнена", "הצליחה") : L("Sabotaged", "Миссия сорвана", "סוכלה");
-            private string SabotageCount(int fails)
+            protected string OutcomeText(bool success)
+                => success ? Tx("outcomeOk") : Tx("outcomeBad");
+            protected virtual string SabotageCount(int fails)
                 => L($"Sabotage cards played: {fails}", $"Сыграно карт саботажа: {fails}", $"קלפי חבלה ששוחקו: {fails}");
 
             // ---- the mission's outcome: shown for a few seconds ----
-            private List<UiNode?> MissionResult()
+            protected virtual List<UiNode?> MissionResult()
             {
                 var rec = g.MissionRec(g.MissionNum);
                 bool success = rec.success;
@@ -991,7 +1025,7 @@ namespace MG.Server.GameFlows
                 {
                     Top(),
                     B("rs-center rs-pop-in", null,
-                        Label(L($"Mission {g.MissionNum} · outcome", $"Миссия {g.MissionNum} · итог", $"משימה {g.MissionNum} · תוצאה")),
+                        Label(MissionName(g.MissionNum) + " · " + L("outcome", "итог", "תוצאה")),
                         B("rs-minis", null, cards.ToArray()),
                         Ic(success ? "check" : "x", "rs-seal " + colour),
                         UiNode.T("rs-big " + colour, OutcomeText(success)),
@@ -1000,7 +1034,7 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the end: who won, and who was who ----
-            private List<UiNode?> Over()
+            protected virtual List<UiNode?> Over()
             {
                 bool spies = g.Attr("winnerRole") == "spy";
                 string colour = spies ? "rs-red" : "rs-teal";
@@ -1023,9 +1057,9 @@ namespace MG.Server.GameFlows
                 for (int m = 1; m <= 5; m++)
                     minis.Add(m > results.Count ? B("rs-mini none", m.ToString())
                         : B("rs-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
-                dossier.Add(Rule(L("Missions", "Миссии", "משימות")), minis);
+                dossier.Add(Rule(Tx("missions")), minis);
                 if (results.Count > 0)
-                    dossier.Add(UiNode.T("rs-hint", L("Tap a mission to review the team & vote", "Нажмите на миссию, чтобы увидеть команду и голоса", "הקש על משימה כדי לראות את הצוות וההצבעה")));
+                    dossier.Add(UiNode.T("rs-hint", Tx("tapHint2")));
 
                 return new List<UiNode?>
                 {
@@ -1042,24 +1076,24 @@ namespace MG.Server.GameFlows
             }
 
             // ---- sheets over the screen (opened by a Toggle node; the server is not told) ----
-            private UiNode Close(string id)
+            protected UiNode Close(string id)
             {
                 var x = Btn("rs-close", "", null).Toggles(id);
                 x.Text = null;
                 return x.Add(Ic("close"));
             }
 
-            private UiNode Line(string id, bool crown = false, UiNode? mark = null, UiNode? side = null)
+            protected UiNode Line(string id, bool crown = false, UiNode? mark = null, UiNode? side = null)
                 => B("rs-line", null, Av(id, false, mark), crown ? Ic("crown", "rs-amber") : null, UiNode.T("rs-seat-n", g.Name(id)), side);
 
             // One finished mission: who led, who went, how everyone voted, and the teams that
             // were turned down first.
-            private UiNode MissionRecord(int m)
+            protected virtual UiNode MissionRecord(int m)
             {
                 var rec = g.MissionRec(m);
                 var sheet = B("rs-sheet", null,
                     Close("m" + m),
-                    Label(L($"Mission {m}", $"Миссия {m}", $"משימה {m}")),
+                    Label(MissionName(m)),
                     B("rs-h1 " + (rec.success ? "rs-teal" : "rs-red"), null, Ic(rec.success ? "check" : "x"), UiNode.T("", OutcomeText(rec.success))),
                     UiNode.T("rs-p", SabotageCount(rec.fails)));
 
@@ -1087,7 +1121,7 @@ namespace MG.Server.GameFlows
                 return B("rs-pop", null, sheet).SetId("m" + m);
             }
 
-            private UiNode Rules()
+            protected virtual UiNode Rules()
             {
                 UiNode Side(string icon, string colour, string name, string text)
                     => B("rs-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "rs-side-n" }, UiNode.T("rs-t", text));
@@ -1129,10 +1163,10 @@ namespace MG.Server.GameFlows
         }
 
         // ---- the record of one mission, read back from the history ----
-        private sealed record Proposal(string leader, List<string> team, bool approved, int yes, int no, List<(string id, bool yes)> votes);
-        private sealed record MissionRecData(bool success, int fails, List<Proposal> proposals);
+        protected sealed record Proposal(string leader, List<string> team, bool approved, int yes, int no, List<(string id, bool yes)> votes);
+        protected sealed record MissionRecData(bool success, int fails, List<Proposal> proposals);
 
-        private MissionRecData MissionRec(int m)
+        protected MissionRecData MissionRec(int m)
         {
             bool success = false; int fails = 0;
             var proposals = new List<Proposal>();

@@ -197,9 +197,10 @@ namespace MG.Server.GameFlows
             // BUT preserve persistent game SETTINGS that also live in Attributes (e.g. the
             // voice-chat config) — otherwise Setup/Restart would silently reset them.
             var preservedKeys = new[] { "allowVoice", "voiceSpectators", "showHeads", "cardBack", "noAvatars", "usesCardBack" };
-            var preserved = preservedKeys
-                .Where(k => this.GameData.Attributes.ContainsKey(k))
-                .ToDictionary(k => k, k => this.GameData.Attributes[k]);
+            // ...and a game's own options, chosen before the start: every key that begins "opt:".
+            var preserved = this.GameData.Attributes
+                .Where(kv => preservedKeys.Contains(kv.Key) || kv.Key.StartsWith("opt:"))
+                .ToDictionary(kv => kv.Key, kv => kv.Value);
             this.GameData.Attributes.Clear();
             foreach (var kv in preserved) this.GameData.Attributes[kv.Key] = kv.Value;
 
