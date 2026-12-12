@@ -6,7 +6,7 @@ Runs mgX on a single DigitalOcean Droplet.
 |---|---|
 | `.github/workflows/docker-image.yml` | On every push to `main`, builds the `Dockerfile` and publishes `ghcr.io/mishabar1/mgx:latest` (GitHub Container Registry, public). |
 | `docker-compose.yml` | Two containers: `mgx` (the app) and `caddy`. |
-| `Caddyfile` | Caddy terminates HTTPS for `mg.mishabar.com` (it gets and renews the certificate by itself), compresses responses and proxies to `mgx:8080`, WebSockets included. |
+| `Caddyfile` | Caddy terminates HTTPS for `mg.mishabar.com` (it gets and renews the certificate by itself), compresses responses and proxies to `mgx:8080`, WebSockets included. While a deploy swaps the app container it keeps a request waiting (up to 30 s) instead of answering 502. |
 | `cloud-init.yml` | First boot of the Droplet: installs Docker, downloads the two files above into `/opt/mgx`, starts them, and adds the update job. |
 
 ## Data
@@ -28,4 +28,5 @@ Ubuntu LTS image, paste `cloud-init.yml` as User data, then point the `mg.mishab
 ## Changing `docker-compose.yml` or `Caddyfile`
 
 The Droplet does not re-download these two files. After changing them, copy the new version to
-`/opt/mgx` on the Droplet and run `docker compose up -d` there.
+`/opt/mgx` on the Droplet and run `docker compose up -d` there. Caddy reads `Caddyfile` only when
+it starts, so after changing that file also run `docker compose restart caddy`.

@@ -1,4 +1,9 @@
 {$MGX_SITE} {
 	encode zstd gzip
-	reverse_proxy mgx:8080
+	# While a deploy swaps the app container there is nothing to connect to for a few seconds.
+	# Keep trying for that long instead of answering 502.
+	reverse_proxy mgx:8080 {
+		lb_try_duration 30s
+		lb_try_interval 250ms
+	}
 }
