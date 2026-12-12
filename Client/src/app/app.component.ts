@@ -19,18 +19,8 @@ export class AppComponent {
 
     this.titleService.setTitle("MGx - v"+environment.appVersion);
 
-    // Restore the signed-in user. This used to lean on the throw: JSON.parse(null) returns null
-    // rather than throwing, so User was set to null and `User!.id` was what raised — leaving
-    // hubConnection undefined for the rest of the session while looking like a parse failure.
-    let savedUser: any = undefined;
-    try {
-      const raw = localStorage.getItem('user');
-      savedUser = raw ? JSON.parse(raw) : undefined;
-    } catch {
-      savedUser = undefined;
-    }
-    this.generalService.User = savedUser || undefined;
-
+    // User is set here only when the saved login was signed in again before the app started
+    // (restoreLogin in app.module.ts).
     if (this.generalService.User?.id) {
       this.signalRService.startConnection(this.generalService.User.id);
     }

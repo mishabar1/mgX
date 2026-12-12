@@ -98,6 +98,25 @@ async function main() {
   for (const x of [A, B, C]) { await x.c.start(); await x.c.invoke('SetConnectionIDUser', null); }
   ok('authenticated hub connections established', [A, B, C].every(x => x.c.state === 'Connected'));
 
+  // ------------------------------------------------------------ stale login
+  // A browser can hold a login the server does not have (its user list was reset). The server
+  // seats only users it knows, so the client signs the saved name in again when it starts
+  // (restoreLogin in app.module.ts). These are the two server behaviours that relies on.
+  section('stale login: an unknown user gets no seat until its name signs in again');
+  const gS = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'TIK_TAK_TOE' }, alice.token)).json;
+  const seatS = (await api(`/api/Game/GetGameByID?GameId=${gS.id}`, 'GET', null, alice.token)).json.players[0].id;
+  const ghost = { id: '00000000-0000-4000-8000-000000000001', name: 'E2E_Ghost' };
+  const refused = (await api('/api/Game/JoinGame', 'POST', { gameId: gS.id, playerId: seatS, user: ghost, type: 'HUMAN' }, alice.token)).json;
+  const stillEmpty = (await api(`/api/Game/GetGameByID?GameId=${gS.id}`, 'GET', null, alice.token)).json.players[0];
+  ok('a user the server does not know is refused the seat', refused?.error === 'unknown user', JSON.stringify(refused).slice(0, 120));
+  ok('and the seat stays empty', stillEmpty.type === 'EMPTY_SEAT' && !stillEmpty.user, `type ${stillEmpty.type}`);
+  const again = await login('E2E_Alice');
+  ok('signing the same name in again returns the same user id', again.user.id === alice.user.id, `${again.user.id} vs ${alice.user.id}`);
+  await api('/api/Game/JoinGame', 'POST', { gameId: gS.id, playerId: seatS, user: again.user, type: 'HUMAN' }, again.token);
+  const seated = (await api(`/api/Game/GetGameByID?GameId=${gS.id}`, 'GET', null, again.token)).json.players[0];
+  ok('and that user takes the seat', seated.type === 'HUMAN' && seated.user?.id === alice.user.id, `type ${seated.type}`);
+  await api('/api/Game/DeleteGame', 'POST', { gameId: gS.id }, alice.token);
+
   // ---------------------------------------------------------------- routing
   section('routing isolation: a client only receives the game it is watching');
   const gA = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'TIK_TAK_TOE' }, alice.token)).json;

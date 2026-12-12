@@ -34,6 +34,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 
 | Group | Covers |
 |---|---|
+| stale login | a user the server does not know is refused a seat; signing the name in again returns the same id and can sit |
 | routing isolation | a watcher of game A gets A and nothing else; a watcher of B gets nothing from A |
 | lobby | no list ping on a mid-game move; still pinged on create and delete |
 | authorization | a user still cannot act on someone else's seat |
