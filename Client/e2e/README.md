@@ -49,6 +49,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | the vote (Resistance) | while the table votes no other seat's vote is sent; the last vote opens them all; the result phase ends by itself |
 | my role (Resistance) | once a player has seen their role, their screen keeps a button and a sheet that show it again |
 | Avalon | only the host sets options, and only the game's own; Morgana comes and goes with Percival; too many Evil characters block the start; each player is sent their own character only; Merlin, Percival, the Evil players and a Loyal Servant are each shown exactly whom they should be; the Lady of the Lake (who holds her, who may use her, on whom, what she shows and to whom, where the token goes); the Assassin's choice ends the game either way; the end shows every character |
+| Avalon, the other characters | four games at once, up to ten players: the Lunatic's and the Evil Lancelot's forced Fail, the Brute's limit, the Revealer shown after the second failed quest, what the Cleric is shown, the loyalty card the Troublemaker, the Trickster and an ordinary player pass to the Lady of the Lake, the Assassin's guess at the Untrustworthy Servant (right and wrong) and who strikes after it, the Lancelots' allegiance cards in both variants and who wins after a switch, too many Good characters block the start |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test
@@ -80,4 +81,5 @@ OpenRouter that the test runs and scripts, and lets bots play The Resistance: th
 applied; a loyal bot is never told who the spies are; answers that are not JSON, have the wrong shape
 or come too late leave the game running on the built-in rules. Then bots play Avalon: each is told what
 its character knows and nothing more, and the Assassin and the holder of the Lady of the Lake ask the
-model too. It spends nothing.
+model too; a second game of seven bots checks what the Lunatic, the Cleric, the Untrustworthy Servant,
+Merlin and a Lancelot are told. It spends nothing.

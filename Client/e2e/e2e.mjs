@@ -705,6 +705,218 @@ async function main() {
     avalon('game 1', { failFirst: false, hitMerlin: false, lobbyChecks: true }),
     avalon('game 2', { failFirst: true, hitMerlin: true, lobbyChecks: false }),
   ]);
+  // ------------------------------------------------- Avalon: the other characters
+  // Up to ten people, four games at once. Who got which character is read from each player's own
+  // view after the deal, and the play is steered so that every character's rule comes up.
+  section('Avalon: Lunatic, Brute, Revealer, Cleric, Trickster, Troublemaker, Untrustworthy Servant, the Lancelots');
+  const more = [];
+  for (const nm of ['E2E_Fay', 'E2E_Gus', 'E2E_Hal', 'E2E_Ivy', 'E2E_Jon']) {
+    const u = await login(nm), x = connect(nm, u.token);
+    await x.c.start(); await x.c.invoke('SetConnectionIDUser', null);
+    more.push({ ...u, hub: x.c });
+  }
+  const ten = [...people, ...more];
+  const EVIL = ['assassin', 'morgana', 'mordred', 'oberon', 'lunatic', 'brute', 'revealer', 'trickster', 'lancelotE', 'minion'];
+  const SIZES = { 5: [2, 3, 2, 3, 3], 6: [2, 3, 4, 3, 4], 7: [2, 3, 3, 4, 4], 8: [3, 4, 4, 5, 5], 9: [3, 4, 4, 5, 5], 10: [3, 4, 4, 5, 5] };
+
+  // A room of `count` people with these options. start() deals and reads who is who.
+  async function room(count, options) {
+    const seated = ten.slice(0, count).map(u => ({ ...u }));
+    const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'AVALON' }, alice)).json;
+    const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
+    const seats = (await view(alice)).players.map(p => p.id);
+    for (let i = 1; i < count; i++) await post('JoinGame', { gameId: g.id, playerId: seats[i], user: seated[i].user, type: 'HUMAN' }, seated[i]);
+    for (const [name, value] of Object.entries(options)) await post('SetOption', { gameId: g.id, name, value }, alice);
+    const r = { g, view, seated, char: {}, first: {}, lobby: await view(alice), count };
+    r.act = (u, actionId, args = {}) => u.hub.invoke('ExecuteAction', { gameId: g.id, playerId: u.seat, actionId, args, itemId: '', dragTargetItemId: null, point: null });
+    r.who = c => seated.find(u => r.char[u.seat] === c);
+    r.bySeat = s => seated.find(u => u.seat === s);
+    r.attrs = async () => (await view(alice)).attributes;
+    r.side = async u => (await view(u)).attributes['role:' + u.seat];
+    r.known = u => [...new Set(under(r.first[u.name], 'rs-know').filter(t => t.startsWith('E2E_')))].sort().join();
+    r.names = (...cs) => cs.map(c => r.who(c).name).sort().join();
+    r.end = () => post('DeleteGame', { gameId: g.id }, alice);
+    r.start = async () => {
+      await post('StartGame', { gameId: g.id }, alice);
+      await sleep(400);
+      for (const u of seated) {
+        const v = r.first[u.name] = await view(u);
+        u.seat = v.players.find(p => p.user?.id === u.user.id).id;
+        r.char[u.seat] = v.attributes['char:' + u.seat];
+      }
+      for (const u of seated) await r.act(u, 'Ready');
+    };
+    // One quest: the leader takes `must` and fills the team from the seats `fill` accepts; everyone
+    // approves; each member plays card(seat). Returns the attributes once the result has passed.
+    r.quest = async (must, fill, card = () => 'success') => {
+      let a = await r.attrs();
+      for (let i = 0; i < 40 && a.phase !== 'team'; i++) { await sleep(300); a = await r.attrs(); }
+      const size = SIZES[count][+a.mnum - 1], order = a.order.split(',');
+      const team = [...must, ...order.filter(s => !must.includes(s) && fill(s))].slice(0, size);
+      for (const seat of team) await r.act(r.bySeat(a.leader), 'ToggleTeam', { seat });
+      await r.act(r.bySeat(a.leader), 'ProposeTeam');
+      for (const u of seated) await r.act(u, 'Vote', { vote: 'approve' });
+      for (let i = 0; i < 40 && a.phase !== 'mission'; i++) { await sleep(300); a = await r.attrs(); }
+      for (const seat of team) await r.act(r.bySeat(seat), 'Mission', { card: card(seat) });
+      for (let i = 0; i < 60 && ['mission', 'missionResult'].includes(a.phase); i++) { await sleep(300); a = await r.attrs(); }
+      return a;
+    };
+    return r;
+  }
+  const lastQuest = a => a.hist.split('\n').filter(l => l.startsWith('M|')).pop();
+
+  // A: ten players - Lunatic, Brute, Revealer, Cleric, Untrustworthy Servant (found by the Assassin).
+  async function gameA() {
+    const r = await room(10, { lunatic: '1', brute: '1', revealer: '1', cleric: '1', untrustworthy: '1' });
+    ok('A: ten players carry four Evil and three Good characters', actions(r.lobby).includes('@start'));
+    await r.start();
+    const good = s => !EVIL.includes(r.char[s]);
+    ok('A: the characters are the ones chosen', Object.values(r.char).sort().join() === 'assassin,brute,cleric,lunatic,merlin,revealer,servant,servant,servant,untrustworthy', Object.values(r.char).sort().join());
+    const leader = r.first[alice.name].attributes.leader, cleric = r.who('cleric');
+    ok('A: the Cleric, and nobody else, is shown the first leader\'s side',
+       r.first[cleric.name].attributes['cleric:' + cleric.seat] === leader + '=' + (good(leader) ? '0' : '1')
+       && r.seated.every(u => u === cleric || keysOf(r.first[u.name], 'cleric:').length === 0), r.first[cleric.name].attributes['cleric:' + cleric.seat]);
+    ok('A: Merlin is shown the Evil players and, as one of them, the Untrustworthy Servant',
+       r.known(r.who('merlin')) === r.names('assassin', 'lunatic', 'brute', 'revealer', 'untrustworthy'), r.known(r.who('merlin')));
+    ok('A: the Untrustworthy Servant is shown the Assassin; the Evil players are not shown the Servant',
+       r.known(r.who('untrustworthy')) === r.names('assassin') && r.known(r.who('lunatic')) === r.names('assassin', 'brute', 'revealer'));
+
+    let a = await r.quest([r.who('lunatic').seat], good);
+    ok('A: the Lunatic plays Success and the quest fails all the same', a.results === 'F' && lastQuest(a) === 'M|1|0|1', `${a.results} ${lastQuest(a)}`);
+    ok('A: after one failed quest the Revealer is still hidden', !a.revealed);
+    a = await r.quest([r.who('revealer').seat], good, s => r.char[s] === 'revealer' ? 'fail' : 'success');
+    ok('A: after the second failed quest everyone is told who the Revealer is',
+       a.results === 'F,F' && a.revealed === r.who('revealer').seat && (await r.view(r.who('servant'))).attributes.revealed === a.revealed, `${a.results} ${a.revealed}`);
+    a = await r.quest([], good);
+    a = await r.quest([r.who('brute').seat], good, s => r.char[s] === 'brute' ? 'fail' : 'success');
+    ok('A: on the fourth quest the Brute can no longer fail', a.results === 'F,F,S,S' && lastQuest(a) === 'M|4|1|0', `${a.results} ${lastQuest(a)}`);
+    a = await r.quest([], good);
+    ok('A: three quests succeeded, and with the Untrustworthy Servant in the game the Assassin guesses first', a.phase === 'recruit' && a.striker === r.who('assassin').seat, a.phase);
+
+    const assassin = r.who('assassin'), servant = r.who('untrustworthy'), merlin = r.who('merlin');
+    await r.act(merlin, 'Aim', { seat: servant.seat }); await r.act(merlin, 'Recruit');
+    ok('A: only the Assassin may guess', (await r.attrs()).phase === 'recruit' && !(await r.attrs()).aim);
+    await r.act(assassin, 'Aim', { seat: servant.seat }); await r.act(assassin, 'Recruit');
+    a = await r.attrs();
+    ok('A: found, the Servant turns Evil and is the one to strike',
+       a.phase === 'assassin' && a.recruit === servant.seat + '=1' && a.striker === servant.seat && await r.side(servant) === 'spy', `${a.phase} ${a.recruit}`);
+    await r.act(assassin, 'Aim', { seat: merlin.seat }); await r.act(assassin, 'Assassinate');
+    ok('A: the Assassin himself no longer can', (await r.attrs()).phase === 'assassin');
+    await r.act(servant, 'Aim', { seat: merlin.seat }); await r.act(servant, 'Assassinate');
+    await sleep(300);
+    const end = await r.view(alice);
+    ok('A: the Servant finds Merlin: Evil wins, the Servant with it',
+       end.gameStatus === 'ENDED' && end.attributes.winReason === 'merlin' && end.attributes.winnerIds.split(',').includes(servant.seat), `${end.gameStatus} ${end.attributes.winReason}`);
+    await r.end();
+  }
+
+  // B: seven players - Trickster, Troublemaker, the Lady of the Lake, the Lancelots with the cards known in advance.
+  async function gameB() {
+    const r = await room(7, { trickster: '1', troublemaker: '1', lancelot: 'v2', lady: '1' });
+    await r.start();
+    const cards = r.first[alice.name].attributes.alleg.split(',');
+    ok('B: five allegiance cards lie open from the start, at most two of them a switch',
+       cards.length === 5 && cards.every(c => c === 'N' || c === 'S') && cards.filter(c => c === 'S').length <= 2, cards.join());
+    const lg = r.who('lancelotG'), le = r.who('lancelotE');
+    ok('B: in the variants the Lancelots do not know each other; Evil knows the Evil Lancelot, he knows nobody',
+       r.known(lg) === '' && r.known(le) === '' && r.known(r.who('assassin')) === r.names('trickster', 'lancelotE'), r.known(r.who('assassin')));
+    // which Lancelot is Evil during quest q: they change places at every switch card up to q
+    const flipped = q => cards.slice(0, q).filter(c => c === 'S').length % 2 === 1;
+    const evilNow = (s, q) => s === lg.seat ? flipped(q) : s === le.seat ? !flipped(q) : EVIL.includes(r.char[s]);
+    let sidesOk = true;
+    const checkSides = async q => { sidesOk = sidesOk && await r.side(lg) === (flipped(q) ? 'spy' : 'resistance') && await r.side(le) === (flipped(q) ? 'resistance' : 'spy'); };
+
+    await checkSides(1);
+    const evilLance = flipped(1) ? lg : le;
+    let a = await r.quest([evilLance.seat], s => !evilNow(s, 1) && s !== lg.seat && s !== le.seat);
+    ok('B: the Lancelot who is Evil plays Success and the quest fails all the same', a.results === 'F' && lastQuest(a) === 'M|1|0|1', `${a.results} ${lastQuest(a)}`);
+    await checkSides(2);
+    const goodLance = flipped(2) ? le : lg;
+    a = await r.quest([goodLance.seat], s => !evilNow(s, 2), s => s === goodLance.seat ? 'fail' : 'success');
+    ok('B: the Lancelot who is Good cannot fail', a.results === 'F,S' && a.phase === 'lady', `${a.results} ${a.phase}`);
+
+    // the Lady of the Lake, twice: on the Troublemaker and on the Trickster where the token's path allows
+    const trouble = r.who('troublemaker'), trick = r.who('trickster'), plain = r.who('servant');
+    const lady = async (target, card, shows, what) => {
+      const holder = r.bySeat((await r.attrs()).lady);
+      await r.act(holder, 'LadyLook', { seat: target.seat });
+      const tv = await r.view(target);
+      await r.act(target, 'LadyPass', { card });
+      const seen = (await r.view(holder)).attributes['know:' + holder.seat] || '';
+      ok(`B: ${what}`, tv.attributes.phase === 'ladyPass' && seen.endsWith(target.seat + '=' + shows), `phase ${tv.attributes.phase}, shown ${seen}`);
+      await r.act(holder, 'LadyDone');
+      return holder;
+    };
+    const check = (t) => t === trouble ? lady(t, 'good', '1', 'the Troublemaker passes Good, and Evil is what arrives')
+                       : t === trick ? lady(t, 'good', '0', 'the Trickster passes Good, and Good is what arrives')
+                       : lady(t, 'evil', '0', 'an ordinary Good player passes Evil, and Good is what arrives');
+    const h1 = r.bySeat(a.lady);
+    const t1 = h1 === trouble ? trick : trouble;
+    await check(t1);
+    await checkSides(3);
+    a = await r.quest([], s => !evilNow(s, 3));
+    const t2 = [trouble, trick, plain].find(t => t !== t1 && t !== h1);
+    await check(t2);
+    await checkSides(4);
+    a = await r.quest([], s => !evilNow(s, 4));
+    ok('B: at every switch card the two Lancelots changed sides, and only then', sidesOk, cards.join());
+    ok('B: three quests succeeded; without the Untrustworthy Servant the Assassin strikes at once', a.phase === 'assassin' && a.results === 'F,S,S,S', `${a.phase} ${a.results}`);
+    const assassin = r.who('assassin');
+    await r.act(assassin, 'Aim', { seat: plain.seat }); await r.act(assassin, 'Assassinate');
+    await sleep(300);
+    const end = await r.view(alice);
+    const winners = r.seated.filter(u => !evilNow(u.seat, 4)).map(u => u.seat).sort().join();
+    ok('B: Good wins, and the winners are those who are Good at the end', end.attributes.winnerRole === 'resistance' && end.attributes.winnerIds.split(',').sort().join() === winners,
+       `${end.attributes.winnerRole}, ${end.attributes.winnerIds.split(',').length} winners`);
+    await r.end();
+  }
+
+  // C: seven players - the Lancelots with a card drawn before each quest; the Assassin's guess misses.
+  async function gameC() {
+    const r = await room(7, { lancelot: 'v1', untrustworthy: '1' });
+    await r.start();
+    const lg = r.who('lancelotG'), le = r.who('lancelotE');
+    let drawnOk = true, sidesOk = true, a = await r.attrs();
+    const look = async q => {
+      const cards = (await r.attrs()).alleg.split(',');
+      const flipped = cards.filter(c => c === 'S').length % 2 === 1;
+      drawnOk = drawnOk && cards.length === q && cards.filter(c => c === 'S').length <= 2;
+      sidesOk = sidesOk && await r.side(lg) === (flipped ? 'spy' : 'resistance') && await r.side(le) === (flipped ? 'resistance' : 'spy');
+      return s => s === lg.seat ? flipped : s === le.seat ? !flipped : EVIL.includes(r.char[s]);
+    };
+    for (let q = 1; q <= 3; q++) { const evilNow = await look(q); a = await r.quest([], s => !evilNow(s)); }
+    ok('C: one allegiance card is drawn as each quest begins', drawnOk, a.alleg);
+    ok('C: and the Lancelots change sides at a switch', sidesOk, a.alleg);
+    ok('C: three quests succeeded: the Assassin guesses at the Untrustworthy Servant', a.phase === 'recruit', a.phase);
+    const assassin = r.who('assassin'), servant = r.who('untrustworthy'), merlin = r.who('merlin'), plain = r.who('servant');
+    await r.act(assassin, 'Aim', { seat: plain.seat }); await r.act(assassin, 'Recruit');
+    a = await r.attrs();
+    ok('C: a wrong guess: the Servant stays Good and hidden, the Assassin strikes himself',
+       a.phase === 'assassin' && a.recruit === plain.seat + '=0' && a.striker === assassin.seat && await r.side(servant) === 'resistance', `${a.phase} ${a.recruit}`);
+    await r.act(assassin, 'Aim', { seat: merlin.seat }); await r.act(assassin, 'Assassinate');
+    await sleep(300);
+    const end = await r.view(alice);
+    ok('C: he finds Merlin: Evil wins, without the Servant', end.attributes.winReason === 'merlin' && !end.attributes.winnerIds.split(',').includes(servant.seat));
+    await r.end();
+  }
+
+  // D: the Lancelots who know each other (no play), and a room with more Good characters than Good players.
+  async function gameD() {
+    const r = await room(7, { lancelot: '1' });
+    await r.start();
+    const a = await r.attrs();
+    ok('D: plain Lancelots know each other, the Evil one knows Evil too, and there are no allegiance cards',
+       r.known(r.who('lancelotG')) === r.names('lancelotE') && r.known(r.who('lancelotE')) === r.names('lancelotG', 'assassin', 'minion') && !a.alleg,
+       `${r.known(r.who('lancelotG'))} / ${r.known(r.who('lancelotE'))}`);
+    await r.end();
+    const small = await room(5, { percival: '1', cleric: '1', troublemaker: '1' });
+    ok('D: four Good characters are one too many for five players', !actions(small.lobby).includes('@start') && texts(small.lobby).includes('Too many Good characters'));
+    await small.end();
+  }
+  await Promise.all([gameA(), gameB(), gameC(), gameD()]);
+  for (const u of more) await u.hub.stop().catch(() => {});
+
   for (const x of [D, E]) await x.c.stop().catch(() => {});
 
   // --------------------------------------------------------------- presence

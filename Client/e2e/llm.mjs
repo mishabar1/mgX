@@ -67,12 +67,12 @@ async function api(p, method = 'GET', body = null, token = null) {
 }
 
 // A game with five bots and nobody else. Returns a function that reads it.
-async function botGame(me, gameType = 'RESISTANCE', options = []) {
+async function botGame(me, gameType = 'RESISTANCE', options = [], bots = 5) {
   const g = await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType }, me.token);
-  for (const name of options) await api('/api/Game/SetOption', 'POST', { gameId: g.id, name, value: '1' }, me.token);
+  for (const o of options) await api('/api/Game/SetOption', 'POST', { gameId: g.id, name: o.split('=')[0], value: o.split('=')[1] || '1' }, me.token);
   const view = () => api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token);
   const seats = (await view()).players;
-  for (let i = 0; i < 5; i++) await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[i].id, user: null, type: 'AI' }, me.token);
+  for (let i = 0; i < bots; i++) await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[i].id, user: null, type: 'AI' }, me.token);
   await api('/api/Game/StartGame', 'POST', { gameId: g.id }, me.token);
   return { view, end: () => api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, me.token) };
 }
@@ -147,6 +147,24 @@ async function main() {
      `aim ${at.aim}, B is ${order[1]} (${at['char:' + order[1]]})`);
   ok('the holder of the Lady of the Lake is asked whom to examine', asked.some(a => a.user.includes('You hold the Lady of the Lake')));
   ok('and is told afterwards what she showed', asked.some(a => a.user.includes('The Lady of the Lake showed you: ')));
+  await game.end();
+
+  console.log('\n== Avalon, seven bots with the Lunatic, the Cleric, the Untrustworthy Servant and Lancelots who change sides ==');
+  asked.length = 0;
+  game = await botGame(me, 'AVALON', ['lunatic', 'cleric', 'untrustworthy', 'lancelot=v2'], 7);
+  v = await until(game, x => x.gameStatus === 'ENDED', 150);
+  const b = v.attributes, seats7 = (b.order || '').split(',');
+  const L7 = c => 'ABCDEFG'[seats7.findIndex(s => b['char:' + s] === c)];
+  const told7 = (c, ...parts) => { const q = asked.filter(a => a.user.includes(`You are ${L7(c)}. `)); return q.length > 0 && q.every(a => parts.every(p => a.user.includes(p))); };
+  ok('the game is played to its end', v.gameStatus === 'ENDED', `status ${v.gameStatus}, phase ${b.phase}, results ${b.results}`);
+  ok('the Lunatic is told he must fail', told7('lunatic', 'Your character: the Lunatic', 'You must play the fail card on every quest'));
+  ok('the Cleric is told the first leader\'s side', told7('cleric', 'You were shown at the start that the first leader, '));
+  ok('the Untrustworthy Servant is told who the Assassin is', told7('untrustworthy', `You know the Assassin is ${L7('assassin')}.`, 'Merlin takes you for Evil'));
+  ok('Merlin is told the Servant is among those he sees', told7('merlin', L7('untrustworthy'), 'one of them is the Untrustworthy Servant'));
+  ok('a Lancelot is told that he may change sides, and the cards are in the question', told7('lancelotG', 'change sides whenever a Switch allegiance card comes up', 'Allegiance cards so far'));
+  const guess = asked.filter(a => a.user.includes('name the player you believe is the Untrustworthy Servant'));
+  ok('if three quests succeeded, the Assassin was asked for his guess first; if not, he was not',
+     guess.length === ((b.results || '').split(',').filter(x => x === 'S').length === 3 ? 1 : 0) && (guess.length === 0 || !!b.recruit), `results ${b.results}, guesses ${guess.length}, recruit ${b.recruit}`);
   await game.end();
 }
 
