@@ -9,12 +9,12 @@
      a bottom-left bar, a bottom-right VR button and a top-right DEBUG button, which meant hunting
      around three corners of the screen for controls that belong together.
      `align-items:flex-start` keeps the buttons on one line while letting the voice panel (which is
-     taller) hang below them. -->
-<div style="position:absolute;top:10px;left:10px;display:flex;gap:8px;align-items:flex-start;
+     taller) hang below them. On a phone the buttons show their icon only (see the .toolbar rule). -->
+<div class="toolbar" style="position:absolute;top:10px;left:10px;display:flex;gap:8px;align-items:flex-start;
             flex-wrap:wrap;max-width:calc(100% - 20px);z-index:10;">
-  <p-button label="Games list" icon="pi pi-list" severity="secondary" (onClick)="backToList()"></p-button>
+  <p-button label="Games list" icon="pi pi-list" severity="secondary" title="Games list" (onClick)="backToList()"></p-button>
   @if (canUndo) {
-    <p-button label="Undo" icon="pi pi-undo" severity="secondary" (onClick)="undo()"></p-button>
+    <p-button label="Undo" icon="pi pi-undo" severity="secondary" title="Undo" (onClick)="undo()"></p-button>
   }
   <!-- Where MY panels sit. Purely this viewer's preference — it never reaches the server, because
        placement has always been the client's business (see CLAUDE.md). -->
@@ -22,7 +22,7 @@
             [title]="panelPlacementHint" (onClick)="cyclePanelPlacement()"></p-button>
   <!-- VR is NOT gated on panelFull: a headset has to stay reachable in every game, including the
        content-heavy ones (Resistance, One Night Werewolf) that used to hide the whole bar. -->
-  <p-button label="VR" icon="pi pi-eye" severity="secondary" (click)="onVrClick()"></p-button>
+  <p-button label="VR" icon="pi pi-eye" severity="secondary" title="VR" (click)="onVrClick()"></p-button>
   @if (mgThree && mgGame && mgGame.gameData) {
     <app-debug-view [mgThree]="mgThree" [mgGame]="mgGame"></app-debug-view>
   }

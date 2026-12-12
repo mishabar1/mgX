@@ -760,10 +760,8 @@ export class MgPanel3d {
     // Seat any real geometry ('item3d') now too. This has to come AFTER safePlace (which sets
     // pixelSize) and after a layout pass (which is what produces the slot matrices we read).
     //
-    // It is done HERE, and not only in tick(), on purpose: tick() is driven by mg.three's frame
-    // hook, and that hook is currently never firing (see the note on tick) — so a panel is laid
-    // out once per rebuild and nothing else. Seating the geometry on the same schedule as the
-    // layout it is derived from keeps the two in step regardless.
+    // It is done HERE as well as in tick(), so the geometry is seated by the same call that
+    // built the panel instead of one frame later.
     for (const p of this.panes) {
       if (!p.slots.length) continue;
       try { p.root.update(0); } catch { /* layout can wait */ }
@@ -883,16 +881,6 @@ export class MgPanel3d {
   /**
    * uikit computes layout and flushes transforms once per frame; mg.three drives this through its
    * frame-hook list.
-   *
-   * KNOWN ISSUE (2026-08-27): this is NOT actually running. game-play registers
-   * `panel3d.frameHook` with `mgThree.addFrameHook`, and mg.three's animationLoop iterates
-   * `frameHooks` unconditionally, yet a probe at the top of this method never fired on a fresh
-   * load. The panel still looks right because buildPane lays out once and update() calls
-   * safePlace() at the end, so every SERVER update re-lays-out the panel — which is most of them.
-   * What is lost is anything that needs a real per-frame pass: scrolling a long panel, and
-   * reflowing on a window resize before the next server update.
-   * (Related, and separate: disposePanel3d never calls mgThree.removeFrameHook, so the hook leaks
-   * when leaving a game.)
    */
   tick(deltaMs: number) {
     if (!this.panes.length && !this.detached.length) return;
