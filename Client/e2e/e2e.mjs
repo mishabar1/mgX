@@ -726,6 +726,37 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gW2.id }, alice.token);
   }
 
+  section('D&D in the stage view: the DM loads a scene, takes a hero and drops it where the map was tapped, "what now"');
+  {
+    const gD = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'DND' }, alice.token)).json;
+    const { seatId: dm } = await seatAndStart(gD.id, alice, 2);
+    const flatD = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
+    const view = async () => (await api('/api/Game/GetGameByID?GameId=' + gD.id, 'GET', null, alice.token)).json;
+    let v = await view();
+    ok('D&D: the stage view draws it; the DM is told to choose a scene, and the DM\'s panel is there',
+       v.stage === true && v.attributes['now:' + dm] === 'Choose a scene for the table.' && (v.players.find(p => p.id === dm).screen || []).length > 0, v.attributes['now:' + dm]);
+    const D = connect('alice-dnd', alice.token);
+    await D.c.start(); await D.c.invoke('SetConnectionIDUser', null);
+    const sceneUrl = v.attributes.dndScenes.split(';')[0].split('|')[1];
+    await D.c.invoke('ExecuteAction', { gameId: gD.id, playerId: dm, itemId: '', actionId: 'LoadScene', args: { sceneUrl } });
+    await sleep(500);
+    v = await view();
+    const hero = flatD(v.table).find(i => i.attributes?.char === '1' && (i.clickActions || {})[dm]);
+    const scene = flatD(v.table).find(i => i.attributes?.scene === '1');
+    ok('D&D: the scene is on the table, and the DM is told to take a figure', !!scene && !!hero && v.attributes['now:' + dm] === 'Tap a figure to take it, then a spot on the map.', v.attributes['now:' + dm]);
+    await D.c.invoke('ExecuteAction', { gameId: gD.id, playerId: dm, itemId: hero.id, actionId: hero.clickActions[dm], dragTargetItemId: null, point: hero.position });
+    await sleep(400);
+    await D.c.invoke('ExecuteAction', { gameId: gD.id, playerId: dm, itemId: scene.id, actionId: scene.clickActions[dm], dragTargetItemId: null, point: { x: -5, y: 0, z: 3 } });
+    await sleep(500);
+    await D.c.stop();
+    v = await view();
+    const moved = flatD(v.table).find(i => i.id === hero.id);
+    ok('D&D: the hero stands where the map was tapped (the stage sends the point of the table under the tap)',
+       Math.abs(moved.position.x + 5) < 0.01 && Math.abs(moved.position.z - 3) < 0.01 && /^Tap a spot on the map/.test(v.attributes['now:' + dm] || ''),
+       `${JSON.stringify(moved.position)} | ${v.attributes['now:' + dm]}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gD.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

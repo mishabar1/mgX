@@ -104,6 +104,8 @@ export class MgStage {
   private view: 'seat' | 'above' = 'seat';
   private pending?: StageNode;   // the move waiting for its confirmation
   private dragged = false;
+  private moved = false;         // the person turned, moved or zoomed the camera: it stays where they put it
+  private spread = [0, 0];       // how wide and deep the table's things spread when the camera was put (extent())
   private gone = false;
   private audio?: AudioContext;
   private cleanup: (() => void)[] = [];
@@ -112,7 +114,7 @@ export class MgStage {
   constructor(private host: HTMLElement, private hand: HTMLElement) {
     host.classList.add('st-host');
     host.appendChild(this.world);
-    const resize = new ResizeObserver(() => { this.place(); if (this.held) this.hold(this.held, new Set<string>()); });
+    const resize = new ResizeObserver(() => { if (this.moved || !this.game) this.place(); else this.home(true); if (this.held) this.hold(this.held, new Set<string>()); });
     resize.observe(host);
     this.cleanup.push(() => resize.disconnect());
     this.gestures();
@@ -155,6 +157,7 @@ export class MgStage {
     this.offerButtons();   // after the gone items went: a game that makes its items anew must not leave old buttons
     this.seatTags();
     if (this.serverCamKey() !== this.serverCam) this.home(true);   // the server moved this seat's camera
+    else if (!this.moved && this.spreadChanged()) this.home(true);   // the table's things spread much wider or gathered much closer
     const p = this.pending;
     if (p && (this.nodes.get(p.item.id) !== p || !MgStage.isMove(p) || !p.el.classList.contains('st-click'))) this.setPending();
     this.cue(before, this.census());
@@ -219,7 +222,7 @@ export class MgStage {
     const pic = asset?.type === 'OBJECT' ? this.pics[asset.frontURL] : undefined;
     // a cut-out faces the camera, so its own turn is not applied
     const p = it.position, r = it.rotation;
-    const upright = (asset?.type === 'OBJECT' && !pic?.flat) || asset?.type === 'DIE' || (asset?.type === 'TEXT3D' && Math.abs(r.x) < 1 && Math.abs(r.z) < 1);
+    const upright = (asset?.type === 'OBJECT' && !pic?.flat) || asset?.type === 'DIE' || (asset?.type === 'TEXT3D' && MgStage.stands(it));
     n.yaw = (this.nodes.get(n.parent.dataset['id'] || '')?.yaw || 0) + (upright ? 0 : r.y);
     n.el.style.setProperty('--py', n.yaw + 'deg');
     const s = n.scale = {x: around.x * it.scale.x, y: around.y * it.scale.y, z: around.z * it.scale.z};
@@ -230,7 +233,8 @@ export class MgStage {
     const mine = !a['owner'] || a['owner'] === this.seat;
     const marked = !!a['moveMarker'] || a['captureTarget'] == '1';
     const colour = MgStage.colour(a['tint']) || (marked && asset?.type === 'OBJECT' ? '#ffe000' : '');
-    const made = [it.asset || '', asset?.type || '', it.text || '', colour, mine, a['len'] || '', a['textColor'] || '', a['result'] || '', s.x, s.y, s.z].join('|');
+    const made = [it.asset || '', asset?.type || '', it.text || '', colour, mine, a['len'] || '', a['textColor'] || '', a['result'] || '',
+      a['cardName'] || '', a['cardHp'] || '', a['cardMax'] || '', a['cardRolls'] || '', s.x, s.y, s.z].join('|');
     if (made !== n.made) {
       n.body?.remove();
       n.body = asset ? this.body(it, asset, pic, colour, mine, s) : null;
@@ -279,12 +283,21 @@ export class MgStage {
       }
 
       case 'TEXT3D': {
-        const r = it.rotation, stand = Math.abs(r.x) < 1 && Math.abs(r.z) < 1;
-        const b = div('st-body st-text' + (stand ? ' st-stand' : ''));
+        const b = div('st-body st-text' + (MgStage.stands(it) ? ' st-stand' : ''));
         b.textContent = it.text || '';
-        b.style.fontSize = 0.5 * s.y * U + 'px';
+        if (a['charcard']) {   // a character's card over its head: name, hit points as a bar, the dice it rolled
+          b.classList.add('st-charcard');
+          b.textContent = '';
+          const hp = +(a['cardHp'] || 0), max = +(a['cardMax'] || 0);
+          const name = div('st-cc-name'); name.textContent = a['cardName'] || '';
+          b.append(name);
+          if (max > 0) { const bar = div('st-cc-hp'), fill = div(''); fill.style.width = Math.max(0, Math.min(100, hp / max * 100)) + '%'; bar.append(fill); bar.dataset['hp'] = hp + '/' + max; b.append(bar); }
+          const rolls: string[] = String(a['cardRolls'] || '').split(';').filter(Boolean);
+          if (rolls.length) { const row = div('st-cc-rolls'); row.textContent = rolls.map(x => x.split(':').pop()).join('  '); b.append(row); }
+        }
+        b.style.fontSize = (a['charcard'] ? 0.34 * U : 0.5 * s.y * U) + 'px';   // the card: as big as the 3D view draws it (about 3.5 x 1.3)
         if (s.x !== s.y) b.style.setProperty('--sx', String(s.x / s.y));
-        b.style.color = colour || (a['textColor'] ? '#' + a['textColor'] : '#ff0000');
+        b.style.color = colour || (a['textColor'] ? '#' + a['textColor'] : a['charcard'] ? '#fff' : '#ff0000');
         return b;
       }
 
@@ -433,8 +446,9 @@ export class MgStage {
   // ---- the players: a name where each seat's avatar stands (not the viewer's own) ----
   private seatTags() {
     const live = new Set<string>();
+    const none = this.game!.attributes?.['noAvatars'] === '1';   // a game with no seated figures (D&D) shows no names at the seats
     for (const p of this.game!.players || []) {
-      if (p.type === 'EMPTY_SEAT' || p.id === this.seat || !p.avatar?.position) continue;
+      if (none || p.type === 'EMPTY_SEAT' || p.id === this.seat || !p.avatar?.position) continue;
       live.add(p.id);
       let el = this.tags.get(p.id);
       if (!el) {
@@ -459,7 +473,34 @@ export class MgStage {
       .map(e => e.closest('.st-click') as HTMLElement | null)
       .filter((e): e is HTMLElement => !!e && this.world.contains(e));
     const el = under.find(e => e.classList.contains('st-marked')) || under[0];
-    this.act(el ? this.nodes.get(el.dataset['id'] || '') : undefined);
+    const box = this.host.getBoundingClientRect();
+    const at = this.tablePoint(ev.clientX - box.left - box.width / 2, ev.clientY - box.top - this.viewHeight() / 2);
+    this.act(el ? this.nodes.get(el.dataset['id'] || '') : undefined, at);
+  }
+
+  /** Where on the table (the plane y = 0) a point of the screen is (px from the middle of the view): the camera's ray
+   *  through it, undone step by step. */
+  private tablePoint(dx: number, dy: number): {x: number, y: number, z: number} | undefined {
+    const eye = this.viewHeight() / 2 / Math.tan(FOV / 2 * DEG);
+    const c = this.cam, p = c.pitch * DEG, y = c.yaw * DEG;
+    // the ray, in the camera's space: (dx t, dy t, eye (1 - t)); back through translateZ, rotateX(-pitch), rotateY(-yaw), the look-at point
+    const back = (t: number) => {
+      let [x1, y1, z1] = [dx * t, dy * t, eye * (1 - t) - (eye - c.dist * U)];
+      [y1, z1] = [y1 * Math.cos(p) - z1 * Math.sin(p), y1 * Math.sin(p) + z1 * Math.cos(p)];
+      [x1, z1] = [x1 * Math.cos(y) + z1 * Math.sin(y), -x1 * Math.sin(y) + z1 * Math.cos(y)];
+      return [x1 + c.x * U, y1 - c.y * U, z1 + c.z * U];
+    };
+    const a = back(0), b = back(1), dyw = b[1] - a[1];
+    if (Math.abs(dyw) < 1e-9) return undefined;
+    const t = -a[1] / dyw;   // CSS y = 0: the table
+    if (t <= 0) return undefined;
+    return {x: (a[0] + (b[0] - a[0]) * t) / U, y: 0, z: (a[2] + (b[2] - a[2]) * t) / U};
+  }
+
+  /** A text that faces the camera: one not laid down, or a caption or a character's card (D&D's "label", "hplabel", "charcard"). */
+  private static stands(it: ItemData): boolean {
+    const a = it.attributes || {}, r = it.rotation;
+    return !!(a['label'] || a['hplabel'] || a['charcard']) || (Math.abs(r.x) < 1 && Math.abs(r.z) < 1);
   }
 
   /** A move: a marked item (where a piece may go) or a playable one (a card that may be played). */
@@ -468,12 +509,13 @@ export class MgStage {
   }
 
   /** A click on an item (or on nothing): its action, or - with "confirm moves" - first the move marked. */
-  private act(n?: StageNode) {
+  /** `at`: where on the table the click was (a free move drops the selected piece there); else the item's place. */
+  private act(n?: StageNode, at?: {x: number, y: number, z: number}) {
     const action = n && (n.item.clickActions?.[this.seat] || n.item.clickActions?.['']);
     if (!n || !action) { this.setPending(); return; }
     if (this.confirmMoves && MgStage.isMove(n) && this.pending !== n) { this.setPending(n); return; }
     this.setPending();
-    this.onAction(n.item.id, action, n.item.position);
+    this.onAction(n.item.id, action, at || n.item.position);
   }
 
   /** Make the move that waits for its confirmation. */
@@ -509,7 +551,11 @@ export class MgStage {
 
   /** Back to where the server put this seat's camera (a spectator: the observer's), or above the table. */
   home(glide = false) {
+    const before = this.world.style.transform;   // where a glide starts from: fill() puts the camera while it measures
+    this.world.classList.remove('st-glide');
     this.serverCam = this.serverCamKey();
+    this.moved = false;
+    this.spread = this.extent();
     const [x, y, z] = this.serverCam ? this.serverCam.split(',').map(Number) : [0, 10, 10];
     const d = Math.hypot(x, y, z) || 10;
     const aspect = Math.max(1, this.host.clientWidth) / this.viewHeight();
@@ -521,11 +567,104 @@ export class MgStage {
     this.cam = {x: 0, y: 0, z: 0, yaw: Math.atan2(x, z) / DEG, pitch: pitch / DEG, dist};
     // above: straight down, the whole table in sight, this seat's side at the bottom
     if (this.view === 'above') Object.assign(this.cam, {pitch: 90, dist: this.reach() * 1.08 / (Math.tan(FOV / 2 * DEG) * Math.min(1, aspect))});
-    if (glide) {
+    this.cam.dist = this.fill(this.cam.dist);
+    if (glide && before) {
+      this.world.style.transform = before;
+      void this.world.offsetWidth;
       this.world.classList.add('st-glide');
       setTimeout(() => this.world.classList.remove('st-glide'), 900);
     }
     this.place();
+  }
+
+  /** How wide and how deep the table's things spread (world units, the sides of the square round them). */
+  private extent(): number[] {
+    const pts = this.corners();
+    if (!pts.length) return [0, 0];
+    const xs = pts.map(p => p[0]), zs = pts.map(p => p[2]);
+    return [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)];
+  }
+
+  /** The things on the table spread at least a fifth wider or deeper, or gathered a fifth closer, than when the camera was put. */
+  private spreadChanged(): boolean {
+    const now = this.extent();
+    return now.some((v, i) => Math.abs(v - this.spread[i]) > Math.max(this.spread[i] * 0.2, 0.5));
+  }
+
+  /** The corners of what is drawn on the table (world units, y up), each thing's square in its own frame: what has to
+   *  be in sight. The same steps as the CSS of the items (a translate, then a turn for what is not upright). */
+  private corners(): number[][] {
+    type M = number[][];
+    const mul = (a: M, b: M): M => a.map(r => [0, 1, 2].map(j => r[0] * b[0][j] + r[1] * b[1][j] + r[2] * b[2][j]));
+    const app = (m: M, v: number[]) => m.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    const rx = (d: number): M => { const c = Math.cos(d * DEG), s = Math.sin(d * DEG); return [[1, 0, 0], [0, c, -s], [0, s, c]]; };
+    const ry = (d: number): M => { const c = Math.cos(d * DEG), s = Math.sin(d * DEG); return [[c, 0, s], [0, 1, 0], [-s, 0, c]]; };
+    const rz = (d: number): M => { const c = Math.cos(d * DEG), s = Math.sin(d * DEG); return [[c, -s, 0], [s, c, 0], [0, 0, 1]]; };
+    const out: number[][] = [];
+    // o, m: the parent's frame in CSS axes (y down), world units
+    const walk = (it: ItemData, o: number[], m: M, around: Size) => {
+      if (MgStage.onScreen(it) || it.attributes?.['decor'] === '1') return;
+      const n = this.nodes.get(it.id);
+      if (n?.el.classList.contains('st-hidden')) return;
+      const p = it.position, r = it.rotation || {x: 0, y: 0, z: 0};
+      const at = app(m, [p.x * around.x, -p.y * around.y, p.z * around.z]).map((v, i) => v + o[i]);
+      const turned = n && n.el.style.transform.includes('rotate') ? mul(mul(mul(m, rx(-r.x)), ry(r.y)), rz(-r.z)) : m;
+      if (n?.body) {
+        // a picture lying on the table keeps its own proportions inside its square: its own sides
+        const flat = n.body.classList.contains('st-token') && parseFloat(n.body.style.width) > 0;
+        const hx = flat ? parseFloat(n.body.style.width) / U / 2 : n.scale.x / 2, hz = flat ? parseFloat(n.body.style.height) / U / 2 : n.scale.z / 2;
+        for (const [cx, cz] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) {
+          const w = app(turned, [cx, 0, cz]).map((v, i) => v + at[i]);
+          out.push([w[0], -w[1], w[2]]);
+        }
+      }
+      for (const child of it.items || []) walk(child, at, turned, n?.scale || around);
+    };
+    if (this.game) walk(this.scene(this.game), [0, 0, 0], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], ONE);
+    return out;
+  }
+
+  /** The camera's distance at which what is drawn on the table fills the view: closer than `far` when it takes only a
+   *  part of it, never farther; and it looks at its middle on the screen. Measured: the camera is put, the boxes read. */
+  private fill(far: number): number {
+    const bodies = [...this.nodes.values()]
+      .filter(n => n.body && n.item.attributes?.['decor'] !== '1' && !n.el.closest('.st-hidden'))
+      .map(n => n.body!);
+    if (!bodies.length) return far;
+    const host = this.host.getBoundingClientRect(), view = this.viewHeight(), size = {w: host.width * 0.92, h: view * 0.9};
+    const c = this.cam;
+    // the box round the drawn things from this distance (px from the middle of the view)
+    const box = (dist: number) => {
+      c.dist = dist;
+      this.place();
+      const out = {l: Infinity, r: -Infinity, t: Infinity, b: -Infinity};
+      for (const el of bodies) {
+        const r = el.getBoundingClientRect();
+        if (!r.width && !r.height) continue;
+        out.l = Math.min(out.l, r.left); out.r = Math.max(out.r, r.right); out.t = Math.min(out.t, r.top); out.b = Math.max(out.b, r.bottom);
+      }
+      const x0 = host.left + host.width / 2, y0 = host.top + view / 2;
+      return {l: out.l - x0, r: out.r - x0, t: out.t - y0, b: out.b - y0};
+    };
+    const fits = (dist: number) => { const b = box(dist); return b.r - b.l <= size.w && b.b - b.t <= size.h; };
+    const closest = () => {   // the closest distance it all fits from, looking where the camera looks now
+      let lo = far * 0.3, hi = far;
+      if (fits(lo)) return lo;
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+      return hi;
+    };
+    if (!fits(far)) return far;
+    for (let round = 0; round < 3; round++) {
+      const dist = closest();
+      // look at the middle of the box (from there it may come closer again)
+      const b = box(dist), mid = this.tablePoint((b.l + b.r) / 2, (b.t + b.b) / 2), here = this.tablePoint(0, 0);
+      if (!mid || !here || Math.hypot(mid.x - here.x, mid.z - here.z) < 0.05) break;
+      const [x, z] = [c.x, c.z];
+      c.x += mid.x - here.x;
+      c.z += mid.z - here.z;
+      if (!fits(far)) { [c.x, c.z] = [x, z]; break; }   // from there not all of it is in sight: stay
+    }
+    return closest();
   }
 
   /** How far from the middle of the table its things reach (world units). */
@@ -588,11 +727,13 @@ export class MgStage {
         if (!this.dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;   // a finger that barely moved is a tap
         this.dragged = true;
         const dx = e.clientX - was.x, dy = e.clientY - was.y;
+        this.moved = true;
         if (moving) this.pan(dx, dy);
         else { this.cam.yaw -= dx * 0.4; this.cam.pitch = clamp(this.cam.pitch + dy * 0.3, 8, 90); }
       } else if (points.size === 2) {
         const now = two();
         if (span > 0 && now.span > 0) this.cam.dist = clamp(this.cam.dist * span / now.span, 2, 80);
+        this.moved = true;
         this.pan(now.mid.x - mid.x, now.mid.y - mid.y);
         ({span, mid} = now);
       }
@@ -602,6 +743,7 @@ export class MgStage {
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2, 80);
+      this.moved = true;
       this.place();
     };
     const menu = (e: Event) => e.preventDefault();

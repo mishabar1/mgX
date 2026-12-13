@@ -83,10 +83,14 @@ The server decides everything in both.
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
-  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World.
+  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World, D&D.
+  The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
+  scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
+  things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
+  (a free move, D&D, drops the piece there).
   A seat's panel (`PlayerData.Screen`, the UiNode tree the 3D view draws in its scene) is HTML here
-  (`comps/stage-panel`): docked by the edge the server named on a wide screen, a sheet across the bottom on a
-  narrow one; the scene keeps clear of it. The "what now" line is green while the server's `act:<seat>` says
+  (`comps/stage-panel`): docked by the edge the server named on a wide screen ("left" / "right" columns, "top" /
+  "bottom" bars between them), all of them one sheet across the bottom on a narrow one; the scene keeps clear of it. The "what now" line is green while the server's `act:<seat>` says
   this seat has to act.
   Each seat's own table and hand (`PlayerData.Table` / `Hand`) stand where the 3D view puts them (the seat's
   avatar turned to the middle, then "tableAnchor" / "handAnchor"); a standing TEXT3D faces the camera. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap

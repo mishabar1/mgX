@@ -5,13 +5,19 @@ import {GAMES_BASE} from '../../bl/mg.three';
 // A seat's panel (PlayerData.screen, a UiNode tree) as HTML on the UI kit, for the stage view: the same nodes
 // that the 3D view draws in its scene (bl/mg.panel3d.ts), the same way to send what is pressed (an action and
 // its args). Each panel is docked by the edge the server named: on a wide screen "left" and "right" are columns
-// beside the scene and "top" / "bottom" bars over it; on a narrow one every panel is a sheet across the bottom.
+// beside the scene and "top" / "bottom" bars between them; on a narrow one all of them are one sheet across the bottom.
 // `room` tells the page how much of the screen the panels take, so the scene keeps clear of them.
 @Component({
   selector: 'app-stage-panel',
   template: `
-    @for (p of panels; track $index) {
-      <div class="sp-panel" [attr.data-dock]="wide ? p.dock : 'sheet'">
+    @if (!wide && panels.length) {   <!-- a narrow screen: every panel in one sheet across the bottom, that scrolls -->
+      <div class="sp-panel" data-dock="sheet">
+        @for (p of panels; track $index) { <ng-container *ngTemplateOutlet="tree; context: {$implicit: p.nodes}"></ng-container> }
+      </div>
+    }
+    @for (p of wide ? panels : []; track $index) {
+      <div class="sp-panel" [attr.data-dock]="p.dock"
+           [style.left.px]="bar(p) ? (sides.left ? 360 : 10) : null" [style.right.px]="bar(p) ? (sides.right ? 360 : 10) : null">
         <ng-container *ngTemplateOutlet="tree; context: {$implicit: p.nodes}"></ng-container>
       </div>
     }
@@ -89,8 +95,8 @@ import {GAMES_BASE} from '../../bl/mg.three';
     .sp-panel[data-dock=right], .sp-panel[data-dock=left] { position: fixed; top: 62px; bottom: 120px; width: 340px; }
     .sp-panel[data-dock=right] { right: 10px; }
     .sp-panel[data-dock=left] { left: 10px; }
-    .sp-panel[data-dock=top] { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 24px)); max-height: 30vh; }
-    .sp-panel[data-dock=bottom] { position: fixed; bottom: 120px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 24px)); max-height: 30vh; }
+    .sp-panel[data-dock=top] { position: fixed; top: 62px; max-height: 30vh; }
+    .sp-panel[data-dock=bottom] { position: fixed; bottom: 120px; max-height: 30vh; }
     .sp-panel[data-dock=sheet] { width: 100%; max-width: 640px; max-height: 42vh; }
     .sp-col { display: flex; flex-direction: column; border-radius: 10px; }
     .sp-row { display: flex; flex-wrap: wrap; align-items: center; border-radius: 10px; }
@@ -112,6 +118,7 @@ import {GAMES_BASE} from '../../bl/mg.three';
     .sp-btn.ok, .sp-btn.win, .sp-btn.team { background: linear-gradient(180deg, #3f9a5a, #2a6d3e) !important; color: #fff !important; }
     .sp-btn.no, .sp-btn.lose { background: linear-gradient(180deg, #c04545, #8e2c2c) !important; color: #fff !important; }
     .sp-btn.ghost { background: transparent !important; }
+.sp-btn.tile { padding: 6px 10px; font-size: 13px; }
     .sp-btn-pic { height: 22px; margin-inline-end: 6px; vertical-align: middle; }
     .sp-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
     .sp-check input { width: 18px; height: 18px; accent-color: #f0a03c; }
@@ -126,6 +133,8 @@ export class StagePanelComponent implements OnDestroy {
   panels: PanelSpec[] = [];
   /** A wide screen: side columns. A narrow one: sheets across the bottom. */
   wide = window.innerWidth >= 760;
+  /** Which side columns there are: a top or bottom bar sits between them. */
+  sides = {left: false, right: false};
   @Input() pictures: {[model: string]: {pic: string}} = {};
   @Input() assets: {[name: string]: {frontURL?: string, backURL?: string}} | undefined;
   @Input() seat = '';
@@ -142,6 +151,7 @@ export class StagePanelComponent implements OnDestroy {
 
   @Input() set screen(screen: UiNode[] | null | undefined) {
     this.panels = screen?.length ? splitPanels(screen).filter(p => p.nodes.length) : [];
+    this.sides = {left: this.panels.some(p => p.dock === 'left'), right: this.panels.some(p => p.dock === 'right')};
     setTimeout(() => {
       this.resize.disconnect();
       this.mine().forEach(p => this.resize.observe(p));
@@ -163,11 +173,12 @@ export class StagePanelComponent implements OnDestroy {
       const dock = p.dataset['dock'], r = p.getBoundingClientRect();
       if (dock === 'right') room.right = Math.max(room.right, window.innerWidth - r.left + 10);
       else if (dock === 'left') room.left = Math.max(room.left, r.right + 10);
-      else if (dock === 'sheet') room.bottom = Math.max(room.bottom, window.innerHeight - r.top + 10);
+      else if (dock === 'sheet' || dock === 'bottom') room.bottom = Math.max(room.bottom, window.innerHeight - r.top + 10);
     }
     this.room.emit(room);
   }
 
+  bar(p: PanelSpec) { return p.dock === 'top' || p.dock === 'bottom'; }
   hex(c?: string) { return c ? '#' + c.replace(/^#|^0x/, '') : null; }
   url(u?: string) { return !u ? '' : /^(https?:|data:|\/)/.test(u) ? u : GAMES_BASE + u; }
   isModel(u: string) { return /\.(glb|gltf|stl)$/i.test(u); }

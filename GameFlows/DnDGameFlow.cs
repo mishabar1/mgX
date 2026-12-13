@@ -172,6 +172,21 @@ namespace MG.Server.GameFlows
             }
         }
 
+        // "What now", for each seat: how the DM moves figures; a player, what the DM asks of them.
+        public override string? Now(PlayerData? seat)
+        {
+            if (seat == null) return "The DM leads the game.";
+            if (seat.Id == DmId())
+            {
+                if (getItemsByAttribute("scene").Count == 0) return "Choose a scene for the table.";
+                return getItemsByAttribute("selected").Any()
+                    ? "Tap a spot on the map to move the figure there, or the figure again to let it go."
+                    : "Tap a figure to take it, then a spot on the map.";
+            }
+            string pending = GameData.Attributes.GetValueOrDefault("roll:" + seat.Id, "");
+            return string.IsNullOrEmpty(pending) ? "The DM leads the game." : $"The DM asks you to roll a d{pending}.";
+        }
+
         protected override Task EndGame() => Task.CompletedTask;
         protected override Task<bool> IsEndGame() => Task.FromResult(false); // DM ends the session manually
         protected override List<PlayerData> GetGameWinners() => new List<PlayerData>();

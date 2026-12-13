@@ -125,6 +125,114 @@
   "ay": 0.469,
   "flat": false
  },
+ "heroes/glTF/Cleric.glb": {
+  "pic": "heroes/glTF/Cleric.pic.webp",
+  "clay": "heroes/glTF/Cleric.clay.webp",
+  "w": 0.66,
+  "h": 1.426,
+  "ax": 0.5,
+  "ay": 0.9,
+  "flat": false
+ },
+ "heroes/glTF/Monk.glb": {
+  "pic": "heroes/glTF/Monk.pic.webp",
+  "clay": "heroes/glTF/Monk.clay.webp",
+  "w": 1,
+  "h": 1.971,
+  "ax": 0.51,
+  "ay": 0.957,
+  "flat": false
+ },
+ "heroes/glTF/Ranger.glb": {
+  "pic": "heroes/glTF/Ranger.pic.webp",
+  "clay": "heroes/glTF/Ranger.clay.webp",
+  "w": 0.556,
+  "h": 1.568,
+  "ax": 0.522,
+  "ay": 0.902,
+  "flat": false
+ },
+ "heroes/glTF/Rogue.glb": {
+  "pic": "heroes/glTF/Rogue.pic.webp",
+  "clay": "heroes/glTF/Rogue.clay.webp",
+  "w": 0.697,
+  "h": 2.113,
+  "ax": 0.503,
+  "ay": 0.946,
+  "flat": false
+ },
+ "heroes/glTF/Warrior.glb": {
+  "pic": "heroes/glTF/Warrior.pic.webp",
+  "clay": "heroes/glTF/Warrior.clay.webp",
+  "w": 0.641,
+  "h": 1.374,
+  "ax": 0.506,
+  "ay": 0.861,
+  "flat": false
+ },
+ "heroes/glTF/Wizard.glb": {
+  "pic": "heroes/glTF/Wizard.pic.webp",
+  "clay": "heroes/glTF/Wizard.clay.webp",
+  "w": 0.719,
+  "h": 1.684,
+  "ax": 0.502,
+  "ay": 0.924,
+  "flat": false
+ },
+ "monsters/Blob/glTF/Cactoro.glb": {
+  "pic": "monsters/Blob/glTF/Cactoro.pic.webp",
+  "clay": "monsters/Blob/glTF/Cactoro.clay.webp",
+  "w": 1,
+  "h": 1.052,
+  "ax": 0.514,
+  "ay": 0.87,
+  "flat": false
+ },
+ "monsters/Blob/glTF/GreenBlob.glb": {
+  "pic": "monsters/Blob/glTF/GreenBlob.pic.webp",
+  "clay": "monsters/Blob/glTF/GreenBlob.clay.webp",
+  "w": 1,
+  "h": 1.05,
+  "ax": 0.466,
+  "ay": 0.863,
+  "flat": false
+ },
+ "monsters/Flying/glTF/Demon.glb": {
+  "pic": "monsters/Flying/glTF/Demon.pic.webp",
+  "clay": "monsters/Flying/glTF/Demon.clay.webp",
+  "w": 1,
+  "h": 0.64,
+  "ax": 0.5,
+  "ay": 1.1,
+  "flat": false
+ },
+ "monsters/Flying/glTF/Dragon.glb": {
+  "pic": "monsters/Flying/glTF/Dragon.pic.webp",
+  "clay": "monsters/Flying/glTF/Dragon.clay.webp",
+  "w": 1,
+  "h": 0.478,
+  "ax": 0.5,
+  "ay": 1.616,
+  "flat": false
+ },
+ "monsters/Flying/glTF/Ghost.glb": {
+  "pic": "monsters/Flying/glTF/Ghost.pic.webp",
+  "clay": "monsters/Flying/glTF/Ghost.clay.webp",
+  "w": 1,
+  "h": 1.167,
+  "ax": 0.5,
+  "ay": 0.983,
+  "flat": false
+ },
+ "monsters/Flying/glTF/Goleling.glb": {
+  "pic": "monsters/Flying/glTF/Goleling.pic.webp",
+  "clay": "monsters/Flying/glTF/Goleling.clay.webp",
+  "w": 1,
+  "h": 0.456,
+  "ax": 0.5,
+  "ay": 1.65,
+  "flat": false
+ },
  "ticktacktoe/board.glb": {
   "pic": "ticktacktoe/board.pic.webp",
   "clay": "ticktacktoe/board.clay.webp",
