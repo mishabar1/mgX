@@ -48,6 +48,10 @@
           <div class="ui-grow">Confirm moves<small>A tap marks the move; it is made when you confirm it</small></div>
           <span class="ui-switch"></span>
         </div>
+        <div class="ui-toggle st-alerts" [class.on]="alerts.on" (click)="alerts.setOn(!alerts.on)">
+          <div class="ui-grow">Turn alerts<small>A sound and a notification when it is your turn and you are elsewhere</small></div>
+          <span class="ui-switch"></span>
+        </div>
       </div>
       <button class="ui-btn st-3d" (click)="open3d()"><i class="pi pi-box"></i>3D view, also for VR</button>
     </div>

@@ -371,6 +371,8 @@ async function main() {
   ok('at least one of my cards is playable and clickable',
      cardsIn(myHand || {}).some(c => Object.keys(c.clickActions || {}).length > 0));
   ok('Durak opens in the HTML stage view', gK.stage === true, `stage ${gK.stage}`);
+  ok('the server marks that I, the attacker, have to act now (turn alerts)', asMeK.attributes?.['act:' + seatK.seatId] === '1',
+     JSON.stringify(Object.keys(asMeK.attributes || {}).filter(k => k.startsWith('act:'))));
   ok('"what now" tells me, the attacker, what to do; the watchers are told who attacks whom',
      (asMeK.attributes?.['now:' + seatK.seatId] || '').startsWith('Your attack') && / attacks /.test(asMeK.attributes?.now || ''),
      `me "${asMeK.attributes?.['now:' + seatK.seatId]}", watchers "${asMeK.attributes?.now}"`);
@@ -1426,6 +1428,10 @@ async function main() {
       chk('each player\'s screen holds a card behind a lock', six.every(u => actions(first[u.name]).includes('Ready') && DECK6.includes(dealt[u.seat]) && dealt[u.seat] !== ''), JSON.stringify(dealt));
       const seenByJon = await view(jon);
       chk('a spectator\'s screen holds no card', !actions(seenByJon).includes('Ready') && under(seenByJon, 'ui-role').length === 0 && cardKeys(seenByJon).length === 0);
+      const actKeys = v => Object.keys(v.attributes).filter(k => k.startsWith('act:'));
+      chk('turn alerts: each player is told that they have to act, and about nobody else; a spectator about nobody',
+          six.every(u => actKeys(first[u.name]).join() === 'act:' + u.seat) && actKeys(seenByJon).length === 0,
+          JSON.stringify(six.map(u => actKeys(first[u.name]))));
       for (const u of six) await act(u, 'Ready');
       chk('when all have looked at their cards, night falls', (await view(alice)).attributes.phase === 'night');
 

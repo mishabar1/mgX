@@ -114,7 +114,7 @@ namespace MG.Server.Database
             if (flow == null || !flow.PerViewer) return game;
 
             var view = game.DeepCopy();          // private copy; RedactFor mutates it
-            flow.RedactFor(view, userId);
+            flow.RedactView(view, userId);
             if (flow.Is2D)
             {
                 view.Css = flow.Css;

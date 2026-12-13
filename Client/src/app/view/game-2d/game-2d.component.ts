@@ -6,6 +6,7 @@ import {DALService} from '../../dal/dal.service';
 import {GeneralService} from '../../bl/general.service';
 import {I18nService} from '../../bl/i18n.service';
 import {VoiceService} from '../../bl/voice.service';
+import {TurnAlertService} from '../../bl/turn-alert.service';
 import {GameData} from '../../entities/game.data';
 import {RouteNames} from '../../app-routing.module';
 import {GAMES_BASE} from '../../bl/mg.three';
@@ -47,6 +48,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
               private general: GeneralService,
               private voice: VoiceService,
               public i18n: I18nService,
+              private alerts: TurnAlertService,
               private dal: DALService) {
   }
 
@@ -95,6 +97,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
 
   private show(game: GameData) {
     this.game = game;
+    this.alerts.seen(game);
     this.voiceInScreen = JSON.stringify(game.screen || []).includes('"type":"voice"');
     if (!game.css) this.cssReady = true;
     if (game.css && !this.cssLink) {

@@ -12,6 +12,7 @@ import {GAMES_BASE} from '../../bl/mg.three';
 import {Subscription} from 'rxjs';
 import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
 import {botLook} from '../../bl/look';
+import {TurnAlertService} from '../../bl/turn-alert.service';
 
 // =====================================================================================
 // THE GAMES LIST. Every game on the server, in four groups: mine (I sit there or made it),
@@ -47,6 +48,7 @@ export class GamesListComponent implements OnInit, OnDestroy {
               private generalService: GeneralService,
               private zone: NgZone,
               private confirmationService: ConfirmationService,
+              public alerts: TurnAlertService,
               private dalService: DALService) {
   }
 

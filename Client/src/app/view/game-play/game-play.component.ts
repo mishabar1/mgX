@@ -49,6 +49,7 @@ import {UnsubscriberService} from '../../services/unsubscriber.service';
 import {MgThree} from '../../bl/mg.three';
 import {MgGame} from '../../bl/mg.game';
 import {VoiceService} from '../../bl/voice.service';
+import {TurnAlertService} from '../../bl/turn-alert.service';
 
 @Component({
     selector: 'app-game-play',
@@ -79,6 +80,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
               private activatedRoute: ActivatedRoute,
               private unsubscriberService: UnsubscriberService,
               public voice: VoiceService,
+              private alerts: TurnAlertService,
               private dalService: DALService) {
   }
 
@@ -171,6 +173,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
    */
   private applyGameUpdate(data: any) {
     if (this.mgGame) this.mgGame.updateGame(data);
+    this.alerts.seen(data);
     // SignalR fires outside Angular's zone — run inside so the overlay renders.
     this.zone.run(() => {
       const status = String(data.gameStatus);

@@ -329,6 +329,7 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 /* a top line of its own: who is signed in, the language, signing out */
 .ui-head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .ui-head .ui-ibtn { position: static; flex: none; }
+.ui-head .ui-ibtn.on { color: var(--teal) !important; border-color: rgba(28, 200, 212, .45) !important; }
 .ui-me { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; --av: 40px; }
 .ui-me .ui-label, .ui-me .ui-h2 { text-align: start; }
 .ui-me .ui-h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -27,6 +27,10 @@ const TEXTS: {[key: string]: [string, string, string]} = {
   'home.login':       ['Enter', 'Войти', 'כניסה'],
   'home.error':       ['Could not sign in. Is the server running?', 'Не удалось войти. Сервер запущен?', 'הכניסה נכשלה. האם השרת פועל?'],
 
+  'alert.turn':       ['Your turn', 'Ваш ход', 'תורך'],
+  'alert.body':       ['It is your turn in MG X.', 'В MG X ваш ход.', 'ב-MG X תורך לשחק.'],
+  'alert.on':         ['Turn alerts: on. A sound and a notification when it is your turn and you are elsewhere.', 'Оповещения о ходе включены: звук и уведомление, когда ваш ход, а вы в другом окне.', 'התראות תור פעילות: צליל והתראה כשתורך ואתה במקום אחר.'],
+  'alert.off':        ['Turn alerts: off', 'Оповещения о ходе выключены', 'התראות תור כבויות'],
   'list.signout':     ['Sign out', 'Выйти', 'יציאה'],
   'list.deleteAll':   ['Delete all', 'Удалить все', 'מחק הכול'],
   'list.delete':      ['Delete', 'Удалить', 'מחק'],

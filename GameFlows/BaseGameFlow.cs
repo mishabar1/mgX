@@ -343,11 +343,16 @@ namespace MG.Server.GameFlows
         /// <summary>How a move is made in this game, for the player whose move it is.</summary>
         protected virtual string MoveHelp => "";
 
-        /// <summary>Writes the lines: "now:&lt;seat&gt;" for each person at the table, "now" for the watchers. Before every update (DataRepository.HubGameUpdated).</summary>
+        /// <summary>Writes the lines: "now:&lt;seat&gt;" for each person at the table, "now" for the watchers (3D games),
+        /// and "act:&lt;seat&gt;" = "1" for each person who has to act now (every game: the page alerts them, TurnAlertService).
+        /// Before every update (DataRepository.HubGameUpdated).</summary>
         public void RefreshNow()
         {
-            foreach (var k in GameData.Attributes.Keys.Where(k => k == "now" || k.StartsWith("now:")).ToList()) GameData.Attributes.Remove(k);
-            if (Is2D || GameData.GameStatus != GameStatusEnum.PLAY) return;
+            foreach (var k in GameData.Attributes.Keys.Where(k => k == "now" || k.StartsWith("now:") || k.StartsWith("act:")).ToList()) GameData.Attributes.Remove(k);
+            if (GameData.GameStatus != GameStatusEnum.PLAY) return;
+            foreach (var p in GameData.Players.Where(p => p.Type == PlayerTypeEnum.HUMAN && IsAITurn(p)))   // "whose turn": the same rule that moves a bot
+                GameData.Attributes["act:" + p.Id] = "1";
+            if (Is2D) return;
             foreach (var p in GameData.Players.Where(p => p.Type == PlayerTypeEnum.HUMAN))
                 if (Now(p) is { } line) GameData.Attributes["now:" + p.Id] = line;
             if (Now(null) is { } watch) GameData.Attributes["now"] = watch;
@@ -380,6 +385,14 @@ namespace MG.Server.GameFlows
         /// Only called when <see cref="HasHiddenInfo"/> is true.
         /// </summary>
         public virtual void RedactFor(GameData view, string? userId) { }
+
+        /// <summary>The view one user is sent: whose turn it is, for their own seats only (in a game of secrets, who still
+        /// has to act at night can tell a role); then the game's own secrets (RedactFor).</summary>
+        public void RedactView(GameData view, string? userId)
+        {
+            RedactOtherSeatKeys(view, new[] { "act:" }, SeatIdsOf(view, userId));
+            RedactFor(view, userId);
+        }
 
         /// <summary>Every seat held by this user (one person can hold several seats in hotseat).</summary>
         protected static HashSet<string> SeatIdsOf(GameData view, string? userId)

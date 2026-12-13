@@ -15,6 +15,7 @@
           <button type="button" [class.on]="i18n.lang === l.code" (click)="setLang(l.code)">{{ l.short }}</button>
         }
       </div>
+      <button class="ui-ibtn bell" [class.on]="alerts.on" (click)="alerts.setOn(!alerts.on)" [title]="(alerts.on ? 'alert.on' : 'alert.off') | t"><i class="pi" [class.pi-bell]="alerts.on" [class.pi-volume-off]="!alerts.on"></i></button>
       <button class="ui-ibtn signout" (click)="logout()" [title]="'list.signout' | t"><i class="ic ic-out"></i></button>
     </div>
 

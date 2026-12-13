@@ -81,6 +81,11 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), the status line, undo, "what
   now", and a settings sheet. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
   on a move target only marks it, and a second tap or the Confirm button makes the move.
+- **Turn alerts.** Before every update the server marks each person who has to act now: `act:<seat>` = "1",
+  by the same rule that makes a bot move (`IsAITurn`); a viewer is sent only their own (`RedactView`). When it
+  becomes true and the user is elsewhere (another tab or app), the page chimes, blinks "Your turn" in the tab's
+  title and shows a system notification if allowed (`bl/turn-alert.service.ts`); a phone vibrates. The bell on the
+  games list (and the stage view's settings) turns it off and on, per device.
 - **Bots look like their names.** A bot is "<Colour> <Animal>" (`RandomNamesUtil`), and its seat keeps
   `look` = "<animal>|<hex of that colour>": every screen draws its avatar as that animal (`GameContent/heads/animals/<animal>.face.webp`,
   made with `tools/model-pictures/make.mjs --face`) filled with that colour (`.ui-av.animal` in the kit).

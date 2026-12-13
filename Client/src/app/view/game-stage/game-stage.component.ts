@@ -8,6 +8,7 @@ import {VoiceService} from '../../bl/voice.service';
 import {GameData} from '../../entities/game.data';
 import {RouteNames} from '../../app-routing.module';
 import {MgStage} from '../../bl/mg.stage';
+import {TurnAlertService} from '../../bl/turn-alert.service';
 
 // =====================================================================================
 // THE STAGE VIEW. A 3D game drawn as HTML in 3D space (bl/mg.stage.ts) instead of with three.js:
@@ -54,6 +55,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
               private unsubscriber: UnsubscriberService,
               private general: GeneralService,
               private voice: VoiceService,
+              public alerts: TurnAlertService,
               private dal: DALService) {
   }
 
@@ -95,6 +97,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private show(game: GameData) {
     this.game = game;
+    this.alerts.seen(game);
     if (!this.stage) {
       this.stage = new MgStage(this.scene.nativeElement, this.hand.nativeElement);
       this.stage.onAction = (itemId, action, at) => this.signalR.executeAction(this.gameId, this.mySeat, itemId, action, '', at);
