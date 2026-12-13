@@ -185,7 +185,8 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 
 /* ---- the vote ---- */
 .ui-vote { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 14px 0; }
-.ui-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.ui-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; width: 100%; }   /* two equal halves, whatever their words */
+.ui-pair > .ui-btn { padding: 14px 6px !important; font-size: 13px !important; letter-spacing: .04em; }
 .ui-tile { display: flex !important; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 12px; min-height: 108px;
   border-radius: 14px; border: 1px solid var(--line) !important; background: #201b17 !important;
   font-size: 13px !important; font-weight: 800 !important; letter-spacing: .22em; text-transform: uppercase; transition: border-color .2s, box-shadow .2s, transform .12s, opacity .2s; }
@@ -393,7 +394,7 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui-error { color: var(--red); font-weight: 600; text-align: center; }
 
 /* the games list: a game, where it stands, who sits there, the one thing to do */
-.ui-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 8px; }
+.ui-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(400px, 100%), 1fr)); gap: 8px; }   /* min(): a column is never wider than the screen */
 .ui-game { position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--card); cursor: pointer; transition: border-color .15s; }
 .ui-game:hover { border-color: rgba(240, 160, 60, .45); }
@@ -451,6 +452,6 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui-bottom { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
 
 @media (max-width: 520px) {
-  .ui-games { grid-template-columns: 1fr; }
+  .ui-games { grid-template-columns: minmax(0, 1fr); }
   .ui-shelf { grid-template-columns: repeat(2, 1fr); }
 }
