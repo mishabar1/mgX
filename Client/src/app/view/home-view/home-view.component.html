@@ -24,5 +24,6 @@
     </div>
 
     <button class="ui-btn primary" (click)="login()" [disabled]="!usernameModel.trim()">{{ 'home.login' | t }}</button>
+    <button class="ui-link tv-login" (click)="asTv()"><i class="pi pi-desktop"></i> {{ 'home.tv' | t }}</button>
   </div>
 </div>

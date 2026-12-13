@@ -329,6 +329,15 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 /* a top line of its own: who is signed in, the language, signing out */
 .ui-head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .ui-head .ui-ibtn { position: static; flex: none; }
+/* a TV (TV mode): the screens drawn larger, and the QR code of the table in a corner */
+.tv .ui-frame { zoom: 1.35; }
+.ui-layer .tv-corner { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 210px;
+  padding: 12px 12px 10px; border: 1px solid var(--line); border-radius: 18px; background: #1b1714; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); pointer-events: auto; }
+[dir="rtl"] .ui-layer .tv-corner { right: auto; left: 22px; }
+.tv-corner img { display: block; width: 100%; border-radius: 10px; background: #fff; image-rendering: pixelated; }
+.tv-corner .ui-label { font-size: 10px; letter-spacing: .18em; }
+.ui-link.tv-login { margin: 14px auto 0; display: flex; align-items: center; gap: 8px; color: var(--mute); }
+@media (max-width: 899px) { .ui-layer .tv-corner { width: 130px; right: 10px; bottom: 10px; } }
 .ui-head .ui-ibtn.on { color: var(--teal) !important; border-color: rgba(28, 200, 212, .45) !important; }
 .ui-me { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; --av: 40px; }
 .ui-me .ui-label, .ui-me .ui-h2 { text-align: start; }

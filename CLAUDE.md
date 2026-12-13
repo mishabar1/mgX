@@ -81,6 +81,10 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), the status line, undo, "what
   now", and a settings sheet. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
   on a move target only marks it, and a second tap or the Confirm button makes the move.
+- **TV mode.** One big screen shows the table to the room; the players hold their phones. From the login page
+  ("Use this screen as a TV") a screen signs in as a TV of its own ("TV 123"), which holds no seat: it is shown what
+  any watcher may see. While it is a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv` (the
+  kit's screens are larger) and every game page shows a QR code of its own link in a corner (`comps/tv-corner`).
 - **Turn alerts.** Before every update the server marks each person who has to act now: `act:<seat>` = "1",
   by the same rule that makes a bot move (`IsAITurn`); a viewer is sent only their own (`RedactView`). When it
   becomes true and the user is elsewhere (another tab or app), the page chimes, blinks "Your turn" in the tab's

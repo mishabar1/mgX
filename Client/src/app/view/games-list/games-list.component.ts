@@ -13,6 +13,7 @@ import {Subscription} from 'rxjs';
 import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
 import {botLook} from '../../bl/look';
 import {TurnAlertService} from '../../bl/turn-alert.service';
+import {TvService} from '../../bl/tv.service';
 
 // =====================================================================================
 // THE GAMES LIST. Every game on the server, in four groups: mine (I sit there or made it),
@@ -49,6 +50,7 @@ export class GamesListComponent implements OnInit, OnDestroy {
               private zone: NgZone,
               private confirmationService: ConfirmationService,
               public alerts: TurnAlertService,
+              private tv: TvService,
               private dalService: DALService) {
   }
 
@@ -78,6 +80,7 @@ export class GamesListComponent implements OnInit, OnDestroy {
   logout() {
     this.signalRService.stopConnection();
     this.generalService.clearAuth();
+    this.tv.set(false);   // a TV stops being one when it signs out
     this.router.navigate([RouteNames.Home]);
   }
 
