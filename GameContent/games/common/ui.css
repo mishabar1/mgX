@@ -415,6 +415,9 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui .ui-del:hover { color: var(--red); }
 .ui-empty { padding: 18px; border: 1.5px dashed var(--line); border-radius: 12px; color: var(--mute); text-align: center; }
 .ui .ui-more { display: flex; align-items: center; gap: 8px; margin: 24px 2px 10px; color: var(--mute); }
+/* the finished games' header: fold them, or delete them */
+.ui .ui-done-head { display: flex; align-items: center; gap: 18px; margin: 24px 2px 10px; }
+.ui .ui-done-head > .ui-more, .ui .ui-done-head > .ui-link { margin: 0; }
 .ui .ui-link { margin: 28px auto 0; color: var(--faint); font-size: 12.5px; text-decoration: underline; }
 
 /* the new-game shelf, and a new game's sheet */

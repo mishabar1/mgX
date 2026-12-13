@@ -104,15 +104,15 @@ namespace MG.Server.BL
         }
 
         /// <summary>
-        /// Housekeeping: wipe every game on the server.
+        /// Housekeeping: remove every finished game on the server.
         ///
         /// Deliberately does NOT run each game's EndGameFlow — that exists to finish a game
         /// gracefully (winners, result text, a broadcast); these are being thrown away. Stopping the
         /// AI timers IS essential, or a deleted game's agents keep ticking against state nobody owns.
         /// </summary>
-        internal async Task<object> DeleteAllGames()
+        internal async Task<object> DeleteFinishedGames()
         {
-            var doomed = _dataRepository.Games;
+            var doomed = _dataRepository.Games.Where(g => g.GameStatus == GameStatusEnum.ENDED).ToList();
 
             foreach (var game in doomed)
             {
@@ -126,7 +126,7 @@ namespace MG.Server.BL
             foreach (var game in doomed)
                 await DataRepository.Singleton.HubGameDeleted(game.Id);
 
-            _logger.LogInformation("DeleteAllGames removed {Count} game(s)", doomed.Count);
+            _logger.LogInformation("DeleteFinishedGames removed {Count} game(s)", doomed.Count);
             return new { deleted = doomed.Count };
         }
 

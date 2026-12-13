@@ -191,21 +191,21 @@ export class GamesListComponent implements OnInit, OnDestroy {
     this.router.navigate([this.view(game, s === 'PLAY' || s === 'ENDED'), game.id]);
   }
 
-  // Housekeeping: clear the whole list. It names the count, because "delete all" with no number
+  // Housekeeping: remove the finished games. It names the count, because "delete" with no number
   // is exactly the prompt people click through.
-  deleteAll() {
-    const n = this.games.length;
+  deleteDone() {
+    const n = this.done.length;
     if (!n) return;
     this.confirmationService.confirm({
-      header: this.i18n.t('list.delAllTitle'),
-      message: this.i18n.t('list.delAllMsg', [n]),
+      header: this.i18n.t('list.delDoneTitle'),
+      message: this.i18n.t('list.delDoneMsg', [n]),
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: this.i18n.t('list.delAllOk', [n]),
+      acceptLabel: this.i18n.t('list.delDoneOk', [n]),
       rejectLabel: this.i18n.t('cancel'),
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       // the server sends a GameDeleted per game, which refreshes the list; this is for a dropped socket
-      accept: () => this.dalService.deleteAllGames().subscribe({
+      accept: () => this.dalService.deleteFinishedGames().subscribe({
         next: () => this.updateGamesList(),
         error: () => this.updateGamesList(),
       }),

@@ -90,11 +90,11 @@ namespace MG.Server.Controllers
             return Ok(await _gameBL.DeleteGame(data));
         }
 
-        [HttpPost("DeleteAllGames")]
-        public async Task<IActionResult> DeleteAllGames()
+        [HttpPost("DeleteFinishedGames")]
+        public async Task<IActionResult> DeleteFinishedGames()
         {
-            _logger.LogInformation("DeleteAllGames");
-            return Ok(await _gameBL.DeleteAllGames());
+            _logger.LogInformation("DeleteFinishedGames");
+            return Ok(await _gameBL.DeleteFinishedGames());
         }
 
         [HttpPost("UndoGame")]

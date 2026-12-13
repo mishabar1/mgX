@@ -36,10 +36,13 @@
 
     <!-- finished games, folded -->
     @if (done.length) {
-      <button class="ui-more" (click)="showDone = !showDone">
-        <span class="ui-label">{{ 'lb.done' | t:done.length }}</span>
-        <i class="ic ic-down" [class.up]="showDone"></i>
-      </button>
+      <div class="ui-done-head">
+        <button class="ui-more" (click)="showDone = !showDone">
+          <span class="ui-label">{{ 'lb.done' | t:done.length }}</span>
+          <i class="ic ic-down" [class.up]="showDone"></i>
+        </button>
+        <button class="ui-link del-done" (click)="deleteDone()">{{ 'list.delDone' | t }}</button>
+      </div>
       @if (showDone) {
         <div class="ui-games">
           @for (g of done; track g.id) {
@@ -59,10 +62,6 @@
         </button>
       }
     </div>
-
-    @if (games.length) {
-      <button class="ui-link" (click)="deleteAll()">{{ 'list.deleteAll' | t }}</button>
-    }
   </div>
 
   <!-- one game of the list: what it is, where it stands, who sits there, and the one thing to do -->

@@ -109,8 +109,22 @@ async function main() {
   const moved = await game(ttt, again.token);
   ok('the restored game accepts the next move', stateOf(moved) !== stateOf(after));
 
-  await api('/api/Game/DeleteAllGames', 'POST', {}, again.token);
-  ok('deleting all games removes their rows', JSON.stringify(storedKeys()) === JSON.stringify(['users']), storedKeys().join(', '));
+  // play Tic-Tac-Toe to its end, then "delete finished" takes it and leaves the Durak table that has not started
+  const hub3 = new signalR.HubConnectionBuilder().withUrl(BASE + '/notifications', { accessTokenFactory: () => again.token }).configureLogging(signalR.LogLevel.None).build();
+  await hub3.start();
+  for (let i = 0; i < 9; i++) {
+    const g = await game(ttt, again.token);
+    if (String(g.gameStatus) === 'ENDED') break;
+    const m = firstMove(g, g.currentTurnId);
+    await hub3.invoke('ExecuteAction', { gameId: ttt, playerId: g.currentTurnId, itemId: m.itemId, actionId: m.actionId, dragTargetItemId: null, point: null });
+    await sleep(400);
+  }
+  await hub3.stop();
+  ok('Tic-Tac-Toe was played to its end', String((await game(ttt, again.token)).gameStatus) === 'ENDED');
+  await api('/api/Game/DeleteFinishedGames', 'POST', {}, again.token);
+  ok('"delete finished" removes the finished game and its row, and keeps the table that has not started',
+     JSON.stringify(await list()) === JSON.stringify([durak]) && JSON.stringify(storedKeys()) === JSON.stringify(['users', 'game:' + durak]), storedKeys().join(', '));
+  await api('/api/Game/DeleteGame', 'POST', { gameId: durak }, again.token);
 
   await stopServer();
   await startServer();
