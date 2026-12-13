@@ -30,9 +30,9 @@ namespace MG.Server.GameFlows
             internal static AssetData TABLE = new TokenAssetData("durak/table.webp");
         }
 
-        private const double CARD_SCALE = 1.3;
+        private const double CARD_SCALE = 2.0;
         private const double HAND_SPACING = 0.95;
-        private const double FIELD_SPACING = 1.2;
+        private const double FIELD_SPACING = 1.7;
         private const int SEATS = 6;   // 6 × 6 cards = the full 36-card deck
 
         // Only two players are required; the rest of the ring is optional.
@@ -218,6 +218,24 @@ namespace MG.Server.GameFlows
         {
             if (GameData.Attributes.ContainsKey("over")) return false;
             return Undefended().Count > 0 ? player.Id == Defender : player.Id == Attacker;
+        }
+
+        // "What now", for each seat and for the watchers. A line for the seat that has to act starts with "Your".
+        public override string? Now(PlayerData? seat)
+        {
+            if (GameData.Attributes.ContainsKey("over") || string.IsNullOrEmpty(Attacker)) return null;
+            var field = GetField();
+            bool open = field.Any(p => p.def == null);
+            string att = Name(Attacker), def = Name(Defender);
+            if (seat == null) return open ? $"{def} is defending against {att}." : $"{att} attacks {def}.";
+            if (open)
+                return seat.Id != Defender ? $"{def} is defending."
+                     : LegalDefends(seat.Id).Count > 0 ? "Your defence: tap a card that beats the open one, or TAKE." : "You cannot beat it: tap TAKE.";
+            if (seat.Id == Defender) return field.Count == 0 ? $"{att} attacks you." : $"You beat it. {att} may throw in more, or end the attack.";
+            if (field.Count == 0) return seat.Id == Attacker ? "Your attack: tap a card to play it." : $"{att} attacks {def}.";
+            bool can = InPlay(seat.Id) && LegalAttacks(seat.Id).Count > 0;
+            if (seat.Id == Attacker) return can ? "Your attack is beaten: throw in a card of a rank on the table, or tap DONE." : "Your attack is beaten: tap DONE.";
+            return can ? "You may throw in a card of a rank on the table." : $"{att} attacks {def}.";
         }
 
         // Whose turn is it (the defender when there's a card to beat, otherwise the attacker)?
@@ -558,7 +576,7 @@ namespace MG.Server.GameFlows
                 addItem(CardAsset(field[i].att)).SetPosition(x, 0.02, -0.15).SetScale(CARD_SCALE)
                     .AddAttribute("fieldAtt", "1");
                 if (field[i].def != null)
-                    addItem(CardAsset(field[i].def!.Value)).SetPosition(x + 0.15, 0.06, 0.25).SetScale(CARD_SCALE)
+                    addItem(CardAsset(field[i].def!.Value)).SetPosition(x + 0.25, 0.06, 0.4).SetScale(CARD_SCALE)
                         .AddAttribute("fieldDef", "1");
             }
         }
@@ -568,7 +586,7 @@ namespace MG.Server.GameFlows
             int deckCount = GetDeck().Count;
 
             // Trump indicator: suit symbol flat on the felt beside the deck; shown all game.
-            addItem(SuitAsset(Trump)).SetPosition(7.4, 0.02, 0).SetRotation(0, -90, 0).SetScale(1.6)
+            addItem(SuitAsset(Trump)).SetPosition(7.8, 0.02, 0).SetRotation(0, -90, 0).SetScale(1.6)
                 .AddAttribute("trumpSuit", "1");
 
             if (deckCount > 0)
@@ -587,13 +605,14 @@ namespace MG.Server.GameFlows
             double bz = -8.2 * cos + 3.2 * sin;
             double roll = 180 - deg;
 
-            var plate = addItem(ButtonBgAsset()).SetPosition(bx, 0.05, bz).SetRotation(0, -deg, 0).SetScale(2.0)
-                .AddAttribute("button", "1");
+            var plate = addItem(ButtonBgAsset()).SetPosition(bx, 0.05, bz).SetRotation(0, -deg, 0).SetScale(3.0)
+                .AddAttribute("button", "1")
+                .AddAttribute("label", label);   // the stage view also shows it as a button at the bottom of the screen
             plate.ClickActions[seatId] = action;
             plate.Visible[seatId] = true;
 
             addTextItem(Assets.TEXT).SetText(label)
-                .SetPosition(bx, 0.14, bz).SetScale(0.45).SetRotation(-90, 0, roll)
+                .SetPosition(bx, 0.14, bz).SetScale(0.65).SetRotation(-90, 0, roll)
                 .AddAttribute("buttonLabel", "1")
                 .AddAttribute("textColor", "ffffff")
                 .Visible[seatId] = true;

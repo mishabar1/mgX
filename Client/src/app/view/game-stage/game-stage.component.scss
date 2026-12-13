@@ -61,6 +61,13 @@ app-game-stage {
 .st-selected > .st-card, .st-selected > .st-flat { filter: drop-shadow(0 0 3px #4dff7a) drop-shadow(0 0 9px #4dff7a); }
 .st-check > .st-card { filter: drop-shadow(0 0 3px #ff3b3b) drop-shadow(0 0 10px #ff3b3b); }
 .st-marked > .st-flat { opacity: .8; filter: drop-shadow(0 0 6px #ffe000); }
+/* what the viewer holds (a hand of cards): a row across the bottom of the screen */
+.st-hand { position: relative; width: 100%; max-width: 900px; height: 0; }
+.st-hcard { position: absolute; bottom: 0; border-radius: 6px; background: center / 100% 100% no-repeat;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .45); transition: transform .15s, left .25s; }
+.st-hcard.st-click { cursor: pointer; }
+.st-hcard.st-playable { transform: translateY(-10px); box-shadow: 0 0 0 2px #8cff8c, 0 0 14px rgba(140, 255, 140, .7); }
+.st-hcard.st-pending { transform: translateY(-20px); box-shadow: 0 0 0 3px #1cc8d4, 0 0 18px #1cc8d4; }
 /* the move waiting for its confirmation */
 .st-pending > .st-disc { --c: #1cc8d4 !important; }
 .st-pending > .st-disc > .st-disc-top { box-shadow: 0 0 14px 6px #1cc8d4; animation: st-beat 1s ease-in-out infinite; }
@@ -94,6 +101,8 @@ app-game-stage {
 .st-voice { position: absolute; top: 94px; left: 10px; margin: 0; justify-content: flex-start; }
 .st-bottom { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .st-bottom .mg-now { position: static; transform: none; }
+.st-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.st-button { min-width: 150px; }
 .st-undo { background: rgba(13, 11, 9, .72) !important; }
 .st-confirm { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; width: 100%; max-width: 420px; }
 .st-confirm .ui-btn:not(.primary) { background: rgba(13, 11, 9, .85) !important; }

@@ -370,6 +370,10 @@ async function main() {
   ok('I can see my own card codes', cardsIn(myHand || {}).every(c => !!c.attributes?.code));
   ok('at least one of my cards is playable and clickable',
      cardsIn(myHand || {}).some(c => Object.keys(c.clickActions || {}).length > 0));
+  ok('Durak opens in the HTML stage view', gK.stage === true, `stage ${gK.stage}`);
+  ok('"what now" tells me, the attacker, what to do; the watchers are told who attacks whom',
+     (asMeK.attributes?.['now:' + seatK.seatId] || '').startsWith('Your attack') && / attacks /.test(asMeK.attributes?.now || ''),
+     `me "${asMeK.attributes?.['now:' + seatK.seatId]}", watchers "${asMeK.attributes?.now}"`);
   ok('the table can still see HOW MANY cards I hold', !!myShown && cardsIn(myShown).length === cardsIn(myHand || {}).length,
      `hand ${cardsIn(myHand || {}).length} vs public backs ${cardsIn(myShown || {}).length}`);
   ok('those public ones are backs with no identity', !!myShown && cardsIn(myShown).every(c => !c.attributes?.code));
@@ -410,6 +414,8 @@ async function main() {
        now !== before || (after.attributes?.field || '') !== (asMeK.attributes?.field || ''),
        `hand "${before}" -> "${now}", field "${asMeK.attributes?.field}" -> "${after.attributes?.field}"`);
     ok('the play was broadcast to the watching client', A.inbox.gameUpdated.some(g => g.id === gK.id));
+    ok('after the bot answered, "what now" is still mine: throw in, DONE, or a new attack',
+       (after.attributes?.['now:' + seatK.seatId] || '').startsWith('Your attack'), after.attributes?.['now:' + seatK.seatId]);
   } else {
     ok('playing a card from the holder changes the game state', false, 'no playable card was offered');
   }

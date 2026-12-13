@@ -17,14 +17,22 @@
   <div class="ui-voice st-voice"><app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel></div>
 
   <div class="st-bottom">
+    <div #hand class="st-hand"></div>
     @if (pending) {
       <div class="st-confirm">
         <button class="ui-btn st-cancel" (click)="cancel()">Cancel</button>
         <button class="ui-btn primary st-ok" (click)="confirm()"><i class="pi pi-check"></i>Confirm move</button>
       </div>
     }
-    @if (canUndo && !pending) {
-      <button class="ui-tool st-undo" (click)="undo()"><i class="pi pi-undo"></i> Undo</button>
+    @if ((buttons.length || canUndo) && !pending) {
+      <div class="st-row">
+        @for (b of buttons; track b.id) {
+          <button class="ui-btn primary narrow st-button" (click)="stage?.press(b.id)">{{ b.label }}</button>
+        }
+        @if (canUndo) {
+          <button class="ui-tool st-undo" (click)="undo()"><i class="pi pi-undo"></i> Undo</button>
+        }
+      </div>
     }
     @if (now) {
       <div class="mg-now" [class.mine]="myTurn">{{ now }}</div>

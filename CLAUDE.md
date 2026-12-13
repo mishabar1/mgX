@@ -71,7 +71,11 @@ The server decides everything in both.
   knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, SOUND)
   and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`). A 3D
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
-  marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
+  marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", Durak's hand of
+  cards) is drawn for its owner only, as a row across the bottom of the screen (the scene then keeps above it);
+  a tap on a card plays it. A clickable item with a `label` attribute (Durak's TAKE / DONE) is also shown as a
+  button at the bottom of the screen.
+  A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), the status line, undo, "what

@@ -20,6 +20,12 @@ import {GAMES_BASE} from './mg.three';
 //   OBJECT    a 3D model, as a cardboard cut-out of its picture (tools/model-pictures) that turns
 //             to face the camera; a flat model (a marker) lies on the table instead
 //   SOUND     is played
+// A holder on the viewer's own camera or hand (anchor "camera" / "hand": what a seat holds, a hand of
+// cards) is not in the world: its items are drawn flat in a row across the bottom of the screen, in the
+// order the server gave them, and only for the holder's owner. Other anchors are not drawn here yet.
+// While there is such a row, the scene is drawn in the part of the screen above it.
+// An item with a "label" attribute that this seat can click (Durak's TAKE / DONE) is a button: it is
+// drawn in the scene, and also given to the page (onButtons) to show as a real button.
 // The world's axes are three.js's (x right, y up, z towards the viewer); CSS's y points down, so a
 // height is negated, and so are the turns about x and z.
 //
@@ -29,7 +35,7 @@ import {GAMES_BASE} from './mg.three';
 // One finger or the left mouse button turns it, two fingers or the wheel zoom, two fingers or the
 // right button (or Shift) move what it looks at.
 //
-// "Confirm moves": a click on a move target (a marked item) does not send it but marks it as pending;
+// "Confirm moves": a click on a move target (a marked or a playable item) does not send it but marks it as pending;
 // a second click on it, or confirmPending(), sends it. Any other click, or the move going away, drops it.
 // =====================================================================================
 
@@ -66,6 +72,8 @@ export class MgStage {
 
   /** A click on an item that has an action for this seat. */
   onAction: (itemId: string, action: string, at: {x: number, y: number, z: number}) => void = () => {};
+  /** The buttons this seat has now: clickable items with a "label". */
+  onButtons: (buttons: {id: string, label: string}[]) => void = () => {};
   /** A move now waits for its confirmation (true), or no longer does. */
   onPending: (pending: boolean) => void = () => {};
   /** A move is made in two steps: the target, then its confirmation. */
@@ -81,6 +89,8 @@ export class MgStage {
   private game?: GameData;
   private waiting?: GameData;      // a state that came while the pictures' list was still loading
   private seat = '';
+  private held?: ItemData;         // the holder on this viewer's camera or hand, drawn at the bottom
+  private buttons = '';
   private cam = {x: 0, y: 0, z: 0, yaw: 0, pitch: 45, dist: 10};
   private serverCam = '';
   private view: 'seat' | 'above' = 'seat';
@@ -90,14 +100,19 @@ export class MgStage {
   private audio?: AudioContext;
   private cleanup: (() => void)[] = [];
 
-  constructor(private host: HTMLElement) {
+  /** `hand`: where what the viewer holds is drawn (an element across the bottom of the screen). */
+  constructor(private host: HTMLElement, private hand: HTMLElement) {
     host.classList.add('st-host');
     host.appendChild(this.world);
-    const resize = new ResizeObserver(() => this.place());
+    const resize = new ResizeObserver(() => { this.place(); if (this.held) this.hold(this.held, new Set<string>()); });
     resize.observe(host);
     this.cleanup.push(() => resize.disconnect());
     this.gestures();
     this.world.addEventListener('click', ev => this.click(ev));
+    hand.addEventListener('click', ev => {
+      const el = (ev.target as HTMLElement).closest('.st-hcard') as HTMLElement | null;
+      this.act(el ? this.nodes.get(el.dataset['id'] || '') : undefined);
+    });
   }
 
   /** Draw the game for the first time. `seat` is the viewer's seat id, or '' for a spectator. */
@@ -109,8 +124,11 @@ export class MgStage {
     if (this.gone) return;
     this.game = this.waiting;
     this.waiting = undefined;
+    this.held = undefined;
     this.build(this.game.table, this.world, ONE, new Set<string>());
+    if (!this.held) this.hand.style.height = '0';
     this.seatTags();
+    this.offerButtons();
     this.home();
   }
 
@@ -121,12 +139,17 @@ export class MgStage {
     const before = this.census();
     this.game = game;
     const seen = new Set<string>();
+    const held = !!this.held;
+    this.held = undefined;
     this.sync(game.table, this.world, ONE, seen);
+    if (!this.held) this.hand.style.height = '0';
+    if (held !== !!this.held) this.place();   // a hand came or went: the scene's part of the screen changed
+    this.offerButtons();
     for (const [id, n] of this.nodes) if (!seen.has(id)) { n.el.remove(); this.nodes.delete(id); }
     this.seatTags();
     if (this.serverCamKey() !== this.serverCam) this.home(true);   // the server moved this seat's camera
     const p = this.pending;
-    if (p && (this.nodes.get(p.item.id) !== p || !p.el.classList.contains('st-marked') || !p.el.classList.contains('st-click'))) this.setPending();
+    if (p && (this.nodes.get(p.item.id) !== p || !MgStage.isMove(p) || !p.el.classList.contains('st-click'))) this.setPending();
     this.cue(before, this.census());
   }
 
@@ -139,6 +162,7 @@ export class MgStage {
 
   // ---- the items ----
   private build(item: ItemData, parent: HTMLElement, around: Size, seen: Set<string>) {
+    if (MgStage.onScreen(item)) { this.hold(item, seen); return; }
     const el = div('st-item');
     el.dataset['id'] = item.id;
     parent.appendChild(el);
@@ -150,6 +174,7 @@ export class MgStage {
   }
 
   private sync(item: ItemData, parent: HTMLElement, around: Size, seen: Set<string>) {
+    if (MgStage.onScreen(item)) { this.hold(item, seen); return; }
     const n = this.nodes.get(item.id);
     if (!n) { this.build(item, parent, around, seen); return; }
     seen.add(item.id);
@@ -295,6 +320,73 @@ export class MgStage {
     return tint && !isNaN(v) ? '#' + v.toString(16).padStart(6, '0') : '';
   }
 
+  // ---- what the viewer holds: a holder on the camera or the hand, flat across the bottom of the screen ----
+  private static onScreen(it: ItemData): boolean {
+    const a = (it.anchor || '').toLowerCase();
+    return a === 'camera' || a === 'hand';
+  }
+
+  /** Lay the holder's items out in a row, overlapping when they do not fit. Another seat's holder is not drawn. */
+  private hold(holder: ItemData, seen: Set<string>) {
+    if (holder.owner !== this.seat) return;
+    this.held = holder;
+    const items = (holder.items || []).filter(it => it.asset);
+    const room = Math.max(120, this.hand.clientWidth || this.host.clientWidth);
+    const w = Math.min(this.host.clientHeight * 0.15, 130, room / (items.length * 0.62 + 0.38));
+    const step = items.length > 1 ? Math.min(w + 6, (room - w) / (items.length - 1)) : 0;
+    const left = (room - w - step * (items.length - 1)) / 2;
+    let tall = 0;
+    items.forEach((it, i) => {
+      let n = this.nodes.get(it.id);
+      if (!n) {
+        n = {item: it, el: div('st-hcard'), parent: this.hand, body: null, made: '', scale: ONE};
+        n.el.dataset['id'] = it.id;
+        this.nodes.set(it.id, n);
+      }
+      if (n.el.parentElement !== this.hand || this.hand.children[i] !== n.el) this.hand.insertBefore(n.el, this.hand.children[i] || null);
+      n.item = it;
+      seen.add(it.id);
+      const src = GAMES_BASE + (this.game!.assets?.[it.asset]?.frontURL || '');
+      if (n.made !== src) { n.el.style.backgroundImage = `url("${src}")`; n.made = src; }
+      const aspect = MgStage.aspects.get(src) || 0.7;
+      if (!MgStage.aspects.has(src)) this.measure(src, () => this.held === holder && this.hold(holder, new Set<string>()));
+      n.el.style.width = w + 'px';
+      n.el.style.height = w / aspect + 'px';
+      n.el.style.left = left + i * step + 'px';
+      tall = Math.max(tall, w / aspect);
+      const action = it.clickActions?.[this.seat] || it.clickActions?.[''];
+      n.el.classList.toggle('st-click', !!action);
+      n.el.classList.toggle('st-playable', it.attributes?.['playable'] == '1');
+    });
+    this.hand.style.height = tall + 22 + 'px';   // room for a card that is lifted
+  }
+
+  /** Tell the page which buttons this seat has, when that changes. */
+  private offerButtons() {
+    const list = [...this.nodes.values()]
+      .filter(n => n.item.attributes?.['label'] && n.el.classList.contains('st-click'))
+      .map(n => ({id: n.item.id, label: n.item.attributes['label']}));
+    const key = JSON.stringify(list);
+    if (key !== this.buttons) { this.buttons = key; this.onButtons(list); }
+  }
+
+  /** A button the page shows was pressed. */
+  press(itemId: string) { this.act(this.nodes.get(itemId)); }
+
+  /** The part of the screen the scene is drawn in: above what lies across the bottom while there is a hand
+   *  (the tallest hand, and the buttons and the line under it), so it does not move as the hand changes. */
+  private viewHeight(): number {
+    const h = Math.max(1, this.host.clientHeight);
+    return this.held ? Math.max(h * 0.5, h - Math.min(h * 0.15, 130) / 0.7 - 22 - 150) : h;
+  }
+
+  /** A picture's width / height, once it has loaded. */
+  private measure(src: string, then: () => void) {
+    const img = new Image();
+    img.onload = () => { MgStage.aspects.set(src, (img.naturalWidth / img.naturalHeight) || 1); then(); };
+    img.src = src;
+  }
+
   // ---- the players: a name where each seat's avatar stands (not the viewer's own) ----
   private seatTags() {
     const live = new Set<string>();
@@ -324,10 +416,19 @@ export class MgStage {
       .map(e => e.closest('.st-click') as HTMLElement | null)
       .filter((e): e is HTMLElement => !!e && this.world.contains(e));
     const el = under.find(e => e.classList.contains('st-marked')) || under[0];
-    const n = el ? this.nodes.get(el.dataset['id'] || '') : undefined;
-    const action = n?.item.clickActions?.[this.seat] || n?.item.clickActions?.[''];
+    this.act(el ? this.nodes.get(el.dataset['id'] || '') : undefined);
+  }
+
+  /** A move: a marked item (where a piece may go) or a playable one (a card that may be played). */
+  private static isMove(n: StageNode): boolean {
+    return n.el.classList.contains('st-marked') || n.el.classList.contains('st-playable');
+  }
+
+  /** A click on an item (or on nothing): its action, or - with "confirm moves" - first the move marked. */
+  private act(n?: StageNode) {
+    const action = n && (n.item.clickActions?.[this.seat] || n.item.clickActions?.['']);
     if (!n || !action) { this.setPending(); return; }
-    if (this.confirmMoves && n.el.classList.contains('st-marked') && this.pending !== n) { this.setPending(n); return; }
+    if (this.confirmMoves && MgStage.isMove(n) && this.pending !== n) { this.setPending(n); return; }
     this.setPending();
     this.onAction(n.item.id, action, n.item.position);
   }
@@ -368,7 +469,7 @@ export class MgStage {
     this.serverCam = this.serverCamKey();
     const [x, y, z] = this.serverCam ? this.serverCam.split(',').map(Number) : [0, 10, 10];
     const d = Math.hypot(x, y, z) || 10;
-    const aspect = Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
+    const aspect = Math.max(1, this.host.clientWidth) / this.viewHeight();
     // The server places the camera for a wide screen. On an upright one it looks from higher up (the
     // table then fills more of the height) and stands where the table just fits from side to side,
     // at its near edge.
@@ -388,6 +489,7 @@ export class MgStage {
   private reach(): number {
     let far = 1;
     const walk = (it: ItemData, x0: number, z0: number, around: Size) => {
+      if (MgStage.onScreen(it)) return;   // not on the table
       const n = this.nodes.get(it.id);
       const x = x0 + it.position.x * around.x, z = z0 + it.position.z * around.z;
       if (n?.body) far = Math.max(far, Math.hypot(x, z) + Math.max(n.scale.x, n.scale.z) / 2);
@@ -399,9 +501,12 @@ export class MgStage {
 
   /** Put the world where the camera sees it. */
   private place() {
-    const eye = (this.host.clientHeight || 1) / 2 / Math.tan(FOV / 2 * DEG);   // the eye's distance from the screen, in pixels
+    const view = this.viewHeight();
+    const eye = view / 2 / Math.tan(FOV / 2 * DEG);   // the eye's distance from the screen, in pixels
     const c = this.cam;
     this.host.style.perspective = eye + 'px';
+    this.host.style.perspectiveOrigin = `50% ${view / 2}px`;
+    this.world.style.top = view / 2 + 'px';
     this.world.style.transform = `translateZ(${eye - c.dist * U}px) rotateX(${-c.pitch}deg) rotateY(${-c.yaw}deg)`
       + ` translate3d(${-c.x * U}px,${c.y * U}px,${-c.z * U}px)`;
     // what turns a cut-out or a name to face the camera: the world's turn, undone

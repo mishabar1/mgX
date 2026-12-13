@@ -31,6 +31,7 @@ import {MgStage} from '../../bl/mg.stage';
 export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @ViewChild('scene', {static: true}) scene!: ElementRef<HTMLElement>;
+  @ViewChild('hand', {static: true}) hand!: ElementRef<HTMLElement>;   // what this seat holds (Durak's cards)
 
   gameId = '';
   game?: GameData;
@@ -42,6 +43,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   view: 'seat' | 'above' = 'seat';
   settings = false;     // the settings sheet is open
   pending = false;      // a move waits for its confirmation
+  buttons: {id: string, label: string}[] = [];   // this seat's buttons in the scene (Durak's TAKE / DONE), also shown at the bottom
   confirmMoves = GameStageComponent.confirmSetting();
   private lastStatus = '';
 
@@ -94,9 +96,10 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   private show(game: GameData) {
     this.game = game;
     if (!this.stage) {
-      this.stage = new MgStage(this.scene.nativeElement);
+      this.stage = new MgStage(this.scene.nativeElement, this.hand.nativeElement);
       this.stage.onAction = (itemId, action, at) => this.signalR.executeAction(this.gameId, this.mySeat, itemId, action, '', at);
       this.stage.onPending = pending => this.pending = pending;
+      this.stage.onButtons = buttons => this.buttons = buttons;
       this.stage.confirmMoves = this.confirmMoves;
       this.stage.load(game, this.mySeat);
     } else {
@@ -105,7 +108,8 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
     this.hud = String(game.attributes?.['hud'] || '');
     this.now = String(game.attributes?.['now:' + this.mySeat] || game.attributes?.['now'] || '');
     const seat = game.players?.find(p => p.id === this.mySeat);
-    this.myTurn = !!seat && !!game.attributes?.['turn'] && seat.attributes?.['type'] === game.attributes['turn'];
+    // this seat's move: its colour is the one to move, or (a game without a "turn", Durak) the line asks it to act
+    this.myTurn = !!seat && (!!game.attributes?.['turn'] && seat.attributes?.['type'] === game.attributes['turn'] || this.now.startsWith('Your'));
     // The end is announced when the game first ends, and taken back if it goes on (an undo).
     const status = String(game.gameStatus);
     if (status === 'ENDED' && this.lastStatus !== 'ENDED') this.endMessage = game.attributes?.['result'] || 'Game over';
