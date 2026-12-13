@@ -1,17 +1,32 @@
-<div class="home-view">
+<div class="lb lb-login" [attr.dir]="i18n.dir">
+  <div class="lb-frame narrow">
 
-  <div class="title">MG X</div>
+    <div class="lb-top">
+      <div class="lb-grow"></div>
+      <div class="lb-langs lang-pick">
+        @for (l of langs; track l.code) {
+          <button type="button" [class.on]="i18n.lang === l.code" (click)="pickLang(l.code)">{{ l.label }}</button>
+        }
+      </div>
+    </div>
 
-  <input [(ngModel)]="usernameModel" class="username-input"
-         [placeholder]="'home.name' | t"
-         autofocus
-         (keyup.enter)="login()">
+    <div class="lb-hero">
+      <div class="lb-logo">MG<span>X</span></div>
+      <div class="lb-p">{{ 'home.tagline' | t }}</div>
 
-  <p-button (onClick)="login()" [disabled]="!usernameModel.trim()"
-            styleClass="p-button-lg" icon="pi pi-user" [label]="'home.login' | t"></p-button>
+      <div class="lb-field">
+        <div class="lb-label">{{ 'home.who' | t }}</div>
+        <input [(ngModel)]="usernameModel" class="lb-input username-input"
+               [placeholder]="'home.name' | t"
+               autocomplete="nickname"
+               autofocus
+               (keyup.enter)="login()">
+        @if (error) {
+          <div class="lb-error">{{ error }}</div>
+        }
+      </div>
+    </div>
 
-  @if (error) {
-    <div style="margin-top:12px;color:#b91c1c;font:600 14px sans-serif;">{{ error }}</div>
-  }
-
+    <button class="lb-btn primary" (click)="login()" [disabled]="!usernameModel.trim()">{{ 'home.login' | t }}</button>
+  </div>
 </div>

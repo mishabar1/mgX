@@ -7,6 +7,9 @@
       <app-voice-panel [game]="game" [isPlayer]="!!mySeat"></app-voice-panel>
     </div>
   }
+  @if (inviting) {
+    <app-invite-sheet (closed)="inviting = false"></app-invite-sheet>
+  }
 }
 
 <!-- One node, one element; its children the same way. -->

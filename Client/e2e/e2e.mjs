@@ -519,6 +519,16 @@ async function main() {
      typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '3D');
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
+  ok('the catalog says how many play each game, read from the game itself',
+     typeList.find(t => t.type === 'CHESS')?.players === '2' && typeList.find(t => t.type === 'RESISTANCE')?.players === '5–10'
+     && typeList.find(t => t.type === 'CATAN')?.players === '3–4' && typeList.every(t => /^\d+(–\d+)?$/.test(t.players)),
+     typeList.map(t => t.type + ' ' + t.players).join(', '));
+  ok('and has one line about each game in English, Russian and Hebrew',
+     typeList.every(t => Array.isArray(t.about) && t.about.length === 3 && t.about.every(x => x.length > 10))
+     && /[а-я]/i.test(typeList[0].about[1]) && /[א-ת]/.test(typeList[0].about[2]));
+  const rowR = (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id);
+  ok('a list row says how many must sit before the start, and a bot\'s name',
+     rowR?.minPlayers === 5 && rowR.players.filter(p => p.type === 'AI').every(p => /^\w+ \w+$/.test(p.name || '')), JSON.stringify(rowR?.players?.slice(0, 2)));
   ok('a 3D game carries no screen', fetched.mode === '3D' && !fetched.screen, 'mode ' + fetched.mode);
   const gStage = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
   ok('a 3D game that the HTML stage view can draw says so, and stays a 3D game; a 2D game does not',

@@ -135,6 +135,9 @@ namespace MG.Server.GameFlows
                 }
                 list.Add(row);
             }
+            // while a seat is free: a link to this table and its QR code, for the people around you
+            if (free != null && userId != null)
+                list.Add(Btn("rs-invite", L("Invite friends", "Пригласить друзей", "הזמינו חברים"), "@invite").Add(Ic("invite")));
 
             var s = new List<UiNode?>
             {

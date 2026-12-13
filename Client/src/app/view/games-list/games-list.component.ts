@@ -1,7 +1,8 @@
-import {AfterViewInit, Component, OnChanges, OnDestroy, OnInit, SimpleChanges, ChangeDetectionStrategy, NgZone} from '@angular/core';
+import {Component, OnDestroy, OnInit, ChangeDetectionStrategy, NgZone} from '@angular/core';
 import {SignalrService} from '../../services/SignalrService';
-import {DALService} from '../../dal/dal.service';
+import {DALService, GameType} from '../../dal/dal.service';
 import {GameData} from '../../entities/game.data';
+import {PlayerData} from '../../entities/player.data';
 import {RouteNames} from '../../app-routing.module';
 import {Router} from '@angular/router';
 import {UserData} from '../../entities/user.data';
@@ -11,6 +12,13 @@ import {GAMES_BASE} from '../../bl/mg.three';
 import {Subscription} from 'rxjs';
 import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
 
+// =====================================================================================
+// THE GAMES LIST. Every game on the server, in four groups: mine (I sit there or made it),
+// the open tables of others (waiting for players), what others are playing now, and the finished
+// ones (folded). Each card says in words where the game stands, shows who sits there, and offers
+// one thing to do. Below: the new-game shelf; a cover opens a sheet that says what the game is
+// before the table is made.
+// =====================================================================================
 @Component({
     selector: 'app-games-list',
     templateUrl: './games-list.component.html',
@@ -18,14 +26,19 @@ import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
     changeDetection: ChangeDetectionStrategy.Eager,
     standalone: false
 })
-export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, OnChanges {
+export class GamesListComponent implements OnInit, OnDestroy {
 
-  games: GameData[]=[];
+  games: GameData[] = [];
+  sections: {key: string, title: string, games: GameData[]}[] = [];
+  done: GameData[] = [];
+  showDone = false;
   private reconnectSub?: Subscription;
-  gameTypes: {type: string, label: string, icon: string, image: string}[] = [];   // creatable games, from the server
-  assetsBase = GAMES_BASE;   // cover images are hosted by the server
-  user!:UserData;
+  gameTypes: GameType[] = [];   // creatable games, from the server
+  picked?: GameType;            // the new game whose sheet is open
+  assetsBase = GAMES_BASE;      // cover images are hosted by the server
+  user!: UserData;
   langs = LANGS;
+
   constructor(public signalRService: SignalrService,
               public i18n: I18nService,
               private router: Router,
@@ -38,56 +51,26 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
   ngOnInit(): void {
     this.user = this.generalService.User!;
     this.updateGamesList();
-    this.dalService.getGameTypes().subscribe(list => this.gameTypes = list);   // server-driven "Create" buttons
+    this.dalService.getGameTypes().subscribe(list => { this.gameTypes = list; });
 
-    // Subscribe to LIST pings only. This view has no use for any game's full state, and the
-    // server no longer sends it here — see NotificationHub / SignalrService.
+    // Only the list pings reach this view (NotificationHub / SignalrService).
     this.signalRService.watchLobby();
-
-    // SignalR callbacks fire OUTSIDE Angular's zone, so re-run the refresh inside
-    // the zone — otherwise this.games updates but change detection never runs and
-    // the list only repaints on the next in-app click (e.g. Refresh).
-    this.signalRService.hubConnection?.on('GamesUpdated', data => {
-      console.log('GamesUpdated', data);
-      this.zone.run(() => this.updateGamesList());
-    });
-
-    this.signalRService.hubConnection?.on('GameDeleted', data => {
-      console.log('GameDeleted', data);
-      this.zone.run(() => this.updateGamesList());
-    });
-
-    // RESYNC AFTER A RECONNECT — games created, started or deleted while the socket was down
-    // never reach us, so the list would keep showing a stale world until the user hit Refresh.
-    this.reconnectSub = this.signalRService.reconnected$.subscribe(() => {
-      console.log('[resync] reconnected — refetching games list');
-      this.zone.run(() => this.updateGamesList());
-    });
-
-
-  }
-  ngAfterViewInit(): void {
-
-  }
-
-  ngOnChanges(changes: SimpleChanges): void {
+    // SignalR calls back outside Angular's zone: refresh inside it, or the screen would not repaint.
+    this.signalRService.hubConnection?.on('GamesUpdated', () => this.zone.run(() => this.updateGamesList()));
+    this.signalRService.hubConnection?.on('GameDeleted', () => this.zone.run(() => this.updateGamesList()));
+    // Games made, started or deleted while the socket was down: fetch the list again.
+    this.reconnectSub = this.signalRService.reconnected$.subscribe(() => this.zone.run(() => this.updateGamesList()));
   }
 
   ngOnDestroy(): void {
     this.reconnectSub?.unsubscribe();
-    // These were never removed. `off(name)` clears ALL handlers for that name, so the leaked
-    // 'GamesUpdated' handler kept firing updateGamesList() — a full HTTP refetch of every game
-    // — long after this view was gone, on top of whatever the new view registered.
+    // off(name) clears every handler of that name: none of this view's may outlive it.
     this.signalRService.hubConnection?.off('GamesUpdated');
     this.signalRService.hubConnection?.off('GameDeleted');
     this.signalRService.unwatchLobby();
   }
-  /**
-   * Sign out: drop the token + cached user, close the hub socket, and go back to the login
-   * screen. There was no logout path in the app at all before this — GeneralService.clearAuth()
-   * existed but nothing ever called it — so the only way to "log out" was to clear localStorage
-   * by hand, which is also why the same name coming back as a different user was easy to miss.
-   */
+
+  /** Sign out: drop the token and the user, close the socket, back to the login. */
   logout() {
     this.signalRService.stopConnection();
     this.generalService.clearAuth();
@@ -100,54 +83,92 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
     this.i18n.set(lang, () => this.updateGamesList());
   }
 
-  // A 2D game has one view for everything, the waiting room included; a 3D game has its
-  // settings page and its scene.
+  updateGamesList() {
+    this.dalService.getGamesList().subscribe((list: GameData[]) => {
+      this.games = list;
+      const status = (g: GameData) => String(g.gameStatus);
+      const waiting = (g: GameData) => status(g) === 'CREATED' || status(g) === 'SETUP';
+      const mine = list.filter(g => status(g) !== 'ENDED' && (g.creatorId === this.user.id || this.sits(g)));
+      const others = list.filter(g => !mine.includes(g));
+      this.sections = [
+        {key: 'mine', title: 'lb.yours', games: mine},
+        {key: 'open', title: 'lb.openTables', games: others.filter(waiting)},
+        {key: 'live', title: 'lb.live', games: others.filter(g => status(g) === 'PLAY')},
+      ];
+      this.done = list.filter(g => status(g) === 'ENDED');
+    });
+  }
+
+  private sits(g: GameData): boolean { return (g.players || []).some(p => p.user?.id === this.user.id); }
+
+  // ---- a card ----
+  cover(g: GameData): string {
+    const t = this.gameTypes.find(x => x.type === g.gameType);
+    return t ? GAMES_BASE + t.image : '';
+  }
+  seated(g: GameData): PlayerData[] { return (g.players || []).filter(p => p.type !== 'EMPTY_SEAT'); }
+  /** The seats still needed to start: empty places drawn after the people. */
+  freeSeats(g: GameData): number[] {
+    const s = String(g.gameStatus);
+    if (s !== 'CREATED' && s !== 'SETUP') return [];
+    return Array(Math.max(0, (g.minPlayers || 0) - this.seated(g).length)).fill(0);
+  }
+  seatName(p: PlayerData): string { return p.user?.name || p.name || this.i18n.t('list.ai'); }
+  initials(name?: string): string {
+    const w = (name || '?').trim().split(/[\s_]+/).filter(x => x);
+    return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase();
+  }
+  hue(i: number, g: GameData): string { return String((i * 360 / Math.max(1, this.seated(g).length)) + 24); }
+
+  stateClass(g: GameData): string {
+    const s = String(g.gameStatus);
+    if (s === 'PLAY') return 'play';
+    if (s === 'ENDED') return 'ended';
+    return this.seated(g).length >= (g.minPlayers || 0) ? 'ready' : 'wait';
+  }
+  stateText(g: GameData): string {
+    const s = String(g.gameStatus), n = this.seated(g).length;
+    if (s === 'PLAY') return this.i18n.t('lb.playing');
+    if (s === 'ENDED') return g.attributes?.result || this.i18n.t('list.finished');
+    return n >= (g.minPlayers || 0) ? this.i18n.t('lb.ready', [n]) : this.i18n.t('lb.waiting', [n, g.minPlayers || 0]);
+  }
+  private mine(g: GameData): boolean { return g.creatorId === this.user.id || this.sits(g); }
+  private hasFreeSeat(g: GameData): boolean { return (g.players || []).some(p => p.type === 'EMPTY_SEAT'); }
+  /** The one thing to do with this game, as a text key. */
+  goText(g: GameData): string {
+    const s = String(g.gameStatus);
+    if (s === 'ENDED') return 'lb.goResult';
+    if (s === 'PLAY') return this.mine(g) ? 'lb.goContinue' : 'lb.goWatch';
+    return this.mine(g) || !this.hasFreeSeat(g) ? 'lb.goOpen' : 'lb.goJoin';
+  }
+  /** Bright for my own tables and for a free seat; plain for watching and for results. */
+  goPrimary(g: GameData): boolean {
+    const s = String(g.gameStatus);
+    return s !== 'ENDED' && (this.mine(g) || (s !== 'PLAY' && this.hasFreeSeat(g)));
+  }
+  about(t: GameType): string { return t.about?.[this.i18n.lang === 'ru' ? 1 : this.i18n.lang === 'he' ? 2 : 0] || ''; }
+
+  // A 2D game has one view for everything, the waiting room included; a 3D game has its waiting
+  // room and its scene.
   private view(game: GameData, started: boolean): string {
     return game.mode === '2D' ? RouteNames.Game2d : started ? RouteNames.GamePlay : RouteNames.GameSetup;
   }
 
-  updateGamesList(){
-    this.dalService.getGamesList().subscribe(list=>{
-      this.games=list;
-    })
-  }
-  createGame(gameType:string) {
-    this.dalService.createGame(this.user.id,gameType).subscribe((game)=>{
+  createGame(gameType: string) {
+    this.picked = undefined;
+    this.dalService.createGame(this.user.id, gameType).subscribe(game => {
       this.router.navigate([this.view(game, false), game.id]);
     });
   }
 
-  // Result text (e.g. "White wins!" / "X wins!" / "It's a tie.") for finished games.
-  endedResult(game: GameData): string {
-    return String(game.gameStatus) === 'ENDED' ? (game.attributes?.result || this.i18n.t('list.finished')) : '';
-  }
-
-  // Participants, e.g. "A (white) vs AI (black)"; three or more are a plain list.
-  playersLabel(game: GameData): string {
-    const seated = (game.players || []).filter(p => p.type !== 'EMPTY_SEAT');   // hide untaken/open seats
-    return seated
-      .map(p => {
-        const who = p.user?.name || this.i18n.t(p.type === 'AI' ? 'list.ai' : 'list.openSeat');
-        const seat = p.attributes?.['type'];
-        return seat ? `${who} (${seat})` : who;
-      }).join(seated.length > 2 ? ', ' : this.i18n.t('list.vs'));
-  }
-
-  setup(game: GameData) {
-    this.router.navigate([RouteNames.GameSetup,game.id]);
-  }
-
-  // Click a game → jump to the play view if it's running or finished (to review),
-  // otherwise to its settings.
+  // A game that runs or has finished opens on its table; one that waits, on its waiting room.
   openGame(game: GameData) {
     const s = String(game.gameStatus);
     this.router.navigate([this.view(game, s === 'PLAY' || s === 'ENDED'), game.id]);
   }
 
-
-
-  // Housekeeping: clear the whole list. Same confirm treatment as a single delete, but it names
-  // the count, because "delete all" with no number is exactly the prompt people click through.
+  // Housekeeping: clear the whole list. It names the count, because "delete all" with no number
+  // is exactly the prompt people click through.
   deleteAll() {
     const n = this.games.length;
     if (!n) return;
@@ -159,9 +180,8 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
       rejectLabel: this.i18n.t('cancel'),
       acceptButtonStyleClass: 'p-button-danger',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      // the server sends a GameDeleted per game, which refreshes the list; this is for a dropped socket
       accept: () => this.dalService.deleteAllGames().subscribe({
-        // The server broadcasts a GameDeleted per game, which already refreshes the list — this
-        // refetch is just belt-and-braces for a dropped socket.
         next: () => this.updateGamesList(),
         error: () => this.updateGamesList(),
       }),
@@ -179,9 +199,5 @@ export class GamesListComponent  implements  OnInit, OnDestroy, AfterViewInit, O
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.dalService.deleteGame(game.id).subscribe()
     });
-  }
-
-  backClick() {
-    this.router.navigate([RouteNames.Home]);
   }
 }

@@ -20,6 +20,7 @@ namespace MG.Server.BL
         public string GameStatus { get; set; }
         public string CreatorId { get; set; }
         public string Mode { get; set; }
+        public int MinPlayers { get; set; }
 
         /// <summary>Only "result" — never the game's full attribute bag (roles, cards, board state).</summary>
         public Dictionary<string, string> Attributes { get; set; } = new();
@@ -36,6 +37,7 @@ namespace MG.Server.BL
                 GameStatus = g.GameStatus,
                 CreatorId = g.CreatorId,
                 Mode = g.Mode,
+                MinPlayers = g.MinPlayers,
             };
 
             // The list shows a result line only for a finished game.
@@ -51,6 +53,7 @@ namespace MG.Server.BL
                 {
                     Id = p.Id,
                     Type = p.Type,
+                    Name = p.Name,
                     User = p.User == null ? null : new UserSummary { Id = p.User.Id, Name = p.User.Name },
                 };
 
@@ -70,6 +73,7 @@ namespace MG.Server.BL
     {
         public string Id { get; set; }
         public string Type { get; set; }
+        public string? Name { get; set; }   // a bot's name
         public UserSummary? User { get; set; }
         public Dictionary<string, string> Attributes { get; set; } = new();
     }

@@ -45,7 +45,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | reconnect | a fresh connection re-watches and receives updates again |
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
 | presence | a pose is relayed to the other watchers of that game; not back to the sender, not to anyone else |
-| modes + languages | the catalog and the list name each game's mode; a 3D game that the HTML stage view can draw says so; a 2D room seats its creator; host and visitor get different waiting rooms; the same room reads in English, Russian or Hebrew per viewer, on fetch and on push |
+| modes + languages | the catalog and the list name each game's mode; the catalog says how many play each game (read from the game) and has a line about it in three languages; a list row has the seats needed to start and the bots' names; a 3D game that the HTML stage view can draw says so; a 2D room seats its creator; host and visitor get different waiting rooms; the same room reads in English, Russian or Hebrew per viewer, on fetch and on push |
 | the vote (Resistance) | while the table votes no other seat's vote is sent; the last vote opens them all; the result stays until every player has confirmed it (the bots do by themselves) |
 | seats | two people who press Join on the same free seat, at the same moment or one after the other, both get a seat; nobody is pushed out; the bots at one table have different animals and different plain colours in their names |
 | deleting a game while its bots are thinking | four bot games deleted at different moments of the bots' pause; the server still answers afterwards; the games list read while thirty games are deleted and thirty created always comes back whole |

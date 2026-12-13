@@ -1,133 +1,120 @@
 @if (gameData) {
-  <div class="mg-page">
-    <div class="mg-header">
-      <p-button (onClick)="backClick()" icon="fa-solid fa-chevron-left" severity="secondary"></p-button>
-      <div class="mg-title">{{gameData.gameType}} · <span style="color:var(--mg-muted);font-weight:500;">{{gameData.name}}</span></div>
-      <span class="mg-badge play">{{gameData.gameStatus}}</span>
+  <div class="lb" dir="ltr">
+    <div class="lb-frame lb-room">
+
+      <div class="lb-top">
+        <button class="lb-ibtn back" (click)="backClick()" title="Games list"><i class="pi pi-arrow-left"></i></button>
+        <div class="lb-top-title">
+          <div class="lb-label">{{ isStarted ? 'In play' : 'Waiting room' }}</div>
+          <div class="lb-h1">{{ title }}</div>
+        </div>
+        <span style="width:38px;flex:none"></span>
+      </div>
+      <div class="lb-p">{{ statusLine }}</div>
+
+      <div class="lb-list">
+        @for (player of gameData.players; track player.id) {
+          @if (!isStarted || !seatEmpty(player)) {
+            <div class="lb-seat" [class.mine]="isMine(player)">
+              <span class="lb-av" [class.empty]="seatEmpty(player)" [style.--h]="hue(player)">
+                @if (player.attributes?.['heroUrl'] && heroThumbs[player.id]) {
+                  <img [src]="heroThumbs[player.id]" alt="">
+                } @else if (player.attributes?.['type'] === 'dm') {
+                  <img [src]="assetsBase + 'dnd/dm.webp'" alt="Dungeon Master">
+                } @else if (!seatEmpty(player)) {
+                  {{ initials(who(player)) }}
+                  @if (player.type === 'AI') { <span class="lb-bot"><i class="pi pi-microchip-ai"></i></span> }
+                }
+              </span>
+              <div class="lb-seat-main">
+                <div class="lb-seat-n">{{ seatName(player) }}</div>
+                <div class="lb-seat-who">
+                  @if (seatEmpty(player)) {
+                    <span [class.need]="!seatsReady">Open seat</span>
+                  } @else {
+                    {{ who(player) }}
+                    @if (isMine(player)) { <span class="you">· you</span> }
+                    @if (player.type === 'AI') { · bot }
+                  }
+                </div>
+              </div>
+              @if (!isStarted) {
+                @if (seatEmpty(player)) {
+                  @if (canAddAi) {
+                    <button class="lb-btn sm add-ai" (click)="set_ai(player)" title="Add a bot"><i class="pi pi-microchip-ai"></i> Bot</button>
+                  }
+                  @if (canJoin) {
+                    <button class="lb-btn sm primary join" (click)="join_game(player)">Sit here</button>
+                  }
+                } @else if (canLeave(player)) {
+                  <button class="lb-x leave" (click)="leave(player)" [title]="isMine(player) ? 'Leave the seat' : 'Free the seat'"><i class="pi pi-times"></i></button>
+                }
+              }
+            </div>
+          }
+        }
+        <button class="lb-invite" (click)="inviting = true"><i class="pi pi-user-plus"></i> {{ isStarted ? 'Invite to watch' : 'Invite friends' }}</button>
+      </div>
+
+      <div class="lb-section"><span class="lb-label">Settings</span></div>
+      <div class="lb-settings">
+        @if (!noAvatars) {
+          <div class="lb-toggle heads" [class.on]="showHeads" (click)="setShowHeads(!showHeads)">
+            <div class="lb-grow">Show player avatars<small>Everyone's head at the table</small></div>
+            <span class="lb-switch"></span>
+          </div>
+        }
+        @if (isCreator) {
+          <div class="lb-toggle voice" [class.on]="allowVoice" (click)="setVoiceEnabled(!allowVoice)">
+            <div class="lb-grow">Voice chat<small>Talk while you play</small></div>
+            <span class="lb-switch"></span>
+          </div>
+          @if (allowVoice) {
+            <div class="lb-toggle" [class.on]="voiceSpectators" (click)="setVoiceSpectators(!voiceSpectators)">
+              <div class="lb-grow">Spectators may talk too<small>Otherwise only the players</small></div>
+              <span class="lb-switch"></span>
+            </div>
+          }
+        }
+        @if (usesCardBack) {
+          <div class="lb-toggle" style="display:block;cursor:default">
+            Card back
+            <div class="lb-backs">
+              @for (c of ['red','blue','green','brown']; track c) {
+                <button class="lb-back" [class.on]="cardBack === c" (click)="setCardBack(c)" [title]="c"
+                        [style.background-image]="'url(' + assetsBase + 'common/back/' + backFile(c) + ')'"></button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+
+      @if (showDebug) {
+        <div class="lb-section"><span class="lb-label">Game data</span></div>
+        <div style="background:#fff;border-radius:12px;padding:10px;color:#111">
+          <ngx-json-viewer [json]="gameData" [depth]="1"></ngx-json-viewer>
+        </div>
+      }
+
+      <div class="lb-grow"></div>
+      <div class="lb-bottom">
+        @if (canOpen) {
+          <button class="lb-btn primary open" (click)="open()">Open the game</button>
+          @if (isCreator && isStarted) {
+            <button class="lb-btn restart" (click)="restart()">Restart</button>
+          }
+        } @else if (isCreator) {
+          <button class="lb-btn primary start" (click)="start()" [disabled]="!seatsReady">
+            {{ seatsReady ? 'Start the game' : missing + ' more to start' }}
+          </button>
+        } @else {
+          <div class="lb-status">Waiting for the host to start.</div>
+        }
+      </div>
     </div>
 
-    <div class="mg-row-center" style="gap: 10px;">
-      @if (isCreator) {
-        <p-button (onClick)="start()" severity="warn" label="Start" icon="pi pi-play" [disabled]="isStarted || !seatsReady"></p-button>
-        @if (isStarted) {
-          <p-button (onClick)="restart()" severity="warn" label="Restart" icon="pi pi-refresh"></p-button>
-        }
-      }
-      <p-button (onClick)="open()" severity="success" label="Open" icon="pi pi-external-link" [disabled]="!canOpen"></p-button>
-    </div>
-
-    @if (!isStarted && !seatsReady) {
-      <div class="mg-row-center" style="margin-top:8px;">
-        <span style="color:#ef4444;font-weight:600;">
-          <i class="pi pi-exclamation-triangle" style="margin-right:6px;"></i>
-          {{ occupiedSeats }} / {{ minPlayers }} seats filled — need at least {{ minPlayers }} players to start
-        </span>
-      </div>
-    }
-
-    <div class="mg-section">Players</div>
-    @for (player of gameData.players; track player) {
-      @if (!isStarted || !seatEmpty(player)) {
-      <div class="mg-game-card">
-        <div class="mg-game-name">
-          @if (player.attributes?.['heroUrl']) {
-            <img [src]="heroThumbs[player.id] || ''"
-                 style="width:88px;height:88px;object-fit:contain;vertical-align:middle;border-radius:12px;
-                        background:#eef2f8;border:1px solid #cbd5e1;margin-right:12px;"
-                 [style.visibility]="heroThumbs[player.id] ? 'visible' : 'hidden'">
-          } @else if (player.attributes?.['type'] === 'dm') {
-            <img [src]="assetsBase + 'dnd/dm.webp'" alt="Dungeon Master"
-                 style="width:96px;height:96px;object-fit:contain;vertical-align:middle;margin-right:12px;
-                        border-radius:12px;mix-blend-mode:multiply;">
-          }
-          @if (player.attributes?.['type'] !== 'dm') {
-            {{ player.attributes?.['hero'] || player.attributes?.['type'] || 'Seat' }}
-          }
-          @if (player.type === 'AI') {
-            <span style="color:#f59e0b; font-weight:600; margin-left:8px;">
-              <i class="pi pi-desktop" style="margin-right:6px;"></i>{{ player.name || 'AI' }} <span style="opacity:.7;font-weight:400;">(AI)</span>
-            </span>
-          } @else {
-            <span style="color: var(--mg-muted); font-weight: 400; margin-left: 8px;">
-              {{ player.user?.name || '… click Join to take this seat …' }}
-            </span>
-            @if (player.user?.id && player.user?.id === user?.id) {
-              <span style="color:#16a34a; font-weight:700; margin-left:6px;">(YOU)</span>
-            }
-            @if (seatEmpty(player) && !seatsReady) {
-              <span style="color:#ef4444; font-weight:600; margin-left:8px;">(needed)</span>
-            } @else if (seatEmpty(player)) {
-              <span style="color: var(--mg-muted); font-weight:400; margin-left:8px;">(optional)</span>
-            }
-          }
-        </div>
-        <div class="mg-spacer"></div>
-        @if (!isStarted) {
-          @if (player.type === 'EMPTY_SEAT') {
-            @if (canJoin) {
-              <p-button (onClick)="join_game(player)" severity="success" label="Join" icon="pi pi-user"></p-button>
-            }
-            @if (canAddAi) {
-              <p-button (onClick)="set_ai(player)" severity="warn" label="AI"></p-button>
-            }
-          }
-          @if (player.type !== 'EMPTY_SEAT' && canLeave(player)) {
-            <p-button (onClick)="leave(player)" severity="danger" label="Leave" icon="pi pi-sign-out"></p-button>
-          }
-        }
-      </div>
-      }
-    }
-
-    <div class="mg-section">Settings</div>
-    @if (!noAvatars) {
-      <div class="mg-game-card">
-        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-          <input type="checkbox" [checked]="showHeads"
-                 (change)="setShowHeads($any($event.target).checked)" />
-          <span class="mg-game-name">Show player avatars</span>
-        </label>
-      </div>
-    }
-
-    @if (isCreator) {
-      <div class="mg-game-card" style="display:block;">
-        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-          <input type="checkbox" [checked]="allowVoice"
-                 (change)="setVoiceEnabled($any($event.target).checked)" />
-          <span class="mg-game-name"><i class="pi pi-microphone" style="margin-right:6px;"></i>Allow voice chat during the game</span>
-        </label>
-        @if (allowVoice) {
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;margin-top:10px;padding-left:26px;color:var(--mg-muted);">
-            <input type="checkbox" [checked]="voiceSpectators"
-                   (change)="setVoiceSpectators($any($event.target).checked)" />
-            <span>Let spectators join voice too (otherwise players only)</span>
-          </label>
-        }
-      </div>
-    }
-
-    @if (usesCardBack) {
-      <div class="mg-game-card" style="display:block;">
-        <div class="mg-game-name" style="margin-bottom:10px;"><i class="pi pi-clone" style="margin-right:6px;"></i>Card back</div>
-        <div class="mg-row-center" style="gap:10px;">
-          @for (c of ['red','blue','green','brown']; track c) {
-            <button (click)="setCardBack(c)"
-                    [title]="c"
-                    [style.outline]="cardBack === c ? '3px solid var(--mg-accent)' : 'none'"
-                    [style.outline-offset.px]="2"
-                    [style.background-image]="'url(' + assetsBase + 'common/back/' + backFile(c) + ')'"
-                    style="width:46px;height:64px;border-radius:6px;border:1px solid #cbd5e1;cursor:pointer;background-size:cover;background-position:center;"></button>
-          }
-        </div>
-      </div>
-    }
-
-    @if (showDebug) {
-      <div class="mg-section">Game data</div>
-      <div class="mg-game-card" style="display: block;">
-        <ngx-json-viewer [json]="gameData" [depth]="1"></ngx-json-viewer>
-      </div>
+    @if (inviting) {
+      <app-invite-sheet lang="en" (closed)="inviting = false"></app-invite-sheet>
     }
   </div>
 }

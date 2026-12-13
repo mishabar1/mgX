@@ -1,0 +1,19 @@
+<div class="lb lb-sheet-bg" [attr.dir]="dir" (click)="closed.emit()">
+  <div class="lb-sheet invite-sheet" (click)="$event.stopPropagation()">
+    <button class="lb-ibtn" (click)="closed.emit()"><i class="pi pi-times"></i></button>
+    <div class="lb-h1">{{ t('inv.title') }}</div>
+    <div class="lb-p">{{ t('inv.scan') }}</div>
+    <div class="lb-qr">
+      @if (qr) { <img [src]="qr" alt="QR code"> }
+    </div>
+    <div class="lb-url">{{ url }}</div>
+    <div class="lb-row">
+      <button class="lb-btn copy" (click)="copy()">
+        <i class="pi" [class.pi-copy]="!copied" [class.pi-check]="copied"></i>{{ t(copied ? 'inv.copied' : 'inv.copy') }}
+      </button>
+      @if (canShare) {
+        <button class="lb-btn primary share" (click)="share()"><i class="pi pi-send"></i>{{ t('inv.share') }}</button>
+      }
+    </div>
+  </div>
+</div>

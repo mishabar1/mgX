@@ -1,57 +1,106 @@
 <p-confirmdialog></p-confirmdialog>
-<div class="mg-page">
-  <div class="mg-header">
-    <p-button (onClick)="backClick()" [icon]="i18n.dir === 'rtl' ? 'fa-solid fa-chevron-right' : 'fa-solid fa-chevron-left'" severity="secondary"></p-button>
-    <div class="mg-title">{{ 'list.hello' | t:user.name }}</div>
-    <div class="mg-spacer"></div>
-    <div class="lang-pick">
-      @for (l of langs; track l.code) {
-        <button type="button" [class.on]="i18n.lang === l.code" (click)="setLang(l.code)">{{ l.label }}</button>
+<div class="lb" [attr.dir]="i18n.dir">
+  <div class="lb-frame">
+
+    <div class="lb-top">
+      <div class="lb-me">
+        <span class="lb-av" style="--h:30">{{ initials(user.name) }}</span>
+        <div style="min-width:0">
+          <div class="lb-label">MG X</div>
+          <div class="lb-h2">{{ user.name }}</div>
+        </div>
+      </div>
+      <div class="lb-langs lang-pick">
+        @for (l of langs; track l.code) {
+          <button type="button" [class.on]="i18n.lang === l.code" (click)="setLang(l.code)">{{ l.short }}</button>
+        }
+      </div>
+      <button class="lb-ibtn signout" (click)="logout()" [title]="'list.signout' | t"><i class="pi pi-sign-out flip"></i></button>
+    </div>
+
+    <!-- my tables, the open tables of others, what others are playing now -->
+    @for (sec of sections; track sec.key) {
+      @if (sec.games.length || sec.key === 'mine') {
+        <div class="lb-section"><span class="lb-label">{{ sec.title | t }}</span><span class="lb-count">{{ sec.games.length || '' }}</span></div>
+        @if (!sec.games.length) {
+          <div class="lb-empty">{{ 'lb.noGames' | t }}</div>
+        }
+        <div class="lb-games">
+          @for (g of sec.games; track g.id) {
+            <ng-container *ngTemplateOutlet="card; context: {g: g}"></ng-container>
+          }
+        </div>
+      }
+    }
+
+    <!-- finished games, folded -->
+    @if (done.length) {
+      <button class="lb-more" (click)="showDone = !showDone">
+        <span class="lb-label">{{ 'lb.done' | t:done.length }}</span>
+        <i class="pi" [class.pi-chevron-down]="!showDone" [class.pi-chevron-up]="showDone"></i>
+      </button>
+      @if (showDone) {
+        <div class="lb-games">
+          @for (g of done; track g.id) {
+            <ng-container *ngTemplateOutlet="card; context: {g: g}"></ng-container>
+          }
+        </div>
+      }
+    }
+
+    <div class="lb-section"><span class="lb-label">{{ 'lb.new' | t }}</span></div>
+    <div class="lb-new">
+      @for (gt of gameTypes; track gt.type) {
+        <button class="create-tile" (click)="picked = gt" [title]="gt.label">
+          <img [src]="assetsBase + gt.image" [alt]="gt.label" loading="lazy">
+          <span class="lb-tile-t">{{ gt.label }}</span>
+          <span class="lb-tile-s"><i class="pi pi-users"></i> {{ gt.players }}</span>
+        </button>
       }
     </div>
-    <p-button (onClick)="logout()" [label]="'list.signout' | t" icon="pi pi-sign-out" severity="secondary"></p-button>
-  </div>
 
-  <div class="mg-section" style="display:flex;align-items:center;gap:12px;">
-    <span>{{ 'list.yours' | t }}</span>
-    <span class="mg-spacer" style="flex:1"></span>
     @if (games.length) {
-      <p-button (onClick)="deleteAll()" severity="danger" [label]="'list.deleteAll' | t"
-                icon="pi pi-trash" [outlined]="true" size="small"></p-button>
+      <button class="lb-link" (click)="deleteAll()">{{ 'list.deleteAll' | t }}</button>
     }
   </div>
 
-  @for (game of games; track game) {
-    <div class="mg-game-card" style="cursor:pointer;" (click)="openGame(game)" [title]="'list.open' | t">
-      <div class="mg-game-name">{{game.name}}</div>
-      <span class="mg-badge">{{game.gameType}}</span>
-      <span class="mg-badge play">{{ 'status.' + game.gameStatus | t }}</span>
-      @if (endedResult(game)) {
-        <span class="mg-badge" style="background:#fef9c3;color:#854d0e;">
-          <i class="pi pi-trophy" style="margin-inline-end:5px;"></i>{{ endedResult(game) }}
-        </span>
+  <!-- one game of the list: what it is, where it stands, who sits there, and the one thing to do -->
+  <ng-template #card let-g="g">
+    <div class="lb-game" (click)="openGame(g)" role="button">
+      <img class="lb-cover" [src]="cover(g)" alt="">
+      <div class="lb-game-main">
+        <div class="lb-game-name">{{ g.name }}</div>
+        <div class="lb-state" [class]="'lb-state ' + stateClass(g)">{{ stateText(g) }}</div>
+        <div class="lb-seats">
+          @for (p of seated(g); track p.id; let i = $index) {
+            <span class="lb-av" [style.--h]="hue(i, g)" [title]="seatName(p)">{{ initials(seatName(p)) }}
+              @if (p.type === 'AI') { <span class="lb-bot"><i class="pi pi-microchip-ai"></i></span> }
+            </span>
+          }
+          @for (x of freeSeats(g); track $index) { <span class="lb-av empty"></span> }
+        </div>
+      </div>
+      <span class="lb-go" [class.primary]="goPrimary(g)">{{ goText(g) | t }}</span>
+      @if (g.creatorId && g.creatorId === user.id) {
+        <button class="lb-del" (click)="$event.stopPropagation(); delete(g)" [title]="'list.delete' | t"><i class="pi pi-times"></i></button>
       }
-      <span style="color:var(--mg-muted);font-size:13px;margin-inline-start:6px;">{{ playersLabel(game) }}</span>
-      <div class="mg-spacer"></div>
-      <!-- buttons stop the click from bubbling to the card so they don't open the game -->
-      <div class="mg-row-center" style="gap:8px;" (click)="$event.stopPropagation()">
-        @if (game.mode !== '2D') {
-          <p-button (onClick)="setup(game)" severity="warn" [label]="'list.settings' | t" icon="pi pi-cog"></p-button>
-        }
-        @if (game.creatorId && game.creatorId === user?.id) {
-          <p-button (onClick)="delete(game)" severity="danger" [label]="'list.delete' | t" icon="pi pi-trash"></p-button>
-        }
+    </div>
+  </ng-template>
+
+  <!-- a new game: what it is before it is made -->
+  @if (picked) {
+    <div class="lb-sheet-bg" (click)="picked = undefined">
+      <div class="lb-sheet new-game" (click)="$event.stopPropagation()">
+        <button class="lb-ibtn" (click)="picked = undefined"><i class="pi pi-times"></i></button>
+        <img class="lb-sheet-cover" [src]="assetsBase + picked.image" alt="">
+        <div class="lb-h1">{{ picked.label }}</div>
+        <div class="lb-p">{{ about(picked) }}</div>
+        <div class="lb-chips">
+          <span class="lb-chip"><i class="pi pi-users"></i>{{ 'lb.players' | t:picked.players }}</span>
+          <span class="lb-chip">{{ (picked.mode === '2D' ? 'lb.mode2d' : 'lb.mode3d') | t }}</span>
+        </div>
+        <button class="lb-btn primary create-go" (click)="createGame(picked.type)">{{ 'lb.createTable' | t }}</button>
       </div>
     </div>
   }
-
-  <div class="mg-section">{{ 'list.create' | t }}</div>
-  <div class="create-grid">
-    @for (gt of gameTypes; track gt.type) {
-      <button class="create-tile" (click)="createGame(gt.type)" [title]="gt.label">
-        <img [src]="assetsBase + gt.image" [alt]="gt.label" loading="lazy">
-        <span>{{ gt.label }}</span>
-      </button>
-    }
-  </div>
 </div>

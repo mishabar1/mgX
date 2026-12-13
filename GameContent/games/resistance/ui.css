@@ -291,6 +291,12 @@ button.rs-pl:active .rs-av { transform: scale(.94); }
 .rs-mybtn { inset-inline-end: auto; inset-inline-start: 42px; }
 .ic-back { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.6 5 12 6.4 7.4 11H20v2H7.4l4.6 4.6-1.400 1.400L3.600 12z'/%3E%3C/svg%3E"); }
 [dir="rtl"] .ic-back { transform: scaleX(-1); }
+.ic-invite { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6h-2c0-2.2-2.2-4-5-4s-5 1.8-5 4H2zm16-9V8h2v3h3v2h-3v3h-2v-3h-3v-2h3z'/%3E%3C/svg%3E"); }
+/* the waiting room's "Invite friends": the place of the next seat */
+.rs button.rs-invite { display: flex; flex-direction: row-reverse; align-items: center; justify-content: center; gap: 9px; width: 100%;
+  padding: 13px; border: 1.5px dashed rgba(255, 222, 190, .26); border-radius: 14px; color: var(--mute); font-weight: 600; }
+.rs button.rs-invite .ic { font-size: 19px; }
+.rs button.rs-invite:active { background: var(--card); }
 .rs-mine { align-items: center; }
 .rs-mine .rs-label, .rs-mine .rs-p { text-align: center; }
 .rs-mine .rs-idcard { width: 110px; height: 138px; }

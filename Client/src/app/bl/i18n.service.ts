@@ -13,30 +13,25 @@ import {DALService} from '../dal/dal.service';
 // 3D games are English only (CLAUDE.md, "Two modes"): their views ask for 'en' and 'ltr' outright.
 // =====================================================================================
 export type Lang = 'en' | 'ru' | 'he';
-export const LANGS: {code: Lang, label: string}[] = [
-  {code: 'en', label: 'English'},
-  {code: 'ru', label: 'Русский'},
-  {code: 'he', label: 'עברית'},
+export const LANGS: {code: Lang, label: string, short: string}[] = [
+  {code: 'en', label: 'English', short: 'EN'},
+  {code: 'ru', label: 'Русский', short: 'РУС'},
+  {code: 'he', label: 'עברית', short: 'עב'},
 ];
 
 // key -> [en, ru, he]. {0}, {1} are filled from the arguments.
 const TEXTS: {[key: string]: [string, string, string]} = {
-  'home.name':        ['Enter your name', 'Введите имя', 'הכנס את שמך'],
-  'home.login':       ['LOGIN', 'ВОЙТИ', 'כניסה'],
+  'home.tagline':     ['Board games with friends: on the phone, on the computer, in VR.', 'Настольные игры с друзьями: на телефоне, на компьютере, в VR.', 'משחקי קופסה עם חברים: בטלפון, במחשב וב־VR.'],
+  'home.who':         ['Your name', 'Ваше имя', 'השם שלך'],
+  'home.name':        ['How the others will see you', 'Так вас увидят другие', 'כך האחרים יראו אותך'],
+  'home.login':       ['Enter', 'Войти', 'כניסה'],
   'home.error':       ['Could not sign in. Is the server running?', 'Не удалось войти. Сервер запущен?', 'הכניסה נכשלה. האם השרת פועל?'],
 
-  'list.hello':       ['Hello, {0}', 'Привет, {0}', 'שלום, {0}'],
   'list.signout':     ['Sign out', 'Выйти', 'יציאה'],
-  'list.yours':       ['Your games', 'Ваши игры', 'המשחקים שלך'],
   'list.deleteAll':   ['Delete all', 'Удалить все', 'מחק הכול'],
-  'list.settings':    ['Settings', 'Настройки', 'הגדרות'],
   'list.delete':      ['Delete', 'Удалить', 'מחק'],
-  'list.create':      ['Create a game', 'Создать игру', 'צור משחק'],
-  'list.open':        ['Open game', 'Открыть игру', 'פתח משחק'],
   'list.finished':    ['Finished', 'Завершена', 'הסתיים'],
-  'list.vs':          [' vs ', ' против ', ' נגד '],
   'list.ai':          ['AI', 'ИИ', 'בוט'],
-  'list.openSeat':    ['open', 'свободно', 'פנוי'],
   'list.delAllTitle': ['Delete all games', 'Удалить все игры', 'מחיקת כל המשחקים'],
   'list.delAllMsg':   ['Delete all {0} games on the server? This can\'t be undone.', 'Удалить все игры на сервере ({0})? Это нельзя отменить.', 'למחוק את כל {0} המשחקים שבשרת? אי אפשר לבטל את זה.'],
   'list.delAllOk':    ['Delete all {0}', 'Удалить все {0}', 'מחק את כל {0}'],
@@ -44,10 +39,30 @@ const TEXTS: {[key: string]: [string, string, string]} = {
   'list.delMsg':      ['Delete "{0}"? This can\'t be undone.', 'Удалить «{0}»? Это нельзя отменить.', 'למחוק את "{0}"? אי אפשר לבטל את זה.'],
   'cancel':           ['Cancel', 'Отмена', 'ביטול'],
 
-  'status.CREATED':   ['CREATED', 'НОВАЯ', 'חדש'],
-  'status.SETUP':     ['SETUP', 'ПОДГОТОВКА', 'הכנה'],
-  'status.PLAY':      ['PLAY', 'ИДЁТ', 'במשחק'],
-  'status.ENDED':     ['ENDED', 'ЗАВЕРШЕНА', 'הסתיים'],
+  'lb.yours':         ['Your games', 'Ваши игры', 'המשחקים שלך'],
+  'lb.openTables':    ['Open tables: join in', 'Открытые столы: присоединяйтесь', 'שולחנות פתוחים: הצטרפו'],
+  'lb.live':          ['Playing now', 'Сейчас играют', 'משחקים עכשיו'],
+  'lb.done':          ['Finished · {0}', 'Завершённые · {0}', 'הסתיימו · {0}'],
+  'lb.new':           ['New game', 'Новая игра', 'משחק חדש'],
+  'lb.noGames':       ['No games of yours yet. Pick a game below and open a table.', 'У вас пока нет игр. Выберите игру ниже и откройте стол.', 'עדיין אין לך משחקים. בחרו משחק למטה ופתחו שולחן.'],
+  'lb.waiting':       ['Waiting for players · {0} of {1}', 'Ждём игроков · {0} из {1}', 'ממתינים לשחקנים · {0} מתוך {1}'],
+  'lb.ready':         ['Ready to start · {0} at the table', 'Можно начинать · за столом {0}', 'מוכן להתחלה · {0} ליד השולחן'],
+  'lb.playing':       ['In play', 'Идёт игра', 'המשחק בעיצומו'],
+  'lb.goOpen':        ['Open', 'Открыть', 'פתח'],
+  'lb.goJoin':        ['Join', 'Войти', 'הצטרף'],
+  'lb.goWatch':       ['Watch', 'Смотреть', 'צפה'],
+  'lb.goContinue':    ['Continue', 'Продолжить', 'המשך'],
+  'lb.goResult':      ['Result', 'Итог', 'תוצאה'],
+  'lb.players':       ['{0} players', 'Игроков: {0}', '{0} שחקנים'],
+  'lb.mode2d':        ['On the phone · English, Русский, עברית', 'На телефоне · English, Русский, עברית', 'בטלפון · English, Русский, עברית'],
+  'lb.mode3d':        ['3D · also in VR · English', '3D · также в VR · на английском', 'תלת־ממד · גם ב־VR · באנגלית'],
+  'lb.createTable':   ['Open a table', 'Открыть стол', 'פתחו שולחן'],
+
+  'inv.title':        ['Invite friends', 'Пригласить друзей', 'הזמינו חברים'],
+  'inv.scan':         ['Point a phone camera at the code, or send the link.', 'Наведите камеру телефона на код или отправьте ссылку.', 'כוונו מצלמת טלפון אל הקוד, או שלחו את הקישור.'],
+  'inv.copy':         ['Copy link', 'Скопировать', 'העתק קישור'],
+  'inv.copied':       ['Copied', 'Скопировано', 'הועתק'],
+  'inv.share':        ['Send', 'Отправить', 'שליחה'],
 
   'voice.join':       ['Join voice', 'Войти в голосовой чат', 'הצטרף לשיחה'],
   'voice.you':        ['You', 'Вы', 'אתה'],
@@ -81,9 +96,12 @@ export class I18nService {
     document.documentElement.dir = this.dir;
   }
 
-  /** The user picked a language: tell the server, then `done` (refetch whatever shows texts). */
+  /** A language was picked: kept in this browser, and on the server once somebody is signed in;
+   *  then `done` (refetch whatever shows texts). */
   set(lang: Lang, done?: () => void) {
-    if (this.general.User) this.general.User.lang = lang;
+    try { localStorage.setItem(I18nService.KEY, lang); } catch { /* storage blocked */ }
+    if (!this.general.User) { this.apply(); done?.(); return; }
+    this.general.User.lang = lang;
     try { localStorage.setItem('user', JSON.stringify(this.general.User)); } catch { /* storage blocked */ }
     this.apply();
     this.dal.setLang(lang).subscribe(() => done?.());
@@ -100,7 +118,7 @@ export class I18nService {
   }
 }
 
-// {{ 'list.create' | t }}   {{ 'list.hello' | t:user.name }}
+// {{ 'lb.new' | t }}   {{ 'lb.done' | t:done.length }}
 // Impure on purpose: the language can change while the view stays mounted.
 @Pipe({name: 't', pure: false, standalone: false})
 export class TPipe implements PipeTransform {

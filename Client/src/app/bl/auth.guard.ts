@@ -12,9 +12,10 @@ export class AuthGuard implements CanActivate {
   constructor(private router: Router,private generalService:GeneralService) {
   }
 
-  canActivate(): boolean {
+  // Nobody signed in: the login, which goes on to the page that was asked for (an invitation link).
+  canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): boolean {
     if(!this.generalService.User){
-      this.router.navigate([RouteNames.Home]);
+      this.router.navigate([RouteNames.Home], {queryParams: {next: state.url}});
       return false;
     }
 

@@ -18,7 +18,7 @@ import {GAMES_BASE} from '../../bl/mg.three';
     styleUrls: ['./game-setup.component.scss'],
     providers: [UnsubscriberService],
     changeDetection: ChangeDetectionStrategy.Eager,
-    host: {dir: 'ltr'},   // the settings page of a 3D game: English only, like the game
+    host: {dir: 'ltr'},   // the waiting room of a 3D game: English only, like the game
     standalone: false
 })
 export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, OnChanges {
@@ -88,6 +88,32 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
   }
   get canJoin(): boolean { return this.isCreator || !this.hasMySeat; }
   get canAddAi(): boolean { return this.isCreator; }
+
+  // ---- how the waiting room reads ----
+  inviting = false;   // the invite sheet is open
+  get title(): string { return this.gameData?.name || ''; }
+  get missing(): number { return Math.max(0, this.minPlayers - this.occupiedSeats); }
+  get statusLine(): string {
+    if (this.canOpen) return this.isStarted ? 'The game is on. Open it to play or to watch.' : 'This game has finished.';
+    const taken = `${this.occupiedSeats} of ${this.gameData?.players?.length || 0} seats taken`;
+    return this.seatsReady ? taken + ' · ready to start' : taken + ` · ${this.minPlayers} needed to start`;
+  }
+  isMine(p: PlayerData): boolean { return !!p.user?.id && p.user?.id === this.user?.id; }
+  who(p: PlayerData): string { return p.user?.name || p.name || 'Bot'; }
+  /** The seat's own name: the hero, the colour ("White"), or its number. */
+  seatName(p: PlayerData): string {
+    const s = p.attributes?.['hero'] || p.attributes?.['type'];
+    if (s === 'dm') return 'Dungeon Master';
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Seat ' + ((this.gameData?.players || []).indexOf(p) + 1);
+  }
+  initials(name: string): string {
+    const w = name.trim().split(/[\s_]+/).filter(x => x);
+    return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || '?').slice(0, 2)).toUpperCase();
+  }
+  hue(p: PlayerData): string {
+    const all = this.gameData?.players || [];
+    return String((all.indexOf(p) * 360 / Math.max(1, all.length)) + 24);
+  }
 
   // Tracks the last-seen status so we only auto-open on the transition INTO play (not when
   // opening the setup page of an already-running game to tweak it).

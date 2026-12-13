@@ -24,14 +24,25 @@ namespace MG.Server.GameFlows
         public bool CanStart => OccupiedSeats >= MinPlayers;
 
 
-        // The catalog of creatable games — the SINGLE SOURCE OF TRUTH the client's "Create a game"
-        // list is built from (type + label + PrimeNG icon). Adding a game = add a line here (plus the
-        // CreateGame/AttachGameFlow cases). The client needs no change.
-        // type + label + PrimeNG icon (fallback) + a cover image (relative to the games asset base).
-        public record GameTypeInfo(string type, string label, string icon, string image)
+        // The catalog of creatable games — the SINGLE SOURCE OF TRUTH the client's "New game" list
+        // is built from. Adding a game = add a line here (plus the CreateGame/AttachGameFlow cases).
+        // The client needs no change.
+        // type + label + PrimeNG icon (fallback) + a cover image (relative to the games asset base) +
+        // one line about the game in English, Russian and Hebrew. "players" is read from the game
+        // itself: its MinPlayers and the seats it creates ("2", "5–10").
+        public record GameTypeInfo(string type, string label, string icon, string image, string[] about)
         {
             public string mode => ModeOf(type);
+            public string players => PlayersOf(type);
         }
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> playersOf = new();
+        private static string PlayersOf(string type) => playersOf.GetOrAdd(type, t =>
+        {
+            var g = CreateGame(t, "");
+            int min = g.GameFlow.MinPlayers, max = g.Players.Count;
+            return min == max ? $"{min}" : $"{min}–{max}";
+        });
 
         // ---------------------------------------------------------------------
         // TWO MODES. A game is either 3D (a scene; everything in it is 3D, panels included, because
@@ -77,21 +88,36 @@ namespace MG.Server.GameFlows
         public bool PerViewer => HasHiddenInfo || Is2D;
         public static List<GameTypeInfo> GameCatalog() => new()
         {
-            new(GameTypeEnum.TIK_TAK_TOE, "Tic-Tac-Toe",         "pi pi-th-large",   "covers/tictactoe.svg"),
-            new(GameTypeEnum.CHESS,       "Chess",               "pi pi-flag",       "covers/chess.svg"),
-            new(GameTypeEnum.GOMOKU,      "Gomoku",              "pi pi-circle-fill","covers/gomoku.svg"),
-            new(GameTypeEnum.REVERSI,     "Reversi",             "pi pi-circle",     "covers/reversi.svg"),
-            new(GameTypeEnum.CHECKERS,    "Checkers",            "pi pi-star",       "covers/checkers.svg"),
-            new(GameTypeEnum.DND,         "D&D",                 "pi pi-compass",    "covers/dnd.svg"),
-            new(GameTypeEnum.DURAK,       "Durak",               "pi pi-clone",      "covers/durak.svg"),
-            new(GameTypeEnum.RESISTANCE,  "The Resistance",      "pi pi-users",      "covers/resistance.svg"),
-            new(GameTypeEnum.AVALON,      "Avalon",              "pi pi-shield",     "covers/avalon.svg"),
-            new(GameTypeEnum.SPLENDOR,    "Splendor",            "pi pi-wallet",     "covers/splendor.svg"),
-            new(GameTypeEnum.CARCASSONNE, "Carcassonne",         "pi pi-map",        "covers/carcassonne.svg"),
-            new(GameTypeEnum.CATAN,       "Catan",               "pi pi-sitemap",    "covers/catan.svg"),
-            new(GameTypeEnum.ONE_NIGHT_WEREWOLF, "One Night Werewolf", "pi pi-moon", "covers/werewolf.svg"),
-            new(GameTypeEnum.SMALL_WORLD, "Small World",     "pi pi-globe",      "covers/smallworld.svg"),
-            new(GameTypeEnum.DEMO,        "Demo (dev reference)","pi pi-code",       "covers/demo.svg"),
+            new(GameTypeEnum.TIK_TAK_TOE, "Tic-Tac-Toe", "pi pi-th-large", "covers/tictactoe.svg",
+                ["Three in a row on a 3×3 board.", "Три в ряд на поле 3×3.", "שלושה בשורה על לוח 3×3."]),
+            new(GameTypeEnum.CHESS, "Chess", "pi pi-flag", "covers/chess.svg",
+                ["The classic: checkmate the other king.", "Классика: поставьте мат королю соперника.", "הקלאסיקה: תנו מט למלך של היריב."]),
+            new(GameTypeEnum.GOMOKU, "Gomoku", "pi pi-circle-fill", "covers/gomoku.svg",
+                ["Five stones in a row wins.", "Пять камней в ряд — победа.", "חמש אבנים בשורה מנצחות."]),
+            new(GameTypeEnum.REVERSI, "Reversi", "pi pi-circle", "covers/reversi.svg",
+                ["Turn the other player's discs to your colour. Most discs at the end wins.", "Переворачивайте фишки соперника в свой цвет. У кого больше фишек в конце, тот и победил.", "הפכו את הדסקיות של היריב לצבע שלכם. מי שיש לו יותר בסוף מנצח."]),
+            new(GameTypeEnum.CHECKERS, "Checkers", "pi pi-star", "covers/checkers.svg",
+                ["Jump over the other player's pieces until none are left.", "Бейте шашки соперника, пока у него не останется ни одной.", "דלגו מעל הכלים של היריב עד שלא יישאר לו אף אחד."]),
+            new(GameTypeEnum.DND, "D&D", "pi pi-compass", "covers/dnd.svg",
+                ["A dungeon adventure: one Dungeon Master, a party of heroes.", "Приключение в подземелье: один мастер и отряд героев.", "הרפתקה במבוך: מנחה אחד וחבורת גיבורים."]),
+            new(GameTypeEnum.DURAK, "Durak", "pi pi-clone", "covers/durak.svg",
+                ["The Russian card game: don't be the last one holding cards.", "Русская карточная игра: не останьтесь последним с картами.", "משחק הקלפים הרוסי: אל תישארו אחרונים עם קלפים ביד."]),
+            new(GameTypeEnum.RESISTANCE, "The Resistance", "pi pi-users", "covers/resistance.svg",
+                ["Hidden spies sabotage the missions. Find them before they win.", "Среди вас шпионы, которые срывают миссии. Вычислите их, пока они не победили.", "מרגלים נסתרים מחבלים במשימות. גלו אותם לפני שינצחו."]),
+            new(GameTypeEnum.AVALON, "Avalon", "pi pi-shield", "covers/avalon.svg",
+                ["The Resistance at King Arthur's court, with Merlin, the Assassin and many more characters.", "«Сопротивление» при дворе короля Артура: Мерлин, Ассасин и ещё много персонажей.", "ההתנגדות בחצר המלך ארתור: מרלין, המתנקש ועוד הרבה דמויות."]),
+            new(GameTypeEnum.SPLENDOR, "Splendor", "pi pi-wallet", "covers/splendor.svg",
+                ["Collect gems, buy cards and win the nobles over.", "Собирайте камни, покупайте карты и завоюйте знать.", "אספו אבני חן, קנו קלפים וזכו באצילים."]),
+            new(GameTypeEnum.CARCASSONNE, "Carcassonne", "pi pi-map", "covers/carcassonne.svg",
+                ["Lay tiles to build cities, roads and fields.", "Выкладывайте тайлы, стройте города, дороги и поля.", "הניחו אריחים ובנו ערים, דרכים ושדות."]),
+            new(GameTypeEnum.CATAN, "Catan", "pi pi-sitemap", "covers/catan.svg",
+                ["Gather resources, trade and build settlements.", "Добывайте ресурсы, торгуйте и стройте поселения.", "אספו משאבים, סחרו ובנו יישובים."]),
+            new(GameTypeEnum.ONE_NIGHT_WEREWOLF, "One Night Werewolf", "pi pi-moon", "covers/werewolf.svg",
+                ["One night, one day, one vote: find a werewolf.", "Одна ночь, один день, одно голосование: найдите оборотня.", "לילה אחד, יום אחד, הצבעה אחת: מצאו איש זאב."]),
+            new(GameTypeEnum.SMALL_WORLD, "Small World", "pi pi-globe", "covers/smallworld.svg",
+                ["Conquer a small world with peoples that rise and fall.", "Захватите маленький мир народами, которые приходят и уходят.", "כבשו עולם קטן עם עמים שעולים ונופלים."]),
+            new(GameTypeEnum.DEMO, "Demo (dev reference)", "pi pi-code", "covers/demo.svg",
+                ["A reference game for developers.", "Пример для разработчиков.", "משחק לדוגמה למפתחים."]),
         };
 
         private static string PrettyName(string type) => type switch

@@ -6,6 +6,11 @@ import {GameData} from '../entities/game.data';
 import {environment} from '../../environments/environment';
 import {UserData} from '../entities/user.data';
 
+// One creatable game of the server's catalog (BaseGameFlow.GameCatalog). about: one line in en, ru, he.
+export interface GameType {
+  type: string; label: string; icon: string; image: string; mode: string; players: string; about: string[];
+}
+
 // server now returns the signed token alongside the user
 export interface LoginResult {
   token: string;
@@ -40,10 +45,10 @@ export class DALService{
     return this.http.get<any>(this.baseGameUrl + `/GetGamesList`);
   }
 
-  // The catalog of creatable games (type/label/icon) — the client renders its "Create" buttons
-  // from this, so adding a new game needs no client change.
-  getGameTypes(): Observable<{type: string, label: string, icon: string, image: string}[]> {
-    return this.http.get<{type: string, label: string, icon: string, image: string}[]>(this.baseGameUrl + `/GameTypes`);
+  // The catalog of creatable games: the client builds its new-game shelf from it, so adding a
+  // game needs no client change.
+  getGameTypes(): Observable<GameType[]> {
+    return this.http.get<GameType[]>(this.baseGameUrl + `/GameTypes`);
   }
 
   createGame(userId:string,gameType:string): Observable<GameData> {

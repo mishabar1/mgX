@@ -27,8 +27,9 @@ generic renderer would be rewritten — no game would change.
   `panelMode` attribute (`full` | `side`) is only a hint to trim the app's own bottom chrome for a
   content-heavy panel — it no longer changes the panel's layout.
   Rebuilt every action via the `BaseGameFlow.RefreshScreens()` hook (override it per game).
-- **The "Create a game" list** → from the server catalog `BaseGameFlow.GameCatalog()` via
-  `GET /api/Game/GameTypes`. The client renders the buttons dynamically.
+- **The new-game shelf** → from the server catalog `BaseGameFlow.GameCatalog()` via
+  `GET /api/Game/GameTypes`: type, label, cover, mode, one line `about` in en/ru/he, and `players`
+  ("2", "5–10"), read from the game itself (its `MinPlayers` and the seats it creates).
 - **Seat zone placement** → where each seat's `player.Hand` / `player.Table` anchors sit is server-set,
   never hard-coded in the client: attributes `handAnchor`/`tableAnchor` ("x,y,z") and `handRot`/`tableRot`
   ("xDeg,yDeg,zDeg"). `BaseGameFlow.RunStartFlow` supplies standard defaults; a game overrides them
@@ -43,7 +44,7 @@ generic renderer would be rewritten — no game would change.
 A game is one or the other (`BaseGameFlow.ModeOf`; sent as `GameData.Mode` and in the catalog).
 The server decides everything in both.
 - **3D** — a scene. Everything in it is 3D, the panels included, because the game also opens in
-  VR. English only. Views: `game-setup` (seats and settings) and `game-play`.
+  VR. English only. Views: `game-setup` (its waiting room: seats and settings) and `game-play`.
 - **2D** — plain HTML, no scene. Each viewer gets ONE screen, `GameData.Screen`: a `UiNode` tree
   the game builds in `Screen2D(userId, lang)` for that viewer, in that viewer's language — the
   waiting room, the game and the end alike. The client has one generic renderer (`view/game-2d`):
@@ -54,7 +55,7 @@ The server decides everything in both.
   `x` also closes `x.<anything>`).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
-  (`Args["on"]`), `@back`, and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
+  (`Args["on"]`), `@back`, `@invite` (the invite sheet), and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
   in its waiting room - the flow's `SetOption` decides, and keeps it in an attribute that begins `opt:`
   (those survive the setup). A `voice` node is where the platform's voice-chat controls sit on the screen.
   Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
@@ -72,12 +73,25 @@ The server decides everything in both.
   `ResistanceGameFlow`); bots confirm by themselves. Nothing in a game moves on a timer: a player who looked
   away has missed nothing.
 
+### Before the game: login, games list, waiting rooms
+One look for all of it, the same as the 2D games: `Client/src/lobby.scss` (classes `lb-*`), a dark
+table and one clear button for the next step.
+- **Login** (`view/home-view`): a name and the language. A page opened by somebody not signed in (an
+  invitation link) comes here as `?next=<page>` (`AuthGuard`) and goes on to it after the login.
+- **Games list** (`view/games-list`): every game on the server in groups: mine (I sit there or made it),
+  the open tables of others, what others are playing now, finished (folded). A card says where the game
+  stands in words, shows who sits there (`GameSummary`: seats with a bot's name, `MinPlayers`) and offers
+  one thing to do. Below, the new-game shelf; a cover opens a sheet that says what the game is, and its
+  button makes the table.
+- **Waiting rooms**: a 2D game's is in its screen (`TableUi.WaitingRoom`); a 3D game's is `view/game-setup`.
+  Both offer "Invite friends": `comps/invite-sheet`, the page's link and its QR code, Copy and Send.
+
 ### Languages
 English, Russian and Hebrew; Hebrew turns the page right-to-left. The language belongs to the
-user (`UserData.Lang`, `POST /api/User/SetLang`) and is chosen on the games list.
+user (`UserData.Lang`, `POST /api/User/SetLang`) and is chosen on the login page or the games list.
 - 2D games: the server writes every text for the viewer. In a flow: `T(lang, en, ru, he)`.
 - The client's own screens (login, games list, voice controls): `bl/i18n.service.ts`.
-- 3D games and their settings page are English, left to right, whatever the user's language.
+- 3D games and their waiting room are English, left to right, whatever the user's language.
 
 ### AI players and the language model
 An AI seat is driven by an `AIAgent` timer that calls the flow: `IsAITurn`, then `RunAITurn`. A flow
