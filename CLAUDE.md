@@ -75,15 +75,17 @@ The server decides everything in both.
   page has its own lines for them, "what now" and the score; an item with `decor` (a felt or mat bigger than the
   play) is drawn but not framed: the camera fits what is played on). A 3D
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
-  marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", Durak's hand of
+  marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", a hand of
   cards) is drawn for its owner only, as a row across the bottom of the screen (the scene then keeps above it);
-  a tap on a card plays it. A clickable item with a `label` attribute (Durak's TAKE / DONE) is also shown as a
+  a tap on a card plays it. A clickable item with a `label` attribute (Carcassonne's "Rotate tile") is also shown as a
   button at the bottom of the screen.
   A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
-  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World, D&D.
+  keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
+  A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -100,7 +102,8 @@ The server decides everything in both.
 - **TV mode.** One big screen shows the table to the room; the players hold their phones; nobody touches the TV.
   From the login page ("Use this screen as a TV") a screen signs in as a TV of its own ("TV 123"), which holds no
   seat: it is shown what any watcher may see. It waits on its own screen (`view/tv`) until a host, in a table's
-  waiting room, adds it like a bot ("Add a TV", `comps/tv-sheet`; several TVs may show one table); then it goes to
+  waiting room or while it plays (the stage's settings; a 2D game's TV button on the top line, `TableUi.Tv`), adds it
+  like a bot ("Add a TV", `comps/tv-sheet`; several TVs may show one table); then it goes to
   the table and follows it (the waiting room, the game, the next game) until the host takes it off. The server keeps
   the TVs that are on and the table each shows (`NotificationHub.BeTv`, `GameController.Tvs / ShowOnTv`; the TV
   is told by "TvShow"). On a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv`: no buttons,
@@ -183,6 +186,12 @@ card and what that card showed it, and hears nothing of the day's talk.
    way back to the games list in the top line of every screen)
    and share the stylesheet `resistance/ui.css`, which a game's own stylesheet imports and recolours:
    The Resistance, Avalon, One Night Werewolf.
+   Durak is a 2D game made for a phone held upright (`durak/ui.css`, on `common/ui.css`): the others across the
+   top (cards held, attacker / defender, a bubble for Take / Pass), the table, the viewer's own cards at the bottom
+   (the ones they may play stand up; a card that may both beat and pass the attack on asks which). The last thing
+   that happened (`ev`: take, бито, transfer) is a toast over the table and the cards flying off it. The header of
+   `DurakGameFlow.cs` lists its rules and state: 2–10 players, one deck of 36 up to six and two above,
+   throw-in or transfer (`opt:mode`, the waiting room).
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
@@ -218,7 +227,7 @@ animation clips (`animpick` node), render text/images/buttons/inputs. The server
 Art/models/sounds + the fallback avatar heads live in `GameContent/` (`/games`, `/heads`), served by
 ASP.NET static files (`Program.cs`, with a permissive CORS header for the cross-origin 3D loader).
 The client points at them via `GAMES_BASE`/`HEADS_BASE` (`mg.three.ts`) = `environment.serverURL + '/games'|'/heads'`.
-Game flows emit **relative** asset paths (e.g. `"durak/table.webp"`, `"monsters/.../Dragon.glb"`);
+Game flows emit **relative** asset paths (e.g. `"common/PNG-cards/ace_of_spades.webp"`, `"monsters/.../Dragon.glb"`);
 the client prepends the base. Adding a game's assets = drop files in `GameContent/` (server only) —
 no client rebuild. Only generic client render assets stay in the client: `src/assets/fonts` (3D-text
 font) and `src/assets/skyboxes`. Angular's build ignores `src/assets/games|heads` (see `angular.json`).

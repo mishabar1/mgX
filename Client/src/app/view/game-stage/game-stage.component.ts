@@ -33,9 +33,11 @@ import {TvService} from '../../bl/tv.service';
 export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   @ViewChild('scene', {static: true}) scene!: ElementRef<HTMLElement>;
-  @ViewChild('hand', {static: true}) hand!: ElementRef<HTMLElement>;   // what this seat holds (Durak's cards)
+  @ViewChild('hand', {static: true}) hand!: ElementRef<HTMLElement>;   // what this seat holds (a hand of cards)
 
   gameId = '';
+  /** The sheet that shows this table on a TV is open. */
+  tvs = false;
   game?: GameData;
   stage?: MgStage;
   now = '';             // "what now" for this seat (or for a watcher): the server's line
@@ -48,7 +50,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   view: 'seat' | 'above' = 'seat';
   settings = false;     // the settings sheet is open
   pending = false;      // a move waits for its confirmation
-  buttons: {id: string, label: string}[] = [];   // this seat's buttons in the scene (Durak's TAKE / DONE), also shown at the bottom
+  buttons: {id: string, label: string}[] = [];   // this seat's buttons in the scene (Carcassonne's "Rotate tile"), also shown at the bottom
   confirmMoves = GameStageComponent.confirmSetting();
   private lastStatus = '';
 
@@ -119,7 +121,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
     if (this.panel?.length && !Object.keys(this.pictures).length) MgStage.pictureList().then(p => this.pictures = p);
     if (!this.panel?.length || this.tv.on) this.room = {left: 0, right: 0, bottom: 0};
     const seat = game.players?.find(p => p.id === this.mySeat);
-    // this seat's move: its colour is the one to move, or (a game without a "turn", Durak) the line asks it to act
+    // this seat's move: its colour is the one to move, or (a game without a "turn") the line asks it to act
     this.myTurn = !!seat && game.attributes?.['act:' + seat.id] === '1';
     // The end is announced when the game first ends, and taken back if it goes on (an undo).
     const status = String(game.gameStatus);

@@ -29,7 +29,7 @@ import {GAMES_BASE} from './mg.three';
 // cards) is not in the world: its items are drawn flat in a row across the bottom of the screen, in the
 // order the server gave them, and only for the holder's owner. Other anchors are not drawn here yet.
 // While there is such a row, the scene is drawn in the part of the screen above it.
-// An item with a "label" attribute that this seat can click (Durak's TAKE / DONE) is a button: it is
+// An item with a "label" attribute that this seat can click (Carcassonne's "Rotate tile") is a button: it is
 // drawn in the scene, and also given to the page (onButtons) to show as a real button.
 // The world's axes are three.js's (x right, y up, z towards the viewer); CSS's y points down, so a
 // height is negated, and so are the turns about x and z.
@@ -239,6 +239,9 @@ export class MgStage {
       n.body?.remove();
       n.body = asset ? this.body(it, asset, pic, colour, mine, s) : null;
       if (n.body) n.el.prepend(n.body);
+      // lying flat, it is lifted a hair by its place among its siblings: a phone's browser draws pictures in one plane
+      // in any order (the board over the pieces), so no two of them are in one plane
+      n.body?.style.setProperty('--lift', Math.min(40, Array.prototype.indexOf.call(n.parent.children, n.el)) * 0.5 + 'px');
       n.made = made;
     }
 

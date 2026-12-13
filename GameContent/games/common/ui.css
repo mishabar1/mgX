@@ -303,6 +303,7 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 /* ---- the player's own role, again: a second button in the top line, and the sheet it opens ---- */
 .ui-backbtn { inset-inline-end: auto; inset-inline-start: 0; }
 .ui-mybtn { inset-inline-end: auto; inset-inline-start: 42px; }
+.ui-tvbtn { inset-inline-end: 42px; }   /* the host's TV button, next to the information button */
 
 .ic-back { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.6 5 12 6.4 7.4 11H20v2H7.4l4.6 4.6-1.400 1.400L3.600 12z'/%3E%3C/svg%3E"); }
 [dir="rtl"] .ic-back { transform: scaleX(-1); }

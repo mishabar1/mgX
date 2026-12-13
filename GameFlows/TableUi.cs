@@ -115,6 +115,15 @@ namespace MG.Server.GameFlows
 
         protected UiNode Voice() => B("ui-voice", null, new UiNode { Type = "voice" });
 
+        /// <summary>The host's button on the top line while the game plays: show this table on a TV as well (the platform's sheet).</summary>
+        protected UiNode? Tv()
+        {
+            if (!host || !started) return null;
+            var tv = Btn("ui-ibtn ui-tvbtn", "", "@tv");
+            tv.Text = null;
+            return tv.Add(Ic("tv"));
+        }
+
         /// <summary>The "what now" line: what this player can do now, and what moves the game on.</summary>
         protected UiNode NowLine(string now, string? next)
             => B("ui-now", null, UiNode.T("ui-now-do", now), next == null ? null : UiNode.T("ui-now-next", next));

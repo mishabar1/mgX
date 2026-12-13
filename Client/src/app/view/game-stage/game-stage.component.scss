@@ -29,7 +29,7 @@ app-game-stage {
 .st-click .st-body { pointer-events: auto; cursor: pointer; }
 
 /* a flat picture on the item's XZ plane, face up; its back is underneath */
-.st-token { transform: translate(-50%, -50%) rotateX(90deg); transform-style: preserve-3d; }
+.st-token { transform: translateY(calc(-1 * var(--lift, 0px))) translate(-50%, -50%) rotateX(90deg); transform-style: preserve-3d; }
 .st-face { position: absolute; inset: 0; background: center / 100% 100% no-repeat; backface-visibility: hidden; }
 .st-back { transform: rotateY(180deg); }
 .st-playable > .st-token { filter: drop-shadow(0 0 6px #8cff8c); }
@@ -68,7 +68,7 @@ app-game-stage {
 /* a model: a cardboard cut-out that faces the camera, or (a flat one) lies on the table */
 /* what faces the camera: the world's turn undone, and the turn of the group it is in (--py: a seat's zone) */
 .st-card { transform: rotateY(calc(var(--yaw) - var(--py, 0deg))) rotateX(var(--tilt)); }
-.st-flat { transform: rotateX(90deg); }
+.st-flat { transform: translateY(calc(-1 * var(--lift, 0px))) rotateX(90deg); }   /* --lift: no two flat pictures in one plane (mg.stage.ts) */
 .st-skin { width: 100%; height: 100%; }
 .st-skin img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .st-tinted img { mix-blend-mode: multiply; }

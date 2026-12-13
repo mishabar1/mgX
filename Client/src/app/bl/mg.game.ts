@@ -205,7 +205,7 @@ export class MgGame{
 
     forEach(this.gameData.players,(playerData:PlayerData)=>{
 
-      // Unfilled seats (Durak has up to 6, most optional) get no avatar/zones in the scene.
+      // Unfilled seats (a game may have optional ones) get no avatar/zones in the scene.
       if (playerData.type === 'EMPTY_SEAT') return;
 
       let group = new THREE.Group();

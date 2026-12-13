@@ -63,7 +63,7 @@ namespace MG.Server.Entities
         public ItemData? FindItem(string itemId)
         {
             // Search the main table first, then each player's hand/table zones — so cards held
-            // in a hand (e.g. Durak) are clickable, not just items on the shared table.
+            // in a hand are clickable, not just items on the shared table.
             var found = Table.FindItem(itemId);
             if (found != null) return found;
             foreach (var p in Players)

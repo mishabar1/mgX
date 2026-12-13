@@ -713,7 +713,7 @@ namespace MG.Server.GameFlows
             protected override UiNode Top(bool score = true)
             {
                 int spies = SpyCount(n);
-                var top = B("ui-top", null, Back());
+                var top = B("ui-top", null, Back(), Tv());
                 if (score)
                     top.Add(B("ui-score", null,
                         Ic("res", "ui-teal"), UiNode.T("ui-num ui-teal", (n - spies).ToString()),

@@ -8,31 +8,43 @@ namespace MG.Server.GameFlows
     // Suits: 'C' clubs, 'D' diamonds, 'H' hearts, 'S' spades.
     // A trump suit is chosen from the bottom card of the deck. A defending card beats an
     // attacking card if it's the same suit and higher rank, or a trump beating a non-trump.
+    // A table of more than six plays with two such decks: every card is there twice, and a card
+    // never beats its twin (same suit, same rank).
     public static class DurakRules
     {
         public const int HandSize = 6;
         public static readonly char[] Suits = { 'C', 'D', 'H', 'S' };
         public static readonly int[] Ranks = { 6, 7, 8, 9, 10, 11, 12, 13, 14 };
 
-        // A card is just a rank + suit; game state lives as scene items, not as these structs.
+        /// <summary>How many 36-card decks a table of this many players needs: one up to six, two above.</summary>
+        public static int DecksFor(int players) => players > 6 ? 2 : 1;
+
+        // A card is a rank + suit, and which deck it came from (0 or 1) so the twins of two decks
+        // stay apart in a hand. Game state keeps cards as their codes.
         public struct Card
         {
             public int Rank;
             public char Suit;
-            public Card(int rank, char suit) { Rank = rank; Suit = suit; }
-            public string Code => $"{Rank}{Suit}"; // e.g. "14S" (ace of spades), "6H"
+            public int Copy;
+            public Card(int rank, char suit, int copy = 0) { Rank = rank; Suit = suit; Copy = copy; }
+            public string Code => $"{Rank}{Suit}" + (Copy == 1 ? "b" : ""); // e.g. "14S" (ace of spades), "6H", "6Hb" (its twin)
         }
 
-        public static List<Card> BuildDeck() => BuildDeck(6);
-
-        // Build a deck from minRank..Ace. minRank 6 → the standard 36-card Durak deck (up to 6
-        // players); minRank 2 → a full 52-card deck so 7–8 players can each get 6 cards.
-        public static List<Card> BuildDeck(int minRank)
+        public static Card Parse(string code)
         {
-            var deck = new List<Card>(52);
-            foreach (var s in Suits)
-                for (int r = minRank; r <= 14; r++)
-                    deck.Add(new Card(r, s));
+            int copy = code.EndsWith("b") ? 1 : 0;
+            if (copy == 1) code = code[..^1];
+            return new Card(int.Parse(code[..^1]), code[^1], copy);
+        }
+
+        /// <summary>The 36-card deck, or two of them (<paramref name="decks"/> = 2).</summary>
+        public static List<Card> BuildDeck(int decks = 1)
+        {
+            var deck = new List<Card>(36 * decks);
+            for (int d = 0; d < decks; d++)
+                foreach (var s in Suits)
+                    foreach (var r in Ranks)
+                        deck.Add(new Card(r, s, d));
             return deck;
         }
 
@@ -80,7 +92,5 @@ namespace MG.Server.GameFlows
             string suffix = (c.Rank >= 11 && c.Rank <= 13) ? "2" : "";
             return $"common/PNG-cards/{RankName(c.Rank)}_of_{SuitName(c.Suit)}{suffix}.webp";
         }
-
-        public const string BackUrl = "common/card_back.webp";
     }
 }

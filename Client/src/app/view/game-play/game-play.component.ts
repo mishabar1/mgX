@@ -406,7 +406,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
       this.mgThree.onXrSessionChange = (presenting: boolean) => {
         const ctrl = presenting ? (this.mgThree.leftController?.() || null) : null;
         this.panel3d?.attachTo(ctrl);
-        // Items too: a "hand"-anchored holder (Durak's hand) moves between the left controller and
+        // Items too: a "hand"-anchored holder (a hand of cards) moves between the left controller and
         // the camera with the session.
         this.mgGame?.reattachHandAnchors();
       };

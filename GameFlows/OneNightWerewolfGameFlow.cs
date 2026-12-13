@@ -882,7 +882,7 @@ namespace MG.Server.GameFlows
             // The line at the top: the time of day, the player's own card, the rules.
             protected override UiNode Top(bool score = true)
             {
-                var top = B("ui-top", null, Back());
+                var top = B("ui-top", null, Back(), Tv());
                 if (score)
                 {
                     bool day = g.Phase is "day" or "vote";

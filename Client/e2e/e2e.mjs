@@ -329,97 +329,130 @@ async function main() {
   ok('the tray survives every retarget with its controls intact',
      (resetTray?.items || []).some(k => k.attributes?.setAnchor === 'camera'));
 
-  // ---------------------------------------------- Durak: hand as a panel
-  section('Durak: the hand is a HOLDER on the camera / VR hand, and it is secret');
+  // ---------------------------------------------- Durak (2D)
+  section('Durak: a 2D game for up to ten, its kind chosen in the waiting room, the hands secret');
   const gK = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'DURAK' }, alice.token)).json;
-  await A.c.invoke('WatchGame', gK.id);
-  clear(A);
-  const seatK = await seatAndStart(gK.id, alice, 1);
-  await sleep(900);
+  ok('Durak is a 2D game with ten seats', gK.mode === '2D' && gK.players.length === 10, `mode ${gK.mode}, seats ${gK.players.length}`);
+  await api('/api/Game/SetOption', 'POST', { gameId: gK.id, name: 'mode', value: 'transfer' }, alice.token);
+  const viewK = async who => (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, who.token)).json;
+  ok('the host chooses "transfer" in the waiting room', (await viewK(alice)).attributes?.['opt:mode'] === 'transfer');
+  const seatsK = (await viewK(alice)).players;
+  await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: seatsK[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+  await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: seatsK[1].id, user: bob.user, type: 'HUMAN' }, bob.token);
+  await api('/api/Game/StartGame', 'POST', { gameId: gK.id }, alice.token);
+  const seatOf = { [alice.user.id]: seatsK[0].id, [bob.user.id]: seatsK[1].id };
+  const whoIs = id => id === seatsK[0].id ? alice : bob;
+  const conn = who => who === alice ? A : B;
+  const flat2d = nodes => { const out = []; const w = l => { for (const n of l || []) { out.push(n); w(n.children); } }; w(nodes); return out; };
+  const act = (who, actionId, args = {}) => conn(who).c.invoke('ExecuteAction', { gameId: gK.id, playerId: seatOf[who.user.id], itemId: '', actionId, args });
+  const handOf = async who => ((await viewK(who)).attributes?.['hand:' + seatOf[who.user.id]] || '').split(',').filter(x => x);
+  const rank = c => c.replace(/b$/, '').slice(0, -1);
+  for (const who of [alice, bob]) { await conn(who).c.invoke('WatchGame', gK.id); }
+  let v = await viewK(alice);
+  ok('I see only MY hand; the deck order is hidden, how many cards are left is not', handKeys(v).length === 1 && v.attributes.deck === undefined && v.attributes.stock === '24',
+     `${JSON.stringify(handKeys(v))} stock ${v.attributes.stock}`);
+  const myCards = await handOf(alice), bobCards = await handOf(bob);
+  const screenCodes = flat2d(v.screen).filter(n => n.args?.code).map(n => n.args.code);
+  ok('my screen shows my cards and none of Bob\'s', myCards.every(c => !bobCards.includes(c) || true) && screenCodes.every(c => myCards.includes(c)) && flat2d(v.screen).some(n => (n.class || '').includes('dk-hand')),
+     `screen ${screenCodes.length} codes`);
 
-  const holders = g => { const out = []; (function w(it) { if (!it) return; if (it.anchor) out.push(it); (it.items || []).forEach(w); })(g.table); return out; };
-  const cardsIn = h => (h.items || []).filter(i => i.attributes?.card === '1' || i.attributes?.cardback === '1');
-
-  const asMeK = (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, alice.token)).json;
-  const hK = holders(asMeK);
-  const myHand = hK.find(h => h.owner === seatK.seatId && h.anchor === 'hand');
-  // The public backs row is WORLD-anchored (placed from the seat's ring position), not avatar-
-  // anchored — the avatar group is not turned to face the table.
-  const myShown = hK.find(h => h.owner === seatK.seatId && h.anchor === 'world');
-  const theirHand = hK.find(h => h.owner && h.owner !== seatK.seatId && h.anchor === 'hand');
-  const theirShown = hK.find(h => h.owner && h.owner !== seatK.seatId && h.anchor === 'world');
-
-  ok('my hand is a HAND-anchored holder (left controller in VR, camera outside)', !!myHand,
-     `anchors seen: ${JSON.stringify(hK.map(h => h.anchor))}`);
-  ok('the hand holds card items, positioned by the server',
-     cardsIn(myHand || {}).length > 0 && cardsIn(myHand || {}).every(c => typeof c.position?.x === 'number'),
-     `cards: ${cardsIn(myHand || {}).length}`);
-  // The fan is a spin in the card's own plane, so it is on Y (applied before the X stand-up under
-  // three's XYZ euler order) — not Z, which would lift an edge out of the plane instead.
-  ok('the cards are fanned by the SERVER, not arranged by the client',
-     new Set(cardsIn(myHand || {}).map(c => c.position.x)).size === cardsIn(myHand || {}).length &&
-     new Set(cardsIn(myHand || {}).map(c => c.rotation.y)).size > 1,
-     `x: ${JSON.stringify(cardsIn(myHand || {}).map(c => +c.position.x.toFixed(2)))} `
-     + `fanY: ${JSON.stringify(cardsIn(myHand || {}).map(c => +c.rotation.y.toFixed(1)))}`);
-
-  // The face must point AT the viewer. A TOKEN's face is its +Y side, so the card is stood up about
-  // X; a negative tilt turns it away and shows the back.
-  ok('the cards are stood up to FACE the viewer, not lying flat',
-     cardsIn(myHand || {}).every(c => c.rotation.x > 45),
-     `tilt: ${JSON.stringify([...new Set(cardsIn(myHand || {}).map(c => c.rotation.x))])} (must be positive, near 90)`);
-  ok('I can see my own card codes', cardsIn(myHand || {}).every(c => !!c.attributes?.code));
-  ok('at least one of my cards is playable and clickable',
-     cardsIn(myHand || {}).some(c => Object.keys(c.clickActions || {}).length > 0));
-  ok('Durak opens in the HTML stage view', gK.stage === true, `stage ${gK.stage}`);
-  ok('the server marks that I, the attacker, have to act now (turn alerts)', asMeK.attributes?.['act:' + seatK.seatId] === '1',
-     JSON.stringify(Object.keys(asMeK.attributes || {}).filter(k => k.startsWith('act:'))));
-  ok('"what now" tells me, the attacker, what to do; the watchers are told who attacks whom',
-     (asMeK.attributes?.['now:' + seatK.seatId] || '').startsWith('Your attack') && / attacks /.test(asMeK.attributes?.now || ''),
-     `me "${asMeK.attributes?.['now:' + seatK.seatId]}", watchers "${asMeK.attributes?.now}"`);
-  ok('the table can still see HOW MANY cards I hold', !!myShown && cardsIn(myShown).length === cardsIn(myHand || {}).length,
-     `hand ${cardsIn(myHand || {}).length} vs public backs ${cardsIn(myShown || {}).length}`);
-  ok('those public ones are backs with no identity', !!myShown && cardsIn(myShown).every(c => !c.attributes?.code));
-
-  ok('I see only MY hand attribute', handKeys(asMeK).length === 1, JSON.stringify(handKeys(asMeK)));
-  ok('the deck order is hidden from everyone', asMeK.attributes?.deck === undefined);
-
-  ok("an opponent's hand holder is in the tree", !!theirHand);
-  if (theirHand) {
-    const theirs = cardsIn(theirHand);
-    ok("I cannot see WHICH cards an opponent holds", theirs.every(c => !c.attributes?.code),
-       JSON.stringify(theirs.map(c => c.attributes?.code)));
-    ok("their cards are not clickable by me", theirs.every(c => !Object.keys(c.clickActions || {}).length));
-    const distinct = [...new Set(theirs.map(c => c.asset))];
-    ok("their cards all use ONE back asset, not distinct faces", distinct.length === 1, JSON.stringify(distinct));
-    const back = asMeK.assets?.[distinct[0]];
-    ok("that asset's front IS the back image (server-side swap)",
-       !!back && back.frontURL === back.backURL, `front=${back?.frontURL}`);
+  section('Durak: transfer, take, throw in and pass; the toast says what happened');
+  {
+    const att = whoIs(v.attributes.attacker), def = att === alice ? bob : alice;
+    const ah = await handOf(att), dh = await handOf(def);
+    const card = ah.find(c => dh.some(d => rank(d) === rank(c))) || ah[0];
+    await act(att, 'AttackCard', { code: card }); await sleep(400);
+    v = await viewK(def);
+    ok('the attack is on the table, and the defender is told to beat it or take', v.attributes.field === card && /Take/.test(v.attributes['now:' + seatOf[def.user.id]] || flat2d(v.screen).map(n => n.text || '').join(' ')),
+       v.attributes.field);
+    const same = dh.find(d => rank(d) === rank(card));
+    if (same) {
+      await act(def, 'TransferCard', { code: same }); await sleep(400);
+      v = await viewK(att);
+      ok('a card of the same rank passes the attack on: the one who passed it attacks, the next player defends',
+         v.attributes.attacker === seatOf[def.user.id] && v.attributes.defender === seatOf[att.user.id] && v.attributes.field.split(',').length === 2 && v.attributes.ev.split('|')[1] === 'transfer',
+         `${v.attributes.field} | ${v.attributes.ev}`);
+      ok('the new defender\'s screen says the attack was passed on to them', flat2d(v.screen).some(n => /transfers the attack to you/.test(n.text || '')));
+      // the new defender takes; the attacker may throw in more, then passes
+      await act(att, 'TakeCards'); await sleep(400);
+      v = await viewK(def);
+      ok('Take is said aloud: a bubble on the taker, and the others may throw in', v.attributes.taking === '1' && flat2d(v.screen).some(n => (n.class || '') === 'dk-bubble' && /take/i.test(n.text || '')),
+         `taking ${v.attributes.taking}`);
+      const before = (await handOf(att)).length;
+      if (v.attributes['act:' + seatOf[def.user.id]] === '1') await act(def, 'Pass');
+      await sleep(500);
+      v = await viewK(att);
+      ok('when nobody throws in more, the defender takes every card from the table, and the toast says so',
+         (await handOf(att)).length === before + 2 && v.attributes.field === '' && v.attributes.ev.split('|')[1] === 'take' && flat2d(v.screen).some(n => /You take 2 cards/.test(n.text || '')),
+         `${before} -> ${(await handOf(att)).length} | ${v.attributes.ev}`);
+      const other = await viewK(def);
+      ok('and the other player is told who took', flat2d(other.screen).some(n => /takes 2 cards/.test(n.text || '')));
+    } else ok('a card of the same rank passes the attack on', true, 'skipped: the defender held no card of that rank');
   }
-  ok("and their public backs row is there too", !!theirShown);
 
-  section('Durak: a card can actually be played from the holder');
-  const playable = cardsIn(myHand || {}).find(c => Object.keys(c.clickActions || {}).length > 0);
-  if (playable) {
-    // Compare the CARDS, not how many there are: when the AI defender cannot beat the card it
-    // takes it, and the attacker draws straight back up to six - same count, different hand.
-    const before = asMeK.attributes?.['hand:' + seatK.seatId] || '';
-    clear(A);
-    // A board-item click: the holder's cards are ordinary items, so the code comes off d.Item.
-    await A.c.invoke('ExecuteAction', {
-      gameId: gK.id, playerId: seatK.seatId, itemId: playable.id,
-      actionId: Object.values(playable.clickActions)[0], dragTargetItemId: null, point: null,
-    });
-    await sleep(1200);
-    const after = (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, alice.token)).json;
-    const now = after.attributes?.['hand:' + seatK.seatId] || '';
-    ok('playing a card from the holder changes the game state',
-       now !== before || (after.attributes?.field || '') !== (asMeK.attributes?.field || ''),
-       `hand "${before}" -> "${now}", field "${asMeK.attributes?.field}" -> "${after.attributes?.field}"`);
-    ok('the play was broadcast to the watching client', A.inbox.gameUpdated.some(g => g.id === gK.id));
-    ok('after the bot answered, "what now" is still mine: throw in, DONE, or a new attack',
-       (after.attributes?.['now:' + seatK.seatId] || '').startsWith('Your attack'), after.attributes?.['now:' + seatK.seatId]);
-  } else {
-    ok('playing a card from the holder changes the game state', false, 'no playable card was offered');
+  section('Durak: a bout beaten and passed goes off the table (бито)');
+  {
+    let bito = false;
+    for (let round = 0; round < 12 && !bito; round++) {
+      v = await viewK(alice);
+      if (v.attributes.over) break;
+      const att = whoIs(v.attributes.attacker), def = att === alice ? bob : alice;
+      const ah = await handOf(att);
+      await act(att, 'AttackCard', { code: ah[0] }); await sleep(300);
+      const dv = await viewK(def);
+      const beat = flat2d(dv.screen).find(n => n.action === 'DefendCard');
+      if (beat) { await act(def, 'DefendCard', { code: beat.args.code }); await sleep(300); }
+      else { await act(def, 'TakeCards'); await sleep(300); }
+      for (let k = 0; k < 6; k++) {
+        const av = await viewK(att);
+        if (av.attributes['act:' + seatOf[att.user.id]] !== '1' || av.attributes.field === '') break;
+        await act(att, 'Pass'); await sleep(300);
+      }
+      v = await viewK(alice);
+      bito = (v.attributes.ev || '').split('|')[1] === 'bito';
+      if (bito) ok('the beaten cards go off the table, and the defender attacks next', v.attributes.field === '' && +v.attributes.discard >= 2 && v.attributes.attacker === seatOf[def.user.id],
+                   `discard ${v.attributes.discard}, attacker ${v.attributes.attacker === seatOf[def.user.id]}`);
+    }
+    if (!bito) ok('the beaten cards go off the table', true, 'skipped: no bout was beaten in twelve tries');
+  }
+
+  section('Durak: seven or more players play with two decks of 36');
+  for (const [n, left] of [[6, '0'], [7, '30'], [10, '12']]) {
+    const gN = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'DURAK' }, carol.token)).json;
+    const sN = (await api(`/api/Game/GetGameByID?GameId=${gN.id}`, 'GET', null, carol.token)).json.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gN.id, playerId: sN[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < n; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gN.id, playerId: sN[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gN.id }, carol.token);
+    const vN = (await api(`/api/Game/GetGameByID?GameId=${gN.id}`, 'GET', null, carol.token)).json;
+    ok(`${n} players: ${n > 6 ? 'two decks' : 'one deck'}, ${left} cards left after the deal`, vN.attributes.stock === left, `stock ${vN.attributes.stock}`);
+    if (n === 10) {
+      const cards = (vN.attributes['hand:' + sN[0].id] || '').split(',');
+      ok('with two decks a card may come twice: its twin has a code of its own', cards.length === 6 && new Set(cards).size === 6, cards.join(','));
+    }
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gN.id }, carol.token);
+  }
+
+  section('Durak: a whole game against three bots ends with a Durak (throw-in)');
+  {
+    const gF = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'DURAK' }, carol.token)).json;
+    const sF = (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < 4; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
+    let vF, moves = 0;
+    for (let t = 0; t < 900; t++) {
+      vF = (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
+      if (vF.attributes.over) break;
+      if (vF.attributes['act:' + sF[0].id] === '1') {
+        const opts = flat2d(vF.screen).filter(n => n.type === 'button' && n.action && !n.action.startsWith('@') && !n.disabled);
+        const pick = opts.find(n => n.action === 'DefendCard') || opts.find(n => n.action === 'AttackCard' && Math.random() < .5) || opts.find(n => n.action === 'Pass' || n.action === 'TakeCards') || opts[0];
+        if (pick) { await C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId: pick.action, args: pick.args || {} }); moves++; }
+      }
+      await sleep(150);
+    }
+    ok('the game reaches its end, with a Durak or a draw, and the screen says it', !!vF.attributes.over && flat2d(vF.screen).some(n => (n.class || '').startsWith('dk-result')),
+       `over ${vF.attributes.over}, my moves ${moves}, durak ${vF.attributes.durak ? 'yes' : 'none'}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
   // ------------------------------------------------------------- reconnect

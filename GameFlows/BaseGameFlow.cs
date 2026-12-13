@@ -49,7 +49,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -57,7 +57,7 @@ namespace MG.Server.GameFlows
         // The 3D games that the HTML stage view can draw as well (Client/src/app/bl/mg.stage.ts): the
         // same scene, as HTML elements in 3D space, for a phone or a computer screen. A game goes in
         // here once every kind of item it uses is drawn there.
-        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.DURAK, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CARCASSONNE, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
+        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CARCASSONNE, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
         public static bool HasStage(string? gameType) => gameType != null && GamesWithStage.Contains(gameType);
 
         /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>
@@ -668,19 +668,12 @@ namespace MG.Server.GameFlows
                 }
                 while (_undo.Count > 0 && CurrentTurnPlayer()?.Type == PlayerTypeEnum.AI);
 
-                // Let games that render from their own state (e.g. Durak, whose hands live in
-                // player.Hand, not GameData.Table) rebuild the scene from the restored attributes.
-                AfterUndo();
 
                 await DataRepository.Singleton.HubGameUpdated(GameData);
                 await DataRepository.Singleton.HubGamesUpdated(GameData);
             }
             finally { _turnLock.Release(); }
         }
-
-        // Hook: rebuild the scene after an undo restore. Board games keep everything in
-        // GameData.Table (restored above) so they don't need it; Durak overrides to Render().
-        protected virtual void AfterUndo() { }
 
         // Dispatch a single action by name to a [GameAction]-marked method (no broadcast).
         private async Task DispatchAction(ExecuteActionData data)

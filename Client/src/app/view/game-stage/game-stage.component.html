@@ -60,9 +60,16 @@
           <span class="ui-switch"></span>
         </div>
       </div>
+      @if (isCreator && !tv.on) {   <!-- the host: show this table on a TV as well, also when it already plays -->
+        <button class="ui-btn st-tv" (click)="settings = false; tvs = true"><i class="pi pi-desktop"></i>Add a TV</button>
+      }
       <button class="ui-btn st-3d" (click)="open3d()"><i class="pi pi-box"></i>3D view, also for VR</button>
     </div>
   </div>
+
+  @if (tvs) {
+    <app-tv-sheet [gameId]="gameId" (closed)="tvs = false"></app-tv-sheet>
+  }
 
   @if (endMessage && !tv.on) {
     <div class="ui-pop open st-end">
