@@ -25,7 +25,6 @@ import { DALService } from './dal/dal.service';
 import { GeneralService } from './bl/general.service';
 import { TPipe } from './bl/i18n.service';
 import { InviteSheetComponent } from './comps/invite-sheet/invite-sheet.component';
-import { TvCornerComponent } from './comps/tv-corner/tv-corner.component';
 import { Game2dComponent } from './view/game-2d/game-2d.component';
 import { GameStageComponent } from './view/game-stage/game-stage.component';
 import { VoicePanelComponent } from './comps/voice-panel/voice-panel.component';
@@ -57,7 +56,6 @@ function restoreLogin(): Promise<void> {
     GameStageComponent,
         VoicePanelComponent,
         InviteSheetComponent,
-        TvCornerComponent,
         TPipe
     ],
     bootstrap: [AppComponent], imports: [BrowserModule,

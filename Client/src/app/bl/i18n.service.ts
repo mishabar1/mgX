@@ -30,7 +30,6 @@ const TEXTS: {[key: string]: [string, string, string]} = {
   'lb.practice':      ['Practice with bots', 'Тренировка с ботами', 'תרגול מול בוטים'],
   'lb.practiceSub':   ['Learn by playing: bots take the other seats, and the game tells you at every step what to do.', 'Учитесь играя: боты займут остальные места, а игра на каждом шаге подскажет, что делать.', 'לומדים תוך כדי משחק: בוטים יושבים בשאר המקומות, והמשחק אומר בכל שלב מה לעשות.'],
   'home.tv':          ['Use this screen as a TV', 'Использовать этот экран как телевизор', 'השתמש במסך הזה כטלוויזיה'],
-  'tv.scan':          ['Scan to play or watch', 'Наведите камеру, чтобы играть или смотреть', 'סרקו כדי לשחק או לצפות'],
   'alert.turn':       ['Your turn', 'Ваш ход', 'תורך'],
   'alert.body':       ['It is your turn in MG X.', 'В MG X ваш ход.', 'ב-MG X תורך לשחק.'],
   'alert.on':         ['Turn alerts: on. A sound and a notification when it is your turn and you are elsewhere.', 'Оповещения о ходе включены: звук и уведомление, когда ваш ход, а вы в другом окне.', 'התראות תור פעילות: צליל והתראה כשתורך ואתה במקום אחר.'],
