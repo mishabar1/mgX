@@ -1,38 +1,66 @@
 <div #scene class="st-scene"></div>
 
-<!-- One toolbar, top-left; on a phone the buttons show their icons alone. -->
-<div class="st-bar">
-  <p-button label="Games list" icon="pi pi-list" severity="secondary" title="Games list" (onClick)="back()"></p-button>
-  @if (canUndo) {
-    <p-button label="Undo" icon="pi pi-undo" severity="secondary" title="Undo" (onClick)="undo()"></p-button>
+<!-- Round the scene, on the UI kit: the top line, the status, the move to confirm, "what now", the sheets. -->
+<div class="ui ui-layer st-ui">
+
+  <div class="st-top">
+    <button class="ui-ibtn st-exit" title="Games list" (click)="back()"><i class="ic ic-back"></i></button>
+    <div class="st-views" title="Where you look from; tap again to go back to it">
+      <button class="ui-opt" [class.on]="view === 'seat'" (click)="look('seat')"><i class="pi pi-user"></i> Seat</button>
+      <button class="ui-opt" [class.on]="view === 'above'" (click)="look('above')"><i class="pi pi-th-large"></i> Above</button>
+    </div>
+    <button class="ui-ibtn st-gear" title="Settings" (click)="settings = true"><i class="pi pi-cog"></i></button>
+  </div>
+  @if (hud) {
+    <div class="st-hud">{{ hud }}</div>
   }
-  <p-button label="Reset view" icon="pi pi-compass" severity="secondary" title="Back to your seat's view of the table" (onClick)="stage?.home(true)"></p-button>
-  <p-button label="3D view" icon="pi pi-box" severity="secondary" title="The same game as a 3D scene, which also opens in VR" (onClick)="open3d()"></p-button>
-  <app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel>
-</div>
+  <div class="ui-voice st-voice"><app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel></div>
 
-@if (hud) {
-  <div class="st-hud">{{ hud }}</div>
-}
-@if (now) {
-  <div class="mg-now" [class.mine]="myTurn">{{ now }}</div>
-}
-
-@if (endMessage) {
-  <div class="st-end">
-    <div class="st-end-box">
-      <i class="pi pi-flag"></i>
-      <div class="st-end-text">{{ endMessage }}</div>
-      <div class="st-end-buttons">
-        @if (isCreator) {
-          <p-button label="Play again" icon="pi pi-replay" (onClick)="playAgain()"></p-button>
-        }
-        @if (canUndo) {
-          <p-button label="Undo last move" severity="secondary" icon="pi pi-undo" (onClick)="undo()"></p-button>
-        }
-        <p-button label="Analyse board" severity="secondary" icon="pi pi-search" (onClick)="endMessage=''"></p-button>
-        <p-button label="Back to games" severity="secondary" icon="pi pi-list" (onClick)="back()"></p-button>
+  <div class="st-bottom">
+    @if (pending) {
+      <div class="st-confirm">
+        <button class="ui-btn st-cancel" (click)="cancel()">Cancel</button>
+        <button class="ui-btn primary st-ok" (click)="confirm()"><i class="pi pi-check"></i>Confirm move</button>
       </div>
+    }
+    @if (canUndo && !pending) {
+      <button class="ui-tool st-undo" (click)="undo()"><i class="pi pi-undo"></i> Undo</button>
+    }
+    @if (now) {
+      <div class="mg-now" [class.mine]="myTurn">{{ now }}</div>
+    }
+  </div>
+
+  <div class="ui-pop st-settings" [class.open]="settings" (click)="settings = false">
+    <div class="ui-sheet" (click)="$event.stopPropagation()">
+      <button class="ui-close" title="Close" (click)="settings = false"><i class="ic ic-close"></i></button>
+      <div class="ui-label">Settings</div>
+      <div class="ui-settings">
+        <div class="ui-toggle st-confirm-moves" [class.on]="confirmMoves" (click)="setConfirm(!confirmMoves)">
+          <div class="ui-grow">Confirm moves<small>A tap marks the move; it is made when you confirm it</small></div>
+          <span class="ui-switch"></span>
+        </div>
+      </div>
+      <button class="ui-btn st-3d" (click)="open3d()"><i class="pi pi-box"></i>3D view, also for VR</button>
     </div>
   </div>
-}
+
+  @if (endMessage) {
+    <div class="ui-pop open st-end">
+      <div class="ui-sheet">
+        <div class="ui-label">Game over</div>
+        <div class="ui-h1 st-end-text">{{ endMessage }}</div>
+        <div class="ui-stack">
+          @if (isCreator) {
+            <button class="ui-btn primary" (click)="playAgain()"><i class="pi pi-replay"></i>Play again</button>
+          }
+          @if (canUndo) {
+            <button class="ui-btn" (click)="undo()"><i class="pi pi-undo"></i>Undo last move</button>
+          }
+          <button class="ui-btn" (click)="endMessage = ''"><i class="pi pi-search"></i>Look at the board</button>
+          <button class="ui-btn" (click)="back()"><i class="pi pi-list"></i>Back to games</button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

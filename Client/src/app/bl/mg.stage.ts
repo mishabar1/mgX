@@ -24,9 +24,13 @@ import {GAMES_BASE} from './mg.three';
 // height is negated, and so are the turns about x and z.
 //
 // The camera is the world element's transform: it looks at a point from a side (yaw), from a
-// height (pitch) and from a distance, starting where the server put this seat's camera.
+// height (pitch) and from a distance, starting where the server put this seat's camera; or, as the
+// "above" spot, straight down on the table, the seat's side at the bottom.
 // One finger or the left mouse button turns it, two fingers or the wheel zoom, two fingers or the
 // right button (or Shift) move what it looks at.
+//
+// "Confirm moves": a click on a move target (a marked item) does not send it but marks it as pending;
+// a second click on it, or confirmPending(), sends it. Any other click, or the move going away, drops it.
 // =====================================================================================
 
 /** A model's picture: GameContent/games/model-pictures.json, written by tools/model-pictures. */
@@ -62,6 +66,10 @@ export class MgStage {
 
   /** A click on an item that has an action for this seat. */
   onAction: (itemId: string, action: string, at: {x: number, y: number, z: number}) => void = () => {};
+  /** A move now waits for its confirmation (true), or no longer does. */
+  onPending: (pending: boolean) => void = () => {};
+  /** A move is made in two steps: the target, then its confirmation. */
+  confirmMoves = false;
 
   private static pictures: Promise<{[model: string]: ModelPicture}> | null = null;
   private static aspects = new Map<string, number>();   // a token picture's width / height, by URL
@@ -75,6 +83,8 @@ export class MgStage {
   private seat = '';
   private cam = {x: 0, y: 0, z: 0, yaw: 0, pitch: 45, dist: 10};
   private serverCam = '';
+  private view: 'seat' | 'above' = 'seat';
+  private pending?: StageNode;   // the move waiting for its confirmation
   private dragged = false;
   private gone = false;
   private audio?: AudioContext;
@@ -115,6 +125,8 @@ export class MgStage {
     for (const [id, n] of this.nodes) if (!seen.has(id)) { n.el.remove(); this.nodes.delete(id); }
     this.seatTags();
     if (this.serverCamKey() !== this.serverCam) this.home(true);   // the server moved this seat's camera
+    const p = this.pending;
+    if (p && (this.nodes.get(p.item.id) !== p || !p.el.classList.contains('st-marked') || !p.el.classList.contains('st-click'))) this.setPending();
     this.cue(before, this.census());
   }
 
@@ -314,7 +326,28 @@ export class MgStage {
     const el = under.find(e => e.classList.contains('st-marked')) || under[0];
     const n = el ? this.nodes.get(el.dataset['id'] || '') : undefined;
     const action = n?.item.clickActions?.[this.seat] || n?.item.clickActions?.[''];
+    if (!n || !action) { this.setPending(); return; }
+    if (this.confirmMoves && n.el.classList.contains('st-marked') && this.pending !== n) { this.setPending(n); return; }
+    this.setPending();
+    this.onAction(n.item.id, action, n.item.position);
+  }
+
+  /** Make the move that waits for its confirmation. */
+  confirmPending() {
+    const n = this.pending;
+    this.setPending();
+    const action = n && (n.item.clickActions?.[this.seat] || n.item.clickActions?.['']);
     if (n && action) this.onAction(n.item.id, action, n.item.position);
+  }
+
+  cancelPending() { this.setPending(); }
+
+  private setPending(n?: StageNode) {
+    if (this.pending === n) return;
+    this.pending?.el.classList.remove('st-pending');
+    this.pending = n;
+    n?.el.classList.add('st-pending');
+    this.onPending(!!n);
   }
 
   // ---- the camera ----
@@ -324,7 +357,13 @@ export class MgStage {
     return pos ? `${pos.x},${pos.y},${pos.z}` : '';
   }
 
-  /** Back to where the server put this seat's camera (a spectator: the observer's). */
+  /** Look from the seat or from above the table, and go there. */
+  look(view: 'seat' | 'above') {
+    this.view = view;
+    this.home(true);
+  }
+
+  /** Back to where the server put this seat's camera (a spectator: the observer's), or above the table. */
   home(glide = false) {
     this.serverCam = this.serverCamKey();
     const [x, y, z] = this.serverCam ? this.serverCam.split(',').map(Number) : [0, 10, 10];
@@ -336,6 +375,8 @@ export class MgStage {
     const pitch = Math.max(Math.asin(clamp(y / d, -1, 1)), aspect >= 1 ? 0 : 55 * DEG);
     const dist = aspect >= 1 ? d : this.reach() * (1.08 / (Math.tan(FOV / 2 * DEG) * aspect) + Math.cos(pitch));
     this.cam = {x: 0, y: 0, z: 0, yaw: Math.atan2(x, z) / DEG, pitch: pitch / DEG, dist};
+    // above: straight down, the whole table in sight, this seat's side at the bottom
+    if (this.view === 'above') Object.assign(this.cam, {pitch: 90, dist: this.reach() * 1.08 / (Math.tan(FOV / 2 * DEG) * Math.min(1, aspect))});
     if (glide) {
       this.world.classList.add('st-glide');
       setTimeout(() => this.world.classList.remove('st-glide'), 900);

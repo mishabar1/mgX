@@ -73,6 +73,10 @@ The server decides everything in both.
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
+  Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
+  camera; Above: straight down on the table, the seat's side at the bottom), the status line, undo, "what
+  now", and a settings sheet. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
+  on a move target only marks it, and a second tap or the Confirm button makes the move.
 - **Bots look like their names.** A bot is "<Colour> <Animal>" (`RandomNamesUtil`), and its seat keeps
   `look` = "<animal>|<hex of that colour>": every screen draws its avatar as that animal (`GameContent/heads/animals/<animal>.face.webp`,
   made with `tools/model-pictures/make.mjs --face`) filled with that colour (`.ui-av.animal` in the kit).

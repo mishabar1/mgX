@@ -13,8 +13,10 @@ import {MgStage} from '../../bl/mg.stage';
 // THE STAGE VIEW. A 3D game drawn as HTML in 3D space (bl/mg.stage.ts) instead of with three.js:
 // for a phone or a computer screen. The server names the games it can draw (GameData.stage), and
 // such a game opens here; the three.js view (game-play) stays one button away, for VR.
-// Around the scene this view has what the 3D view has: the way back, undo, the status line the
-// server wrote ("hud"), the voice controls and the end of the game.
+// Around the scene (on the UI kit) this view has what the 3D view has: the way back, undo, the status
+// line the server wrote ("hud"), the voice controls and the end of the game; and two things of its own:
+// where the camera stands (at the seat, or above the table), and "confirm moves": a tap marks the move,
+// a second tap or Confirm makes it (on by default on a touch screen, where a finger can miss).
 // =====================================================================================
 @Component({
     selector: 'app-game-stage',
@@ -37,6 +39,10 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   now = '';             // "what now" for this seat (or for a watcher): the server's line
   myTurn = false;       // it is this seat's move (the seat's "type" is the game's "turn")
   endMessage = '';
+  view: 'seat' | 'above' = 'seat';
+  settings = false;     // the settings sheet is open
+  pending = false;      // a move waits for its confirmation
+  confirmMoves = GameStageComponent.confirmSetting();
   private lastStatus = '';
 
   constructor(private signalR: SignalrService,
@@ -90,6 +96,8 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!this.stage) {
       this.stage = new MgStage(this.scene.nativeElement);
       this.stage.onAction = (itemId, action, at) => this.signalR.executeAction(this.gameId, this.mySeat, itemId, action, '', at);
+      this.stage.onPending = pending => this.pending = pending;
+      this.stage.confirmMoves = this.confirmMoves;
       this.stage.load(game, this.mySeat);
     } else {
       this.stage.update(game, this.mySeat);
@@ -121,6 +129,30 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   get canUndo(): boolean {
     const last = this.game?.attributes?.['lastHumanActor'];
     return !!this.mySeat && !!last && this.mySeat === last;
+  }
+
+  /** "Confirm moves", remembered on this device: on by default where the screen is touched. */
+  private static confirmSetting(): boolean {
+    try {
+      const saved = localStorage.getItem('mgx.confirmMoves');
+      return saved === null ? matchMedia('(pointer: coarse)').matches : saved === '1';
+    } catch { return false; }
+  }
+
+  setConfirm(on: boolean) {
+    this.confirmMoves = on;
+    try { localStorage.setItem('mgx.confirmMoves', on ? '1' : '0'); } catch { /* not kept: still on for now */ }
+    if (this.stage) this.stage.confirmMoves = on;
+    if (!on) this.stage?.cancelPending();
+  }
+
+  confirm() { this.stage?.confirmPending(); }
+  cancel() { this.stage?.cancelPending(); }
+
+  /** Look from the seat or from above; the one already chosen goes back to its place. */
+  look(view: 'seat' | 'above') {
+    this.view = view;
+    this.stage?.look(view);
   }
 
   back() {

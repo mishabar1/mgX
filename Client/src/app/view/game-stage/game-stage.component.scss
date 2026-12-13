@@ -61,6 +61,12 @@ app-game-stage {
 .st-selected > .st-card, .st-selected > .st-flat { filter: drop-shadow(0 0 3px #4dff7a) drop-shadow(0 0 9px #4dff7a); }
 .st-check > .st-card { filter: drop-shadow(0 0 3px #ff3b3b) drop-shadow(0 0 10px #ff3b3b); }
 .st-marked > .st-flat { opacity: .8; filter: drop-shadow(0 0 6px #ffe000); }
+/* the move waiting for its confirmation */
+.st-pending > .st-disc { --c: #1cc8d4 !important; }
+.st-pending > .st-disc > .st-disc-top { box-shadow: 0 0 14px 6px #1cc8d4; animation: st-beat 1s ease-in-out infinite; }
+.st-pending > .st-flat { opacity: 1; filter: drop-shadow(0 0 4px #1cc8d4) drop-shadow(0 0 12px #1cc8d4); animation: st-beat 1s ease-in-out infinite; }
+.st-pending > .st-flat > .st-skin { background-color: #1cc8d4 !important; }
+@keyframes st-beat { 50% { opacity: .55; } }
 
 /* what can be clicked lights up under a mouse pointer (a finger has none) */
 @media (hover: hover) {
@@ -74,20 +80,24 @@ app-game-stage {
 .st-tag { position: absolute; transform: translate(-50%, -50%) rotateY(var(--yaw)) rotateX(var(--tilt));
   padding: 6px 16px; border-radius: 999px; background: rgba(18, 28, 38, .78); color: #fff; font: 700 30px 'Segoe UI', Arial, sans-serif; white-space: nowrap; }
 
-/* ---- the page round the scene ---- */
-.st-bar { position: absolute; top: 10px; left: 10px; z-index: 10; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; max-width: calc(100% - 20px); }
-.st-hud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 6px 14px; border-radius: 10px;
-  background: rgba(15, 23, 42, .6); color: #fff; font: 600 14px sans-serif; white-space: nowrap; }
-.st-end { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, .45); }
-.st-end-box { display: flex; flex-direction: column; gap: 18px; align-items: center; min-width: 280px; max-width: calc(100% - 24px); padding: 30px 40px;
-  border-radius: 16px; background: #fff; text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
-.st-end-box > .pi { font-size: 34px; color: var(--mg-accent, #6366f1); }
-.st-end-text { font-size: 24px; font-weight: 700; color: #0f172a; }
-.st-end-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-
-/* PHONE: the buttons show their icons alone, and the status line goes under them. */
-@media (max-width: 640px) {
-  .st-bar .p-button-label { display: none; }
-  .st-hud { top: 56px; max-width: calc(100% - 24px); white-space: normal; text-align: center; }
-  .st-end-box { padding: 22px 18px; }
-}
+/* ---- the page round the scene: the UI kit's layer (.ui.ui-layer lets clicks through to the scene) ---- */
+.st-ui > * { pointer-events: auto; }
+.st-ui > .st-bottom, .st-ui > .st-voice { pointer-events: none; }
+.st-ui > .st-bottom > *, .st-voice .voice-panel { pointer-events: auto; }
+.st-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 8px; }
+.st-top .ui-ibtn { position: static; flex: none; background: rgba(13, 11, 9, .72) !important; }
+.st-views { display: flex; gap: 6px; margin-inline-start: auto; }
+.st-views .ui-opt { background: rgba(13, 11, 9, .72) !important; }
+.st-views .ui-opt.on { background: rgba(10, 40, 44, .85) !important; }
+.st-hud { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: rgba(13, 11, 9, .72); color: var(--ink); font-size: 13px; font-weight: 600; text-align: center; }
+.st-voice { position: absolute; top: 94px; left: 10px; margin: 0; justify-content: flex-start; }
+.st-bottom { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
+.st-bottom .mg-now { position: static; transform: none; }
+.st-undo { background: rgba(13, 11, 9, .72) !important; }
+.st-confirm { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; width: 100%; max-width: 420px; }
+.st-confirm .ui-btn:not(.primary) { background: rgba(13, 11, 9, .85) !important; }
+.st-ui .ui-btn .pi, .st-ui .ui-tool .pi { margin-inline-end: 8px; }
+.st-ui .ui-tool .pi { margin: 0; }
+.st-end-text { font-size: 28px; }
+.st-ui .ui-sheet .ui-stack { margin-top: 8px; }
