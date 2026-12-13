@@ -48,7 +48,8 @@ generic renderer would be rewritten — no game would change.
 A game is one or the other (`BaseGameFlow.ModeOf`; sent as `GameData.Mode` and in the catalog).
 The server decides everything in both.
 - **3D** — a scene. Everything in it is 3D, the panels included, because the game also opens in
-  VR. English only. Views: `game-setup` (its waiting room: seats and settings) and `game-play`.
+  VR. English only. Views: `game-setup` (its waiting room: seats and settings, an HTML page in the user's
+  language) and `game-play`.
 - **2D** — plain HTML, no scene. Each viewer gets ONE screen, `GameData.Screen`: a `UiNode` tree
   the game builds in `Screen2D(userId, lang)` for that viewer, in that viewer's language — the
   waiting room, the game and the end alike. The client has one generic renderer (`view/game-2d`):
@@ -72,6 +73,9 @@ The server decides everything in both.
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
+- **Bots look like their names.** A bot is "<Colour> <Animal>" (`RandomNamesUtil`), and its seat keeps
+  `look` = "<animal>|<hex of that colour>": every screen draws its avatar as that animal (`GameContent/heads/animals/<animal>.face.webp`,
+  made with `tools/model-pictures/make.mjs --face`) filled with that colour (`.ui-av.animal` in the kit).
 - **The record.** The Resistance and Avalon keep every team proposed and every vote (`hist`); a button on the top
   line, and the end screen, open all of it (`VoteLog`: a row for each player, a column for each team). One Night
   Werewolf's end tells the night step by step (`NightLog`).
@@ -81,8 +85,10 @@ The server decides everything in both.
   away has missed nothing.
 
 ### Before the game: login, games list, waiting rooms
-One look for all of it, the same as the 2D games: `Client/src/lobby.scss` (classes `lb-*`), a dark
-table and one clear button for the next step.
+One look for everything that is not a 3D scene: the platform's UI kit, `GameContent/games/common/ui.css`
+(classes `ui-*`, the root `ui`). The 2D games' screens use it (a game's stylesheet imports it and adds only its
+colours and its own parts), and so do the client's own screens: `index.html` loads the same file. A dark table
+and one clear button for the next step.
 - **Login** (`view/home-view`): a name and the language. A page opened by somebody not signed in (an
   invitation link) comes here as `?next=<page>` (`AuthGuard`) and goes on to it after the login.
 - **Games list** (`view/games-list`): every game on the server in groups: mine (I sit there or made it),
@@ -98,7 +104,7 @@ English, Russian and Hebrew; Hebrew turns the page right-to-left. The language b
 user (`UserData.Lang`, `POST /api/User/SetLang`) and is chosen on the login page or the games list.
 - 2D games: the server writes every text for the viewer. In a flow: `T(lang, en, ru, he)`.
 - The client's own screens (login, games list, voice controls): `bl/i18n.service.ts`.
-- 3D games and their waiting room are English, left to right, whatever the user's language.
+- 3D games are English, left to right, whatever the user's language; their waiting room (an HTML page) is in it.
 
 ### AI players and the language model
 An AI seat is driven by an `AIAgent` timer that calls the flow: `IsAITurn`, then `RunAITurn`. A flow

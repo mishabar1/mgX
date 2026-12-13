@@ -44,6 +44,7 @@ export class SignalrService {
       // Re-subscribing is not enough: every update sent WHILE we were down is gone for good.
       // SignalR replays nothing. Tell the views to refetch authoritative state.
       this.reconnectedSubject.next();
+      this.reloadIfNewVersion();
     });
 
     this.hubConnection
@@ -127,6 +128,17 @@ export class SignalrService {
   // Views subscribe here and refetch once, which is the only way back to a known-good state.
   // ------------------------------------------------------------------------------------
   private readonly reconnectedSubject = new Subject<void>();
+
+  // A deploy restarts the server, and the socket comes back to the new one. A page that stayed open
+  // keeps the old app and the old stylesheets while the server already sends the new screens: when
+  // the server's page names another app bundle than the one running here, load the new version.
+  private reloadIfNewVersion() {
+    const mine = Array.from(document.scripts).map(s => s.src).find(s => /\/main-[\w-]+\.js$/.test(s));
+    fetch('/', {cache: 'no-store'}).then(r => r.text()).then(html => {
+      const theirs = html.match(/main-[\w-]+\.js/)?.[0];
+      if (mine && theirs && !mine.endsWith('/' + theirs)) location.reload();
+    }).catch(() => { /* the server is still starting: the next reconnect asks again */ });
+  }
   readonly reconnected$: Observable<void> = this.reconnectedSubject.asObservable();
 
   /** Re-assert the current watches on a brand new connection (fresh start or reconnect). */

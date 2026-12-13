@@ -1,5 +1,5 @@
 @if (game) {
-  <div class="g2d" [class.g2d-base]="!game.css" [attr.dir]="i18n.dir" [attr.lang]="i18n.lang">
+  <div class="g2d" [class.g2d-base]="!game.css" [class.g2d-wait]="!cssReady" [attr.dir]="i18n.dir" [attr.lang]="i18n.lang">
     <ng-container *ngTemplateOutlet="nodes; context: {$implicit: game.screen}"></ng-container>
   </div>
   @if (!voiceInScreen) {

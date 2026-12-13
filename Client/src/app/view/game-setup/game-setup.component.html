@@ -1,87 +1,88 @@
 @if (gameData) {
-  <div class="lb" dir="ltr">
-    <div class="lb-frame lb-room">
+  <div class="ui ui-page" [attr.dir]="i18n.dir">
+    <div class="ui-frame">
 
-      <div class="lb-top">
-        <button class="lb-ibtn back" (click)="backClick()" title="Games list"><i class="pi pi-arrow-left"></i></button>
-        <div class="lb-top-title">
-          <div class="lb-label">{{ isStarted ? 'In play' : 'Waiting room' }}</div>
-          <div class="lb-h1">{{ title }}</div>
-        </div>
-        <span style="width:38px;flex:none"></span>
+      <div class="ui-top">
+        <button class="ui-ibtn ui-backbtn back" (click)="backClick()" [title]="'room.toList' | t"><i class="ic ic-back"></i></button>
       </div>
-      <div class="lb-p">{{ statusLine }}</div>
+      <div class="ui-label">{{ (isStarted ? 'room.on' : 'room.wait') | t }}</div>
+      <div class="ui-h1">{{ title }}</div>
+      <div class="ui-p">{{ statusLine }}</div>
 
-      <div class="lb-list">
+      <div class="ui-list">
         @for (player of gameData.players; track player.id) {
           @if (!isStarted || !seatEmpty(player)) {
-            <div class="lb-seat" [class.mine]="isMine(player)">
-              <span class="lb-av" [class.empty]="seatEmpty(player)" [style.--h]="hue(player)">
+            <div class="ui-seat" [class.mine]="isMine(player)">
+              @if (botLook(player); as l) {
+                <span class="ui-av animal" [style.--pic]="l.pic" [style.--c]="l.c"><span class="ui-pic"><i></i></span></span>
+              } @else {
+              <span class="ui-av" [class.empty]="seatEmpty(player)" [style.--h]="hue(player)">
                 @if (player.attributes?.['heroUrl'] && heroThumbs[player.id]) {
                   <img [src]="heroThumbs[player.id]" alt="">
                 } @else if (player.attributes?.['type'] === 'dm') {
-                  <img [src]="assetsBase + 'dnd/dm.webp'" alt="Dungeon Master">
+                  <img [src]="assetsBase + 'dnd/dm.webp'" alt="">
                 } @else if (!seatEmpty(player)) {
                   {{ initials(who(player)) }}
-                  @if (player.type === 'AI') { <span class="lb-bot"><i class="pi pi-microchip-ai"></i></span> }
+                  @if (player.type === 'AI') { <span class="ui-b bot"><i class="ic ic-bot"></i></span> }
                 }
               </span>
-              <div class="lb-seat-main">
-                <div class="lb-seat-n">{{ seatName(player) }}</div>
-                <div class="lb-seat-who">
+              }
+              <div class="ui-grow">
+                <div class="ui-seat-n">{{ seatName(player) }}</div>
+                <div class="ui-seat-sub">
                   @if (seatEmpty(player)) {
-                    <span [class.need]="!seatsReady">Open seat</span>
+                    <span [class.need]="!seatsReady">{{ 'room.open' | t }}</span>
                   } @else {
                     {{ who(player) }}
-                    @if (isMine(player)) { <span class="you">· you</span> }
-                    @if (player.type === 'AI') { · bot }
+                    @if (isMine(player)) { <span class="you">· {{ 'room.you' | t }}</span> }
+                    @if (player.type === 'AI') { · {{ 'room.bot' | t }} }
                   }
                 </div>
               </div>
               @if (!isStarted) {
                 @if (seatEmpty(player)) {
                   @if (canAddAi) {
-                    <button class="lb-btn sm add-ai" (click)="set_ai(player)" title="Add a bot"><i class="pi pi-microchip-ai"></i> Bot</button>
+                    <button class="ui-tool add-ai" (click)="set_ai(player)">{{ 'room.bot' | t }}<i class="ic ic-bot"></i></button>
                   }
                   @if (canJoin) {
-                    <button class="lb-btn sm primary join" (click)="join_game(player)">Sit here</button>
+                    <button class="ui-tool primary join" (click)="join_game(player)">{{ 'room.sit' | t }}</button>
                   }
                 } @else if (canLeave(player)) {
-                  <button class="lb-x leave" (click)="leave(player)" [title]="isMine(player) ? 'Leave the seat' : 'Free the seat'"><i class="pi pi-times"></i></button>
+                  <button class="ui-x leave" (click)="leave(player)" [title]="'room.leave' | t"><i class="ic ic-close"></i></button>
                 }
               }
             </div>
           }
         }
-        <button class="lb-invite" (click)="inviting = true"><i class="pi pi-user-plus"></i> {{ isStarted ? 'Invite to watch' : 'Invite friends' }}</button>
+        <button class="ui-invite" (click)="inviting = true">{{ (isStarted ? 'room.inviteWatch' : 'inv.title') | t }}<i class="ic ic-invite"></i></button>
       </div>
 
-      <div class="lb-section"><span class="lb-label">Settings</span></div>
-      <div class="lb-settings">
+      <div class="ui-section"><span class="ui-label">{{ 'room.settings' | t }}</span></div>
+      <div class="ui-settings">
         @if (!noAvatars) {
-          <div class="lb-toggle heads" [class.on]="showHeads" (click)="setShowHeads(!showHeads)">
-            <div class="lb-grow">Show player avatars<small>Everyone's head at the table</small></div>
-            <span class="lb-switch"></span>
+          <div class="ui-toggle heads" [class.on]="showHeads" (click)="setShowHeads(!showHeads)">
+            <div class="ui-grow">{{ 'room.heads' | t }}<small>{{ 'room.headsSub' | t }}</small></div>
+            <span class="ui-switch"></span>
           </div>
         }
         @if (isCreator) {
-          <div class="lb-toggle voice" [class.on]="allowVoice" (click)="setVoiceEnabled(!allowVoice)">
-            <div class="lb-grow">Voice chat<small>Talk while you play</small></div>
-            <span class="lb-switch"></span>
+          <div class="ui-toggle voice" [class.on]="allowVoice" (click)="setVoiceEnabled(!allowVoice)">
+            <div class="ui-grow">{{ 'room.voice' | t }}<small>{{ 'room.voiceSub' | t }}</small></div>
+            <span class="ui-switch"></span>
           </div>
           @if (allowVoice) {
-            <div class="lb-toggle" [class.on]="voiceSpectators" (click)="setVoiceSpectators(!voiceSpectators)">
-              <div class="lb-grow">Spectators may talk too<small>Otherwise only the players</small></div>
-              <span class="lb-switch"></span>
+            <div class="ui-toggle" [class.on]="voiceSpectators" (click)="setVoiceSpectators(!voiceSpectators)">
+              <div class="ui-grow">{{ 'room.spect' | t }}<small>{{ 'room.spectSub' | t }}</small></div>
+              <span class="ui-switch"></span>
             </div>
           }
         }
         @if (usesCardBack) {
-          <div class="lb-toggle" style="display:block;cursor:default">
-            Card back
-            <div class="lb-backs">
+          <div class="ui-toggle" style="display:block;cursor:default">
+            {{ 'room.cardBack' | t }}
+            <div class="ui-backs">
               @for (c of ['red','blue','green','brown']; track c) {
-                <button class="lb-back" [class.on]="cardBack === c" (click)="setCardBack(c)" [title]="c"
+                <button class="ui-back" [class.on]="cardBack === c" (click)="setCardBack(c)" [title]="c"
                         [style.background-image]="'url(' + assetsBase + 'common/back/' + backFile(c) + ')'"></button>
               }
             </div>
@@ -90,31 +91,31 @@
       </div>
 
       @if (showDebug) {
-        <div class="lb-section"><span class="lb-label">Game data</span></div>
+        <div class="ui-section"><span class="ui-label">Game data</span></div>
         <div style="background:#fff;border-radius:12px;padding:10px;color:#111">
           <ngx-json-viewer [json]="gameData" [depth]="1"></ngx-json-viewer>
         </div>
       }
 
-      <div class="lb-grow"></div>
-      <div class="lb-bottom">
+      <div class="ui-grow"></div>
+      <div class="ui-bottom room-bottom">
         @if (canOpen) {
-          <button class="lb-btn primary open" (click)="open()">Open the game</button>
+          <button class="ui-btn primary open" (click)="open()">{{ 'room.openGame' | t }}</button>
           @if (isCreator && isStarted) {
-            <button class="lb-btn restart" (click)="restart()">Restart</button>
+            <button class="ui-btn restart" (click)="restart()">{{ 'room.restart' | t }}</button>
           }
         } @else if (isCreator) {
-          <button class="lb-btn primary start" (click)="start()" [disabled]="!seatsReady">
-            {{ seatsReady ? 'Start the game' : missing + ' more to start' }}
+          <button class="ui-btn primary start" (click)="start()" [disabled]="!seatsReady">
+            {{ seatsReady ? ('room.start' | t) : ('room.more' | t:missing) }}
           </button>
         } @else {
-          <div class="lb-status">Waiting for the host to start.</div>
+          <div class="ui-status">{{ hostName ? ('room.waitHost' | t:hostName) : ('room.waitHost0' | t) }}</div>
         }
       </div>
     </div>
 
     @if (inviting) {
-      <app-invite-sheet lang="en" (closed)="inviting = false"></app-invite-sheet>
+      <app-invite-sheet (closed)="inviting = false"></app-invite-sheet>
     }
   </div>
 }

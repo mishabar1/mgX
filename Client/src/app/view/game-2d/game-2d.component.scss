@@ -5,6 +5,7 @@
   inset: 0;
   overflow: auto;
 }
+.g2d-wait { visibility: hidden; }   /* until the game's stylesheet has arrived */
 
 /* The platform's voice controls, over the game, in the corner where reading starts. */
 .g2d-voice {

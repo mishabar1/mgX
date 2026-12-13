@@ -961,7 +961,7 @@ namespace MG.Server.GameFlows
             private readonly AvalonGameFlow a;
             public AvalonUi(AvalonGameFlow flow, string? userId, string lang) : base(flow, userId, lang) { a = flow; }
 
-            protected override string RootClass => "rs av";
+            protected override string RootClass => "ui av";
             protected override string MissionName(int m) => L($"Quest {m}", $"Квест {m}", $"מסע {m}");
             private string CardWord(string card) => card switch
             {
@@ -1021,11 +1021,11 @@ namespace MG.Server.GameFlows
             }
             protected override UiNode CardMini(string card) => card switch
             {
-                "magic" => B("rs-mini magic", null, Ic("star")),
-                "rogueSuccess" => B("rs-mini yes", null, Ic("res")),
-                "rogueFail" => B("rs-mini no", null, Ic("spy")),
-                "goodMsg" => B("rs-mini yes", null, Ic("mail")),
-                "evilMsg" => B("rs-mini no", null, Ic("mail")),
+                "magic" => B("ui-mini magic", null, Ic("star")),
+                "rogueSuccess" => B("ui-mini yes", null, Ic("res")),
+                "rogueFail" => B("ui-mini no", null, Ic("spy")),
+                "goodMsg" => B("ui-mini yes", null, Ic("mail")),
+                "evilMsg" => B("ui-mini no", null, Ic("mail")),
                 _ => base.CardMini(card),
             };
 
@@ -1035,9 +1035,9 @@ namespace MG.Server.GameFlows
                 var team = a.Team;
                 if (team.Count < a.TeamNeed(a.MissionNum) || (!a.Opt("excalibur") && !a.WatchInPlay)) return null;
                 UiNode Row(string label, string action, string holder, IEnumerable<string> who)
-                    => B("rs-give", null, Label(label), B("rs-opts", null,
-                        who.Select(x => (UiNode?)Btn("rs-opt" + (x == holder ? " on" : ""), a.Name(x), action, new() { { "seat", x } })).ToArray()));
-                var box = B("rs-gives");
+                    => B("ui-give", null, Label(label), B("ui-opts", null,
+                        who.Select(x => (UiNode?)Btn("ui-opt" + (x == holder ? " on" : ""), a.Name(x), action, new() { { "seat", x } })).ToArray()));
+                var box = B("ui-gives");
                 if (a.Opt("excalibur"))
                     box.Add(Row(L("Excalibur goes to", "Экскалибур получает", "אקסקליבר עובר אל"), nameof(AvalonGameFlow.GiveExcalibur), a.Excal, team.Where(x => x != a.Leader)));
                 if (a.WatchInPlay)
@@ -1219,13 +1219,13 @@ namespace MG.Server.GameFlows
                 {
                     var who = occ.Where(x => a.Sees(me, x) == what).ToList();
                     if (who.Count > 0)
-                        k.Add(B("rs-know" + (good ? " good" : ""), null, Label(label), B("rs-mates", null, who.Select(x => (UiNode?)Player(x)).ToArray())));
+                        k.Add(B("ui-know" + (good ? " good" : ""), null, Label(label), B("ui-mates", null, who.Select(x => (UiNode?)Player(x)).ToArray())));
                 }
                 void Told(string label, List<(string id, bool evil)> list)
                 {
                     if (list.Count > 0)
-                        k.Add(B("rs-know", null, Label(label), B("rs-col", null, list.Select(x => (UiNode?)Line(x.id, false, null,
-                            UiNode.T("rs-side " + (x.evil ? "rs-red" : "rs-teal"), Side(x.evil)))).ToArray())));
+                        k.Add(B("ui-know", null, Label(label), B("ui-col", null, list.Select(x => (UiNode?)Line(x.id, false, null,
+                            UiNode.T("ui-side " + (x.evil ? "ui-red" : "ui-teal"), Side(x.evil)))).ToArray())));
                 }
                 Box("evil", L("Agents of Evil you know", "Известные вам агенты Зла", "סוכני הרשע שידועים לך"));
                 Box("merlin?", a.Opt("morgana") ? L("One is Merlin, the other Morgana", "Один из них — Мерлин, другой — Моргана", "אחד מהם מרלין, והשני מורגנה")
@@ -1243,30 +1243,30 @@ namespace MG.Server.GameFlows
             {
                 string c = a.Char(me!);
                 bool evil = a.IsSpy(me!);
-                string colour = evil ? "rs-red" : "rs-teal";
+                string colour = evil ? "ui-red" : "ui-teal";
                 var f = new List<UiNode?>
                 {
-                    B("rs-idcard " + colour, null, Ic(evil ? "spy" : "res"), UiNode.T("rs-pl-n", a.Name(me!))),
+                    B("ui-idcard " + colour, null, Ic(evil ? "spy" : "res"), UiNode.T("ui-pl-n", a.Name(me!))),
                     Label(Side(evil)),
-                    UiNode.T("rs-big " + colour, CharName(c)),
-                    UiNode.T("rs-p", CharText(c)),
+                    UiNode.T("ui-big " + colour, CharName(c)),
+                    UiNode.T("ui-p", CharText(c)),
                 };
                 f.AddRange(Known());
                 return f;
             }
 
             protected override UiNode RoleCard()
-                => B("rs-center rs-role", null, RoleFacts().ToArray())
-                    .Add(Btn("rs-btn narrow", L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
+                => B("ui-center ui-role", null, RoleFacts().ToArray())
+                    .Add(Btn("ui-btn narrow", L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
 
             // The Lancelots' allegiance cards, one per quest: no change, switch, or not drawn yet.
             private UiNode? Allegiance()
             {
                 if (!a.LancelotSwitches) return null;
                 var cards = a.Attr("alleg").Split(',', StringSplitOptions.RemoveEmptyEntries);
-                var row = B("rs-alleg", null, Label(CharName("lancelot")));
+                var row = B("ui-alleg", null, Label(CharName("lancelot")));
                 for (int q = 1; q <= 5; q++)
-                    row.Add(B("rs-al" + (q > cards.Length ? " none" : cards[q - 1] == "S" ? " switch" : "") + (q == a.MissionNum ? " cur" : ""),
+                    row.Add(B("ui-al" + (q > cards.Length ? " none" : cards[q - 1] == "S" ? " switch" : "") + (q == a.MissionNum ? " cur" : ""),
                               q > cards.Length ? "?" : cards[q - 1] == "S" ? "⇄" : "–"));
                 return row;
             }
@@ -1276,7 +1276,7 @@ namespace MG.Server.GameFlows
                 var h = base.Header();
                 h.Insert(2, Allegiance());
                 if (a.Opt("lady"))
-                    h.Add(UiNode.T("rs-hint", CharName("lady") + ": " + a.Name(a.Attr("lady"))));
+                    h.Add(UiNode.T("ui-hint", CharName("lady") + ": " + a.Name(a.Attr("lady"))));
                 h.Add(PlotsOnTable());
                 h.Add(PlotActions());
                 var chargers = occ.Where(x => a.Holds(x, "charge")).ToList();
@@ -1284,18 +1284,18 @@ namespace MG.Server.GameFlows
                 {
                     // their votes are shown once all of them have voted
                     bool open = chargers.All(x => a.GameData.Attributes.ContainsKey("vote:" + x));
-                    h.Add(UiNode.T("rs-hint", PlotName("charge") + " " + string.Join(", ", chargers.Select(x => a.Name(x) + " — "
+                    h.Add(UiNode.T("ui-hint", PlotName("charge") + " " + string.Join(", ", chargers.Select(x => a.Name(x) + " — "
                         + (!open ? L("votes first", "голосует первым", "מצביע ראשון") : a.Attr("vote:" + x) == "approve" ? L("Approve", "За", "בעד") : L("Reject", "Против", "נגד"))))));
                 }
                 if (a.Attr("faceup") != "")
-                    h.Add(UiNode.T("rs-hint rs-red", PlotName("weFoundYou") + " " + a.Name(a.Attr("faceup"))
+                    h.Add(UiNode.T("ui-hint ui-red", PlotName("weFoundYou") + " " + a.Name(a.Attr("faceup"))
                         + (a.GameData.Attributes.TryGetValue("mcard:" + a.Attr("faceup"), out var shown) ? ": " + CardWord(shown) : "")));
                 if (a.Excal != "")
-                    h.Add(UiNode.T("rs-hint", CharName("excalibur") + ": " + a.Name(a.Excal)));
+                    h.Add(UiNode.T("ui-hint", CharName("excalibur") + ": " + a.Name(a.Excal)));
                 if (a.Watched != "")
-                    h.Add(UiNode.T("rs-hint", L("Watch token", "Жетон слежки", "אסימון מעקב") + ": " + a.Name(a.Watched)));
+                    h.Add(UiNode.T("ui-hint", L("Watch token", "Жетон слежки", "אסימון מעקב") + ": " + a.Name(a.Watched)));
                 if (a.Attr("revealed") != "")
-                    h.Add(UiNode.T("rs-hint rs-red", CharName("revealer") + ": " + a.Name(a.Attr("revealed"))));
+                    h.Add(UiNode.T("ui-hint ui-red", CharName("revealer") + ": " + a.Name(a.Attr("revealed"))));
                 return h;
             }
 
@@ -1304,10 +1304,10 @@ namespace MG.Server.GameFlows
             {
                 var holders = occ.Where(x => a.PlotsOf(x).Count > 0).ToList();
                 if (holders.Count == 0) return null;
-                var box = B("rs-plots");
+                var box = B("ui-plots");
                 foreach (var x in holders)
-                    box.Add(B("rs-plot-row", null, UiNode.T("rs-seat-n", a.Name(x)),
-                        B("rs-opts", null, a.PlotsOf(x).Select(c => (UiNode?)UiNode.T("rs-opt fixed on plot", PlotName(c))).ToArray())));
+                    box.Add(B("ui-plot-row", null, UiNode.T("ui-seat-n", a.Name(x)),
+                        B("ui-opts", null, a.PlotsOf(x).Select(c => (UiNode?)UiNode.T("ui-opt fixed on plot", PlotName(c))).ToArray())));
                 return box;
             }
 
@@ -1317,12 +1317,12 @@ namespace MG.Server.GameFlows
                 if (me == null) return null;
                 var mine = a.PlotsOf(me);
                 bool approved = a.Phase == "voteResult" && a.Attr("voteOk") == "1";
-                var box = B("rs-gives");
+                var box = B("ui-gives");
                 UiNode Use(string card, string text, string? seat = null)
                 {
                     var args = new Dictionary<string, string> { { "card", card } };
                     if (seat != null) args["seat"] = seat;
-                    return Btn("rs-opt plot use", text, nameof(AvalonGameFlow.UsePlot), args);
+                    return Btn("ui-opt plot use", text, nameof(AvalonGameFlow.UsePlot), args);
                 }
                 if (mine.Contains("leadToVictory") && me != a.Leader && a.Attr("ltvUsed") != "1" && a.Attr("plotGiven") != "1"
                     && (a.Phase == "plot" || (a.Phase == "team" && a.Team.Count == 0)))
@@ -1330,8 +1330,8 @@ namespace MG.Server.GameFlows
                 if (mine.Contains("kingReturns") && approved)
                     box.Add(Use("kingReturns", PlotName("kingReturns") + ": " + L("turn this team down", "отклонить эту команду", "לדחות את הצוות הזה")));
                 if (mine.Contains("weFoundYou") && a.Attr("faceup") == "" && (approved || (a.Phase == "mission" && a.MissionCount() == 0)))
-                    box.Add(B("rs-give", null, Label(PlotName("weFoundYou") + ": " + L("who plays face up?", "кто играет в открытую?", "מי משחק בגלוי?")),
-                        B("rs-opts", null, a.Team.Select(x => (UiNode?)Use("weFoundYou", a.Name(x), x)).ToArray())));
+                    box.Add(B("ui-give", null, Label(PlotName("weFoundYou") + ": " + L("who plays face up?", "кто играет в открытую?", "מי משחק בגלוי?")),
+                        B("ui-opts", null, a.Team.Select(x => (UiNode?)Use("weFoundYou", a.Name(x), x)).ToArray())));
                 return box.Children == null || box.Children.Count == 0 ? null : box;
             }
 
@@ -1342,37 +1342,37 @@ namespace MG.Server.GameFlows
                 string Of(int chosen, int max) => players < a.MinPlayers ? chosen.ToString() : L($"{chosen} of {max}", $"{chosen} из {max}", $"{chosen} מתוך {max}");
                 UiNode? Chip(string name, string value, bool on, bool evil, string? text = null)
                 {
-                    string cls = "rs-opt" + (on ? " on" : "") + (evil ? " evil" : "");
+                    string cls = "ui-opt" + (on ? " on" : "") + (evil ? " evil" : "");
                     if (host) return Btn(cls, text ?? CharName(name), "@option", new() { { "name", name }, { "value", value } });
                     return on ? UiNode.T(cls + " fixed", text ?? CharName(name)) : null;
                 }
                 UiNode? Toggle(string name, bool evil) => Chip(name, a.Opt(name) ? "0" : "1", a.Opt(name), evil);
 
-                var good = B("rs-opts", null, UiNode.T("rs-opt on fixed", CharName("merlin")));
+                var good = B("ui-opts", null, UiNode.T("ui-opt on fixed", CharName("merlin")));
                 foreach (var o in GoodOptions) good.Add(Toggle(o, false));
                 good.Add(Toggle("lancelot", false));
-                var evil = B("rs-opts", null, UiNode.T("rs-opt on fixed evil", CharName("assassin")));
+                var evil = B("ui-opts", null, UiNode.T("ui-opt on fixed evil", CharName("assassin")));
                 foreach (var o in EvilOptions) evil.Add(Toggle(o, true));
-                if (a.Lancelot != "") evil.Add(UiNode.T("rs-opt on fixed evil", CharName("lancelotE")));
-                if (a.Opt("sorcerers")) { good.Add(UiNode.T("rs-opt on fixed", CharName("sorcererG"))); evil.Add(UiNode.T("rs-opt on fixed evil", CharName("sorcererE"))); }
+                if (a.Lancelot != "") evil.Add(UiNode.T("ui-opt on fixed evil", CharName("lancelotE")));
+                if (a.Opt("sorcerers")) { good.Add(UiNode.T("ui-opt on fixed", CharName("sorcererG"))); evil.Add(UiNode.T("ui-opt on fixed evil", CharName("sorcererE"))); }
                 if (a.Opt("messengers"))
                 {
-                    good.Add(UiNode.T("rs-opt on fixed", CharName("seniorM")), UiNode.T("rs-opt on fixed", CharName("juniorM")));
-                    evil.Add(UiNode.T("rs-opt on fixed evil", CharName("evilM")));
+                    good.Add(UiNode.T("ui-opt on fixed", CharName("seniorM")), UiNode.T("ui-opt on fixed", CharName("juniorM")));
+                    evil.Add(UiNode.T("ui-opt on fixed evil", CharName("evilM")));
                 }
 
-                var box = B("rs-optbox", null,
+                var box = B("ui-optbox", null,
                     host ? Label(L("Ready sets", "Готовые наборы", "ערכות מוכנות")) : null,
-                    host ? B("rs-opts", null, Presets.Select(p => (UiNode?)Btn("rs-opt set" + (a.IsPreset(p.opts) ? " on" : ""),
+                    host ? B("ui-opts", null, Presets.Select(p => (UiNode?)Btn("ui-opt set" + (a.IsPreset(p.opts) ? " on" : ""),
                         PresetName(p.id) + (p.from > 5 ? $" · {p.from}+" : ""), "@option", new() { { "name", "preset" }, { "value", p.id } })).ToArray()) : null,
                     Label(Side(false) + " · " + Of(a.GoodChosen, players - SpyCount(players))), good,
                     Label(Side(true) + " · " + Of(a.EvilChosen, SpyCount(players))), evil);
                 if (a.Lancelot != "")
-                    box.Add(Label(CharName("lancelot")), B("rs-opts", null,
+                    box.Add(Label(CharName("lancelot")), B("ui-opts", null,
                         Chip("lancelot", "1", a.Lancelot == "1", false, L("Know each other", "Знают друг друга", "מכירים זה את זה")),
                         Chip("lancelot", "v1", a.Lancelot == "v1", false, L("Change sides: a card drawn each quest", "Меняют сторону: карта перед каждым квестом", "מחליפים צד: קלף לפני כל מסע")),
                         Chip("lancelot", "v2", a.Lancelot == "v2", false, L("Change sides: cards known in advance", "Меняют сторону: карты известны заранее", "מחליפים צד: הקלפים ידועים מראש"))));
-                var modules = B("rs-opts");
+                var modules = B("ui-opts");
                 foreach (var m in Modules.Where(m => m != "msgAssassin" || a.Opt("messengers"))) modules.Add(Toggle(m, false));
                 if (host || Modules.Any(a.Opt)) box.Add(Label(L("Modules", "Модули", "הרחבות")), modules);
                 return box;
@@ -1423,27 +1423,27 @@ namespace MG.Server.GameFlows
                 bool ready = aims.Length == (pair ? 2 : 1);
                 var ring = Ring(id => Player(id, aims.Contains(id) ? "aim" : "", false, aims.Contains(id) ? Mark(false) : null,
                                              mine && id != me ? nameof(AvalonGameFlow.Aim) : null),
-                    B("rs-core", null,
-                        UiNode.T("rs-h2 rs-red", recruit ? L("Who is the Untrustworthy Servant?", "Кто Ненадёжный слуга?", "מי המשרת הלא אמין?")
+                    B("ui-core", null,
+                        UiNode.T("ui-h2 ui-red", recruit ? L("Who is the Untrustworthy Servant?", "Кто Ненадёжный слуга?", "מי המשרת הלא אמין?")
                                                : pair ? L("Who are the Messengers?", "Кто Гонцы?", "מי השליחים?") : L("Who is Merlin?", "Кто Мерлин?", "מי מרלין?")),
-                        Ic("x", "rs-red rs-coreic")));
+                        Ic("x", "ui-red ui-coreic")));
                 string? told = was == "" ? null : was.EndsWith("=1")
                     ? L($"{a.Name(striker)} was the Untrustworthy Servant: now Evil, and the one to strike.", $"{a.Name(striker)} — Ненадёжный слуга: теперь на стороне Зла и сам наносит удар.", $"{a.Name(striker)} היה המשרת הלא אמין: עכשיו בצד הרשע, והוא זה שמכה.")
                     : L($"{a.Name(was.Split('=')[0])} is not the Untrustworthy Servant.", $"{a.Name(was.Split('=')[0])} — не Ненадёжный слуга.", $"{a.Name(was.Split('=')[0])} אינו המשרת הלא אמין.");
                 // Where the host allowed it, the striker says first whom he is after: Merlin, or both Good Messengers.
-                UiNode? modes = mine && !recruit && a.Opt("msgAssassin") ? B("rs-opts", null,
-                    Btn("rs-opt evil" + (pair ? "" : " on"), CharName("merlin"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "merlin" } }),
-                    Btn("rs-opt evil" + (pair ? " on" : ""), L("Both Good Messengers", "Оба Добрых Гонца", "שני השליחים הטובים"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "messengers" } })) : null;
+                UiNode? modes = mine && !recruit && a.Opt("msgAssassin") ? B("ui-opts", null,
+                    Btn("ui-opt evil" + (pair ? "" : " on"), CharName("merlin"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "merlin" } }),
+                    Btn("ui-opt evil" + (pair ? " on" : ""), L("Both Good Messengers", "Оба Добрых Гонца", "שני השליחים הטובים"), nameof(AvalonGameFlow.AimMode), new() { { "mode", "messengers" } })) : null;
                 return new List<UiNode?>
                 {
                     Top(), Track(),
                     Label(L("Three quests succeeded · Evil's last chance", "Три квеста удались · последний шанс Зла", "שלושה מסעות הצליחו · ההזדמנות האחרונה של הרשע")),
-                    told == null ? null : UiNode.T("rs-hint rs-red", told),
+                    told == null ? null : UiNode.T("ui-hint ui-red", told),
                     modes,
                     ring,
-                    mine ? Btn("rs-btn danger", recruit ? L("Recruit", "Завербовать", "גייס") : L("Assassinate", "Убить", "התנקש"),
+                    mine ? Btn("ui-btn danger", recruit ? L("Recruit", "Завербовать", "גייס") : L("Assassinate", "Убить", "התנקש"),
                                !ready ? null : recruit ? nameof(AvalonGameFlow.Recruit) : nameof(AvalonGameFlow.Assassinate), null, !ready)
-                         : B("rs-status", recruit ? L("The Assassin is guessing who the Untrustworthy Servant is.", "Убийца угадывает, кто Ненадёжный слуга.", "המתנקש מנחש מי המשרת הלא אמין.")
+                         : B("ui-status", recruit ? L("The Assassin is guessing who the Untrustworthy Servant is.", "Убийца угадывает, кто Ненадёжный слуга.", "המתנקש מנחש מי המשרת הלא אמין.")
                                                   : L($"{a.Name(striker)} is choosing whom to strike.", $"{a.Name(striker)} выбирает жертву.", $"{a.Name(striker)} בוחר במי לפגוע.")),
                 };
             }
@@ -1455,19 +1455,19 @@ namespace MG.Server.GameFlows
                 var s = Header();
                 if (me != holder)
                 {
-                    s.Add(B("rs-vote", null, Label(CharName("excalibur")), B("rs-row", null, Player(holder, "leader")),
-                        UiNode.T("rs-p", L($"{a.Name(holder)} decides whether to make someone switch the card they played.",
+                    s.Add(B("ui-vote", null, Label(CharName("excalibur")), B("ui-row", null, Player(holder, "leader")),
+                        UiNode.T("ui-p", L($"{a.Name(holder)} decides whether to make someone switch the card they played.",
                                            $"{a.Name(holder)} решает, заставить ли кого-то поменять сыгранную карту.",
                                            $"{a.Name(holder)} מחליט אם לגרום למישהו להחליף את הקלף ששיחק."))));
                     return s;
                 }
-                s.Add(B("rs-vote rs-excal", null, Label(CharName("excalibur")),
-                    UiNode.T("rs-h1", L("Switch a card?", "Поменять карту?", "להחליף קלף?")),
-                    UiNode.T("rs-p", L("Pick one team member: the card they played becomes its opposite, and you alone see what it was.",
+                s.Add(B("ui-vote ui-excal", null, Label(CharName("excalibur")),
+                    UiNode.T("ui-h1", L("Switch a card?", "Поменять карту?", "להחליף קלף?")),
+                    UiNode.T("ui-p", L("Pick one team member: the card they played becomes its opposite, and you alone see what it was.",
                                        "Выберите участника команды: его карта станет противоположной, и только вы увидите, какой она была.",
                                        "בחר חבר צוות: הקלף ששיחק יהפוך לקלף ההפוך, ורק אתה תראה מה הוא היה.")),
-                    B("rs-row", null, a.Team.Where(x => x != me).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Excalibur))).ToArray())));
-                s.Add(Btn("rs-btn", L("Leave the cards as they are", "Оставить карты как есть", "להשאיר את הקלפים כמו שהם"), nameof(AvalonGameFlow.Excalibur)));
+                    B("ui-row", null, a.Team.Where(x => x != me).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Excalibur))).ToArray())));
+                s.Add(Btn("ui-btn", L("Leave the cards as they are", "Оставить карты как есть", "להשאיר את הקלפים כמו שהם"), nameof(AvalonGameFlow.Excalibur)));
                 return s;
             }
 
@@ -1478,18 +1478,18 @@ namespace MG.Server.GameFlows
                 var s = Header();
                 if (me != leader)
                 {
-                    s.Add(B("rs-vote", null, Label(CharName("trapper")), B("rs-row", null, Player(leader, "leader", true)),
-                        UiNode.T("rs-p", L($"{a.Name(leader)} is choosing which played card to set aside.",
+                    s.Add(B("ui-vote", null, Label(CharName("trapper")), B("ui-row", null, Player(leader, "leader", true)),
+                        UiNode.T("ui-p", L($"{a.Name(leader)} is choosing which played card to set aside.",
                                            $"{a.Name(leader)} выбирает, какую сыгранную карту отложить.",
                                            $"{a.Name(leader)} בוחר איזה קלף ששוחק להניח בצד."))));
                     return s;
                 }
-                s.Add(B("rs-vote rs-trap", null, Label(CharName("trapper")),
-                    UiNode.T("rs-h1", L("Set one card aside", "Отложите одну карту", "הנח קלף אחד בצד")),
-                    UiNode.T("rs-p", L("Pick a team member: you alone see the card they played, and it will not count.",
+                s.Add(B("ui-vote ui-trap", null, Label(CharName("trapper")),
+                    UiNode.T("ui-h1", L("Set one card aside", "Отложите одну карту", "הנח קלף אחד בצד")),
+                    UiNode.T("ui-p", L("Pick a team member: you alone see the card they played, and it will not count.",
                                        "Выберите участника команды: только вы увидите его карту, и она не будет считаться.",
                                        "בחר חבר צוות: רק אתה תראה את הקלף ששיחק, והוא לא ייספר.")),
-                    B("rs-row", null, a.Team.Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Trap))).ToArray())));
+                    B("ui-row", null, a.Team.Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Trap))).ToArray())));
                 return s;
             }
 
@@ -1499,10 +1499,10 @@ namespace MG.Server.GameFlows
                 bool mine = me == holder;
                 var ring = Ring(id => Player(id, id == holder ? "leader" : a.LadyCanLook(id) ? "" : "off", false, null,
                                              mine && a.LadyCanLook(id) ? nameof(AvalonGameFlow.LadyLook) : null),
-                    B("rs-core", null, UiNode.T("rs-h2", CharName("lady")), UiNode.T("rs-num", a.Name(holder))));
+                    B("ui-core", null, UiNode.T("ui-h2", CharName("lady")), UiNode.T("ui-num", a.Name(holder))));
                 var s = Header();
                 s.Add(ring);
-                s.Add(B("rs-status", mine
+                s.Add(B("ui-status", mine
                     ? L("Choose a player: they will pass you their loyalty card, for your eyes only.", "Выберите игрока: он передаст вам карту верности, её увидите только вы.", "בחר שחקן: הוא יעביר לך את קלף הנאמנות שלו, לעיניך בלבד.")
                     : L($"{a.Name(holder)} is choosing whose loyalty to examine.", $"{a.Name(holder)} выбирает, чью сторону проверить.", $"{a.Name(holder)} בוחר את מי לבדוק.")));
                 return s;
@@ -1519,9 +1519,9 @@ namespace MG.Server.GameFlows
                     return new List<UiNode?>
                     {
                         Top(),
-                        B("rs-center", null, Label(CheckTitle()),
-                            B("rs-row", null, Player(by, "leader"), Player(of, "on")),
-                            UiNode.T("rs-p", me == by
+                        B("ui-center", null, Label(CheckTitle()),
+                            B("ui-row", null, Player(by, "leader"), Player(of, "on")),
+                            UiNode.T("ui-p", me == by
                                 ? L($"Waiting for {a.Name(of)} to pass you a loyalty card.", $"Ждём, пока {a.Name(of)} передаст вам карту верности.", $"ממתינים ש-{a.Name(of)} יעביר לך קלף נאמנות.")
                                 : L($"{a.Name(of)} passes a loyalty card to {a.Name(by)}, for his eyes only.",
                                     $"{a.Name(of)} передаёт карту верности игроку {a.Name(by)} — только для него.",
@@ -1531,13 +1531,13 @@ namespace MG.Server.GameFlows
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-vote", null, Label(CheckTitle()),
-                        UiNode.T("rs-h1", L("Pass your loyalty card", "Передайте карту верности", "העבר את קלף הנאמנות שלך")),
-                        UiNode.T("rs-p", L($"Only {a.Name(by)} will see it.", $"Её увидит только {a.Name(by)}.", $"רק {a.Name(by)} יראה אותו."))),
-                    B("rs-pair cards", null,
+                    B("ui-vote", null, Label(CheckTitle()),
+                        UiNode.T("ui-h1", L("Pass your loyalty card", "Передайте карту верности", "העבר את קלף הנאמנות שלך")),
+                        UiNode.T("ui-p", L($"Only {a.Name(by)} will see it.", $"Её увидит только {a.Name(by)}.", $"רק {a.Name(by)} יראה אותו."))),
+                    B("ui-pair cards", null,
                         Tile("yes", "res", Side(false), nameof(AvalonGameFlow.PassLoyalty), "card", "good", false, false, rule == "evil"),
                         Tile("no", "spy", Side(true), nameof(AvalonGameFlow.PassLoyalty), "card", "evil", false, false, rule == "good")),
-                    UiNode.T("rs-foot-note", rule == "any" ? L("The Trickster chooses which card to pass.", "Плут сам выбирает, какую карту передать.", "התחמן בוחר איזה קלף להעביר.")
+                    UiNode.T("ui-foot-note", rule == "any" ? L("The Trickster chooses which card to pass.", "Плут сам выбирает, какую карту передать.", "התחמן בוחר איזה קלף להעביר.")
                         : a.Char(of) == "troublemaker" ? L("The Troublemaker must pass the Evil card.", "Смутьян обязан передать карту Зла.", "עושה הצרות חייב להעביר את קלף הרשע.")
                         : L("You pass the card of your side.", "Вы передаёте карту своей стороны.", "אתה מעביר את הקלף של הצד שלך.")),
                 };
@@ -1550,24 +1550,24 @@ namespace MG.Server.GameFlows
                     return new List<UiNode?>
                     {
                         Top(),
-                        B("rs-center", null, Label(CheckTitle()),
-                            B("rs-row", null, Player(by, "leader"), Player(of, "on")),
-                            UiNode.T("rs-p", L($"{a.Name(by)} is looking at {a.Name(of)}'s loyalty card.",
+                        B("ui-center", null, Label(CheckTitle()),
+                            B("ui-row", null, Player(by, "leader"), Player(of, "on")),
+                            UiNode.T("ui-p", L($"{a.Name(by)} is looking at {a.Name(of)}'s loyalty card.",
                                                $"{a.Name(by)} смотрит карту верности игрока {a.Name(of)}.",
                                                $"{a.Name(by)} מסתכל בקלף הנאמנות של {a.Name(of)}.")
                                 + (a.Attr("checkFor") == "lady" ? " " + L($"The token passes to {a.Name(of)}.", $"Жетон переходит к {a.Name(of)}.", $"האסימון עובר אל {a.Name(of)}.") : ""))),
                     };
                 bool evil = a.LadyShowed(by).Last().evil;
-                string colour = evil ? "rs-red" : "rs-teal";
+                string colour = evil ? "ui-red" : "ui-teal";
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-center rs-pop-in", null, Label(CheckTitle()),
+                    B("ui-center ui-pop-in", null, Label(CheckTitle()),
                         Player(of),
-                        Ic(evil ? "spy" : "res", "rs-seal " + colour),
-                        UiNode.T("rs-big " + colour, Side(evil)),
-                        UiNode.T("rs-p", L("Only you see this. You may tell the table whatever you like.", "Это видите только вы. Остальным можете сказать что угодно.", "רק אתה רואה את זה. לשולחן אתה יכול לומר מה שתרצה.")),
-                        Btn("rs-btn narrow", L("Continue", "Продолжить", "המשך"), nameof(AvalonGameFlow.CheckDone))),
+                        Ic(evil ? "spy" : "res", "ui-seal " + colour),
+                        UiNode.T("ui-big " + colour, Side(evil)),
+                        UiNode.T("ui-p", L("Only you see this. You may tell the table whatever you like.", "Это видите только вы. Остальным можете сказать что угодно.", "רק אתה רואה את זה. לשולחן אתה יכול לומר מה שתרצה.")),
+                        Btn("ui-btn narrow", L("Continue", "Продолжить", "המשך"), nameof(AvalonGameFlow.CheckDone))),
                 };
             }
 
@@ -1577,18 +1577,18 @@ namespace MG.Server.GameFlows
                 var drawn = a.Drawn;
                 bool mine = me == a.Leader;
                 int sel = int.TryParse(a.Attr("plotSel"), out var v) && v >= 0 && v < drawn.Count ? v : 0;
-                var cards = B("rs-cards");
+                var cards = B("ui-cards");
                 for (int i = 0; i < drawn.Count; i++)
                 {
-                    var card = mine && drawn.Count > 1 ? Btn("rs-card" + (i == sel ? " on" : ""), "", nameof(AvalonGameFlow.PickPlot), new() { { "card", i.ToString() } }) : B("rs-card" + (i == sel && mine ? " on" : ""));
+                    var card = mine && drawn.Count > 1 ? Btn("ui-card" + (i == sel ? " on" : ""), "", nameof(AvalonGameFlow.PickPlot), new() { { "card", i.ToString() } }) : B("ui-card" + (i == sel && mine ? " on" : ""));
                     card.Text = null;
-                    cards.Add(card.Add(UiNode.T("rs-card-n", PlotName(drawn[i])), UiNode.T("rs-t", PlotText(drawn[i]))));
+                    cards.Add(card.Add(UiNode.T("ui-card-n", PlotName(drawn[i])), UiNode.T("ui-t", PlotText(drawn[i]))));
                 }
                 var s = Header();
                 s.Add(cards);
                 s.Add(Ring(id => Player(id, id == a.Leader ? "leader" : "", id == a.Leader, null, mine && id != me ? nameof(AvalonGameFlow.GivePlot) : null),
-                    B("rs-core", null, UiNode.T("rs-h2", CharName("plot")), UiNode.T("rs-num", drawn.Count.ToString()))));
-                s.Add(B("rs-status", mine
+                    B("ui-core", null, UiNode.T("ui-h2", CharName("plot")), UiNode.T("ui-num", drawn.Count.ToString()))));
+                s.Add(B("ui-status", mine
                     ? L($"Give \"{PlotName(drawn[sel])}\" to another player: tap them.", $"Отдайте «{PlotName(drawn[sel])}» другому игроку: нажмите на него.", $"תן את \"{PlotName(drawn[sel])}\" לשחקן אחר: הקש עליו.")
                     : L($"{a.Name(a.Leader)} is handing out the Plot cards.", $"{a.Name(a.Leader)} раздаёт карты сюжета.", $"{a.Name(a.Leader)} מחלק את קלפי העלילה.")));
                 return s;
@@ -1599,15 +1599,15 @@ namespace MG.Server.GameFlows
             {
                 string by = a.Attr("pickBy"), card = a.Attr("pickFor");
                 var s = Header();
-                var box = B("rs-vote rs-pick", null, Label(PlotName(card)), UiNode.T("rs-p", PlotText(card)));
+                var box = B("ui-vote ui-pick", null, Label(PlotName(card)), UiNode.T("ui-p", PlotText(card)));
                 if (me != by)
-                    box.Add(B("rs-row", null, Player(by, "leader")), UiNode.T("rs-p", L($"{a.Name(by)} is choosing.", $"{a.Name(by)} выбирает.", $"{a.Name(by)} בוחר.")));
+                    box.Add(B("ui-row", null, Player(by, "leader")), UiNode.T("ui-p", L($"{a.Name(by)} is choosing.", $"{a.Name(by)} выбирает.", $"{a.Name(by)} בוחר.")));
                 else if (card == "restoreYourHonor")
                     foreach (var x in a.PickPool(by, card))
-                        box.Add(B("rs-give", null, Label(a.Name(x)), B("rs-opts", null, a.PlotsOf(x).Select(c =>
-                            (UiNode?)Btn("rs-opt plot use", PlotName(c), nameof(AvalonGameFlow.PlotPick), new() { { "seat", x }, { "card", c } })).ToArray())));
+                        box.Add(B("ui-give", null, Label(a.Name(x)), B("ui-opts", null, a.PlotsOf(x).Select(c =>
+                            (UiNode?)Btn("ui-opt plot use", PlotName(c), nameof(AvalonGameFlow.PlotPick), new() { { "seat", x }, { "card", c } })).ToArray())));
                 else
-                    box.Add(B("rs-row", null, a.PickPool(by, card).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.PlotPick))).ToArray()));
+                    box.Add(B("ui-row", null, a.PickPool(by, card).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.PlotPick))).ToArray()));
                 s.Add(box);
                 return s;
             }
@@ -1620,15 +1620,15 @@ namespace MG.Server.GameFlows
                 var s = Header();
                 if (me == null || !left.Contains(me))
                 {
-                    s.Add(B("rs-vote", null, Label(PlotName("ambush")), B("rs-row", null, left.Select(x => (UiNode?)Player(x, "leader")).ToArray()),
-                        UiNode.T("rs-p", L("An Ambush may be sprung on one of the played cards.", "На одну из сыгранных карт может быть устроена засада.", "ייתכן מארב על אחד הקלפים ששוחקו."))));
+                    s.Add(B("ui-vote", null, Label(PlotName("ambush")), B("ui-row", null, left.Select(x => (UiNode?)Player(x, "leader")).ToArray()),
+                        UiNode.T("ui-p", L("An Ambush may be sprung on one of the played cards.", "На одну из сыгранных карт может быть устроена засада.", "ייתכן מארב על אחד הקלפים ששוחקו."))));
                     return s;
                 }
-                s.Add(B("rs-vote rs-excal", null, Label(PlotName("ambush")),
-                    UiNode.T("rs-h1", L("Look at a card?", "Посмотреть карту?", "להציץ בקלף?")),
-                    UiNode.T("rs-p", PlotText("ambush")),
-                    B("rs-row", null, a.Team.Where(x => !seen.Contains(x)).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Ambush))).ToArray())));
-                s.Add(Btn("rs-btn", L("Keep the Ambush for later", "Приберечь засаду", "לשמור את המארב להמשך"), nameof(AvalonGameFlow.PassAmbush)));
+                s.Add(B("ui-vote ui-excal", null, Label(PlotName("ambush")),
+                    UiNode.T("ui-h1", L("Look at a card?", "Посмотреть карту?", "להציץ בקלף?")),
+                    UiNode.T("ui-p", PlotText("ambush")),
+                    B("ui-row", null, a.Team.Where(x => !seen.Contains(x)).Select(x => (UiNode?)Player(x, "on", false, null, nameof(AvalonGameFlow.Ambush))).ToArray())));
+                s.Add(Btn("ui-btn", L("Keep the Ambush for later", "Приберечь засаду", "לשמור את המארב להמשך"), nameof(AvalonGameFlow.PassAmbush)));
                 return s;
             }
 
@@ -1643,7 +1643,7 @@ namespace MG.Server.GameFlows
             protected override List<UiNode?> Over()
             {
                 bool evilWon = a.Attr("winnerRole") == "spy", recruited = a.Attr("recruit").EndsWith("=1");
-                string colour = evilWon ? "rs-red" : "rs-teal", striker = a.Name(a.Attr("striker"));
+                string colour = evilWon ? "ui-red" : "ui-teal", striker = a.Name(a.Attr("striker"));
                 string aim = string.Join(", ", a.Attr("aim").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => a.Name(x)));
                 string rogue = a.Attr("winReason") == "rogue" ? a.Name(a.Attr("winnerIds")) : "";
                 string reason = a.Attr("winReason") switch
@@ -1661,51 +1661,51 @@ namespace MG.Server.GameFlows
                 string title = rogue != "" ? L($"{rogue} wins alone", $"{rogue} побеждает в одиночку", $"{rogue} מנצח לבדו")
                              : evilWon ? L("Evil wins", "Зло побеждает", "הרשע מנצח") : L("Good wins", "Добро побеждает", "הטוב מנצח");
 
-                var dossier = B("rs-dossier", null, Rule(L("Who was who", "Кто кем был", "מי היה מי")));
+                var dossier = B("ui-dossier", null, Rule(L("Who was who", "Кто кем был", "מי היה מי")));
                 foreach (var id in occ)
                 {
                     bool evil = a.IsSpy(id);
-                    dossier.Add(B("rs-file", null,
-                        Ic(evil ? "spy" : "res", evil ? "rs-red" : "rs-teal"),
-                        UiNode.T("rs-seat-n", a.Name(id)),
-                        id == me ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
-                        UiNode.T("rs-side " + (evil ? "rs-red" : "rs-teal"), CharName(a.Char(id)))));
+                    dossier.Add(B("ui-file", null,
+                        Ic(evil ? "spy" : "res", evil ? "ui-red" : "ui-teal"),
+                        UiNode.T("ui-seat-n", a.Name(id)),
+                        id == me ? UiNode.T("ui-tag dim", L("You", "Вы", "אתה")) : null,
+                        UiNode.T("ui-side " + (evil ? "ui-red" : "ui-teal"), CharName(a.Char(id)))));
                 }
                 var results = a.Results;
-                var minis = B("rs-minis");
+                var minis = B("ui-minis");
                 for (int m = 1; m <= 5; m++)
-                    minis.Add(m > results.Count ? B("rs-mini none", m.ToString())
-                        : B("rs-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
+                    minis.Add(m > results.Count ? B("ui-mini none", m.ToString())
+                        : B("ui-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
                 dossier.Add(Rule(Tx("missions")), minis);
-                if (results.Count > 0) dossier.Add(UiNode.T("rs-hint", Tx("tapHint2")));
+                if (results.Count > 0) dossier.Add(UiNode.T("ui-hint", Tx("tapHint2")));
 
                 return new List<UiNode?>
                 {
                     Top(false),
-                    B("rs-center", null,
-                        Ic(evilWon ? "spy" : "res", "rs-seal " + colour),
+                    B("ui-center", null,
+                        Ic(evilWon ? "spy" : "res", "ui-seal " + colour),
                         Label(reason),
-                        UiNode.T("rs-big " + colour, title),
+                        UiNode.T("ui-big " + colour, title),
                         dossier,
-                        B("rs-stack", null,
-                            host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
-                            Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                        B("ui-stack", null,
+                            host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                            Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
                 };
             }
 
             protected override UiNode Rules()
             {
-                UiNode Entry(string c, bool evil) => B("rs-step", null, Ic(evil ? "spy" : "res", evil ? "rs-red" : "rs-teal"),
-                    B("", null, UiNode.T("rs-step-h", CharName(c)), UiNode.T("rs-t", CharText(c))));
-                var sheet = B("rs-sheet", null,
+                UiNode Entry(string c, bool evil) => B("ui-step", null, Ic(evil ? "spy" : "res", evil ? "ui-red" : "ui-teal"),
+                    B("", null, UiNode.T("ui-step-h", CharName(c)), UiNode.T("ui-t", CharText(c))));
+                var sheet = B("ui-sheet", null,
                     Close("info"),
                     Label(L("How to play", "Как играть", "איך משחקים")),
-                    UiNode.T("rs-h1", "Avalon"),
-                    UiNode.T("rs-t rs-mute", L(
+                    UiNode.T("ui-h1", "Avalon"),
+                    UiNode.T("ui-t ui-mute", L(
                         "Good and Evil at King Arthur's court, for 5 to 10 players. Each round the leader proposes a team for a quest and everyone votes on it; the team then plays Success or Fail cards in secret. Good needs three successful quests. Evil needs three failed ones, or five rejected teams in a row.",
                         "Добро и Зло при дворе короля Артура, для 5–10 игроков. Каждый раунд лидер предлагает команду для квеста, и все голосуют; затем команда тайно играет карты «Успех» или «Провал». Добру нужны три успешных квеста. Злу — три проваленных или пять отклонённых команд подряд.",
                         "טוב ורשע בחצר המלך ארתור, ל-5 עד 10 שחקנים. בכל סבב המנהיג מציע צוות למסע וכולם מצביעים עליו; אחר כך הצוות משחק בסתר קלפי הצלחה או כישלון. הטוב צריך שלושה מסעות מוצלחים. הרשע צריך שלושה כושלים, או חמישה צוותים שנדחו ברצף.")),
-                    UiNode.T("rs-t rs-mute", L(
+                    UiNode.T("ui-t ui-mute", L(
                         "But three successful quests are not the end: the Assassin then names one player as Merlin. If that is right, Evil wins after all.",
                         "Но три успешных квеста — ещё не конец: Убийца называет игрока, которого считает Мерлином. Если он прав, побеждает Зло.",
                         "אבל שלושה מסעות מוצלחים אינם הסוף: המתנקש נוקב בשמו של שחקן אחד כמרלין. אם צדק, הרשע מנצח בכל זאת.")),
@@ -1717,7 +1717,7 @@ namespace MG.Server.GameFlows
                 if (a.Lancelot != "") sheet.Add(Entry("lancelot", false));
                 foreach (var m in Modules.Where(m => m != "msgAssassin" && a.Opt(m))) sheet.Add(Entry(m, false));
                 sheet.Add(Entry("servant", false), Entry("minion", true));
-                return B("rs-pop", null, sheet).SetId("info");
+                return B("ui-pop", null, sheet).SetId("info");
             }
         }
     }

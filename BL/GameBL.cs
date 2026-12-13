@@ -260,6 +260,9 @@ namespace MG.Server.BL
                         player.Name = RandomNamesUtil.GetName(game.Players
                             .Where(p => p != player && p.Type == PlayerTypeEnum.AI && !string.IsNullOrEmpty(p.Name))
                             .Select(p => p.Name));
+                    // ...and looks like it: its avatar is that animal in that colour ("look": "<animal>|<hex>")
+                    if (data.type == PlayerTypeEnum.AI && RandomNamesUtil.Look(player.Name) is { } look) player.Attributes["look"] = look;
+                    else player.Attributes.Remove("look");
                 }
 
                 await DataRepository.Singleton.HubGameUpdated(game);

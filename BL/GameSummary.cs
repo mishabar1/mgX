@@ -61,6 +61,8 @@ namespace MG.Server.BL
                 // list renders. A seat's other attributes stay on the server.
                 if (p.Attributes != null && p.Attributes.TryGetValue("type", out var seatType))
                     seat.Attributes["type"] = seatType;
+                if (p.Attributes != null && p.Attributes.TryGetValue("look", out var look))   // a bot's animal and colour
+                    seat.Attributes["look"] = look;
 
                 s.Players.Add(seat);
             }

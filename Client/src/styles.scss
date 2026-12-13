@@ -1,17 +1,12 @@
-/* You can add global styles to this file, and also import other style files */
+/* The client's global rules. The platform's look itself is the UI kit, GameContent/games/common/ui.css,
+   which index.html loads: the same file the 2D games use. */
 @import "primeicons/primeicons.css";
-@import "lobby";
 
 /* Hide PrimeNG's invalid-license banner (injected as #p-license-host on <body>) */
 #p-license-host { display: none !important; }
 
 :root {
   --mg-accent: #10b981;
-  --mg-accent-2: #0ea5e9;
-  --mg-text: #1e293b;
-  --mg-muted: #64748b;
-  --mg-border: #e2e8f0;
-  --mg-card: #ffffff;
 }
 
 * { box-sizing: border-box; }
@@ -23,85 +18,14 @@ html, body {
   margin: 0;
   overflow: hidden;
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  color: var(--mg-text);
-  background: linear-gradient(160deg, #f8fafc 0%, #eef2f7 100%);
+  color: #f4efe8;
+  background: #0d0b09;   /* the platform's dark table: no light page shows between two screens */
 }
 
+/* the debug view's layout helpers */
 .mg-col { display: flex; flex-direction: column; }
 .mg-row { display: flex; flex-direction: row; }
 .mg-row-center { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; }
-.mg-margin-10 { margin: 10px; }
-
-/* page + header ---------------------------------------------------------- */
-.mg-page { width: 100%; height: 100%; overflow: auto; padding: 28px 32px; }
-
-.mg-header {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-bottom: 18px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--mg-border);
-}
-.mg-title { font-size: 26px; font-weight: 700; letter-spacing: .3px; }
-
-.mg-section {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--mg-muted);
-  margin: 22px 0 12px;
-}
-
-/* game list cards -------------------------------------------------------- */
-.mg-game-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: var(--mg-card);
-  border: 1px solid var(--mg-border);
-  border-radius: 14px;
-  padding: 14px 18px;
-  margin-bottom: 12px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
-  transition: box-shadow .12s ease, border-color .12s ease;
-}
-.mg-game-card:hover {
-  /* color-only hover feedback — no position/transform "jump" */
-  box-shadow: 0 4px 14px rgba(15, 23, 42, .08);
-  border-color: var(--mg-accent);
-}
-.mg-game-name { font-size: 18px; font-weight: 600; min-width: 150px; }
-.mg-spacer { flex: 1; }
-
-.mg-badge {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .5px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: var(--mg-muted);
-}
-.mg-badge.play { background: #d1fae5; color: #047857; }
-
-/* in-game move hint banner ---------------------------------------------- */
-.mg-move-hint {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  padding: 9px 18px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, .85);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 500;
-  pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
-}
 
 /* "what now" in a 3D game (stage view and 3D view): the server's line for this seat --- */
 .mg-now {
@@ -111,27 +35,6 @@ html, body {
   box-shadow: 0 6px 20px rgba(0, 0, 0, .3); pointer-events: none;
 }
 .mg-now.mine { background: rgba(16, 120, 70, .9); color: #fff; box-shadow: 0 0 0 2px rgba(74, 222, 128, .55), 0 6px 20px rgba(0, 0, 0, .3); }
-
-/* mobile / small screens ------------------------------------------------- */
-@media (max-width: 640px) {
-  .mg-page { padding: 16px 14px; }
-
-  .mg-header { gap: 10px; padding-bottom: 12px; margin-bottom: 14px; flex-wrap: wrap; }
-  .mg-title { font-size: 20px; }
-
-  /* let a card's contents wrap onto multiple lines instead of overflowing width */
-  .mg-game-card { flex-wrap: wrap; gap: 8px 10px; padding: 12px 14px; }
-  .mg-game-name { min-width: 0; width: 100%; font-size: 16px; }
-  .mg-spacer { display: none; }              /* nothing to push once we wrap */
-
-  /* button clusters take the full row and their buttons stretch to fill it */
-  .mg-game-card .mg-row-center { width: 100%; }
-  .mg-row-center { row-gap: 10px; }
-  .mg-row-center p-button { flex: 1 1 auto; }
-  .mg-row-center p-button .p-button { width: 100%; justify-content: center; }
-
-  .mg-move-hint { top: 10px; font-size: 13px; padding: 8px 14px; max-width: 92vw; text-align: center; }
-}
 
 /* the 3D canvas must own touch gestures (orbit/zoom), not the page */
 canvas { touch-action: none; }

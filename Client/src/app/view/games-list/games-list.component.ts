@@ -11,6 +11,7 @@ import {ConfirmationService} from 'primeng/api';
 import {GAMES_BASE} from '../../bl/mg.three';
 import {Subscription} from 'rxjs';
 import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
+import {botLook} from '../../bl/look';
 
 // =====================================================================================
 // THE GAMES LIST. Every game on the server, in four groups: mine (I sit there or made it),
@@ -38,6 +39,7 @@ export class GamesListComponent implements OnInit, OnDestroy {
   assetsBase = GAMES_BASE;      // cover images are hosted by the server
   user!: UserData;
   langs = LANGS;
+  botLook = botLook;
 
   constructor(public signalRService: SignalrService,
               public i18n: I18nService,

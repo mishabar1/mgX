@@ -1,19 +1,20 @@
-<div class="lb lb-sheet-bg" [attr.dir]="dir" (click)="closed.emit()">
-  <div class="lb-sheet invite-sheet" (click)="$event.stopPropagation()">
-    <button class="lb-ibtn" (click)="closed.emit()"><i class="pi pi-times"></i></button>
-    <div class="lb-h1">{{ t('inv.title') }}</div>
-    <div class="lb-p">{{ t('inv.scan') }}</div>
-    <div class="lb-qr">
-      @if (qr) { <img [src]="qr" alt="QR code"> }
-    </div>
-    <div class="lb-url">{{ url }}</div>
-    <div class="lb-row">
-      <button class="lb-btn copy" (click)="copy()">
-        <i class="pi" [class.pi-copy]="!copied" [class.pi-check]="copied"></i>{{ t(copied ? 'inv.copied' : 'inv.copy') }}
-      </button>
-      @if (canShare) {
-        <button class="lb-btn primary share" (click)="share()"><i class="pi pi-send"></i>{{ t('inv.share') }}</button>
-      }
+<div class="ui ui-layer" [attr.dir]="i18n.dir">
+  <div class="ui-pop open" (click)="closed.emit()">
+    <div class="ui-sheet invite-sheet" (click)="$event.stopPropagation()">
+      <button class="ui-close" (click)="closed.emit()"><i class="ic ic-close"></i></button>
+      <div class="ui-label">MG X</div>
+      <div class="ui-h1">{{ 'inv.title' | t }}</div>
+      <div class="ui-p">{{ 'inv.scan' | t }}</div>
+      <div class="ui-qr">
+        @if (qr) { <img [src]="qr" alt="QR code"> }
+      </div>
+      <div class="ui-url">{{ url }}</div>
+      <div class="ui-pair">
+        <button class="ui-btn copy" (click)="copy()"><i class="ic" [class.ic-copy]="!copied" [class.ic-check]="copied"></i>{{ (copied ? 'inv.copied' : 'inv.copy') | t }}</button>
+        @if (canShare) {
+          <button class="ui-btn primary share" (click)="share()"><i class="ic ic-send"></i>{{ 'inv.share' | t }}</button>
+        }
+      </div>
     </div>
   </div>
 </div>

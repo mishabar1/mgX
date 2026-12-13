@@ -665,7 +665,7 @@ namespace MG.Server.GameFlows
                 _ => key,
             };
             protected virtual string MissionName(int m) => L($"Mission {m}", $"Миссия {m}", $"משימה {m}");
-            protected virtual string RootClass => "rs";
+            protected virtual string RootClass => "ui";
             /// <summary>A screen for a phase this game does not have. Null: not mine.</summary>
             protected virtual List<UiNode?>? PhaseScreen(string phase) => null;
             /// <summary>The leader's controls for what a team needs besides its members (who carries what). None here.</summary>
@@ -698,14 +698,14 @@ namespace MG.Server.GameFlows
                 }
 
                 body.Add(Voice());   // the voice controls: at the bottom of every screen
-                var frame = B("rs-frame" + tint, null, body.ToArray());
+                var frame = B("ui-frame" + tint, null, body.ToArray());
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
                 if (HasRecord) frame.Add(VoteLog());
                 frame.Add(Rules());
                 if (RoleSeen)   // the player's own role again: a sheet only they can open, and it opens locked, like at the start
-                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, Close("mine"),
-                        B("rs-secret", null, Locked("mine.role"), B("rs-center rs-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
+                    frame.Add(B("ui-pop", null, B("ui-sheet ui-mine", null, Close("mine"),
+                        B("ui-secret", null, Locked("mine.role"), B("ui-center ui-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
                 return new List<UiNode> { B(RootClass, null, frame) };
             }
 
@@ -713,27 +713,27 @@ namespace MG.Server.GameFlows
             protected override UiNode Top(bool score = true)
             {
                 int spies = SpyCount(n);
-                var top = B("rs-top", null, Back());
+                var top = B("ui-top", null, Back());
                 if (score)
-                    top.Add(B("rs-score", null,
-                        Ic("res", "rs-teal"), UiNode.T("rs-num rs-teal", (n - spies).ToString()),
-                        UiNode.T("rs-vs", L("vs", "против", "מול")),
-                        Ic("spy", "rs-red"), UiNode.T("rs-num rs-red", spies.ToString())));
+                    top.Add(B("ui-score", null,
+                        Ic("res", "ui-teal"), UiNode.T("ui-num ui-teal", (n - spies).ToString()),
+                        UiNode.T("ui-vs", L("vs", "против", "מול")),
+                        Ic("spy", "ui-red"), UiNode.T("ui-num ui-red", spies.ToString())));
                 if (RoleSeen)
                 {
-                    var mine = Btn("rs-ibtn rs-mybtn", "", null).Toggles("mine");
+                    var mine = Btn("ui-ibtn ui-mybtn", "", null).Toggles("mine");
                     mine.Text = null;
                     top.Add(mine.Add(Ic("id")));
                 }
                 if (HasRecord)
                 {
-                    var log = Btn("rs-ibtn rs-logbtn", "", null).Toggles("log");
+                    var log = Btn("ui-ibtn ui-logbtn", "", null).Toggles("log");
                     log.Text = null;
                     top.Add(log.Add(Ic("log")));
                 }
-                var info = Btn("rs-ibtn", "", null).Toggles("info");
+                var info = Btn("ui-ibtn", "", null).Toggles("info");
                 info.Text = null;
-                return top.Add(info.Add(Ic("info")));
+                return top.Add(info.Add(Ic("help")));
             }
 
             // Five missions: done ones show who won them (tap one for its record), the others the
@@ -741,13 +741,13 @@ namespace MG.Server.GameFlows
             protected virtual UiNode Track()
             {
                 var results = g.Results;
-                var track = B("rs-track");
+                var track = B("ui-track");
                 for (int m = 1; m <= 5; m++)
                 {
                     bool done = m <= results.Count, ok = done && results[m - 1] == "S";
-                    string cls = "rs-m" + (done ? (ok ? " ok" : " bad") : m == g.MissionNum ? " cur" : "");
-                    var circle = done ? B("rs-m-c", null, Ic(ok ? "res" : "spy")) : B("rs-m-c rs-num", g.TeamNeed(m).ToString());
-                    var node = B(cls, null, circle, UiNode.T("rs-m-l", Tx("trackLetter") + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
+                    string cls = "ui-m" + (done ? (ok ? " ok" : " bad") : m == g.MissionNum ? " cur" : "");
+                    var circle = done ? B("ui-m-c", null, Ic(ok ? "res" : "spy")) : B("ui-m-c ui-num", g.TeamNeed(m).ToString());
+                    var node = B(cls, null, circle, UiNode.T("ui-m-l", Tx("trackLetter") + m + (FailsNeeded(n, m) == 2 ? " ×2" : "")));
                     if (done) node.Toggles("m" + m);
                     track.Add(node);
                 }
@@ -757,47 +757,47 @@ namespace MG.Server.GameFlows
             protected virtual List<UiNode?> Header()
             {
                 int vt = g.VoteTrack;
-                var dots = B("rs-dots");
+                var dots = B("ui-dots");
                 for (int i = 0; i < 5; i++)
-                    dots.Add(B("rs-dot" + (i < vt ? " used" : i == vt ? " cur" : "") + (i == 4 ? " last" : "")));
+                    dots.Add(B("ui-dot" + (i < vt ? " used" : i == vt ? " cur" : "") + (i == 4 ? " last" : "")));
                 return new List<UiNode?>
                 {
                     Top(), Track(),
-                    g.Results.Count > 0 ? UiNode.T("rs-hint", Tx("tapHint")) : null,
-                    B("rs-meta", null, Label(MissionName(g.MissionNum)), dots),
+                    g.Results.Count > 0 ? UiNode.T("ui-hint", Tx("tapHint")) : null,
+                    B("ui-meta", null, Label(MissionName(g.MissionNum)), dots),
                 };
             }
 
             // ---- the secret role: closed until the player opens it ----
             protected virtual List<UiNode?> Secret()
-                => new List<UiNode?> { Top(false), B("rs-secret", null, Locked("role"), RoleCard()).SetId("role") };
+                => new List<UiNode?> { Top(false), B("ui-secret", null, Locked("role"), RoleCard()).SetId("role") };
 
             /// <summary>What the player sees after opening the role: who they are, and the button that says "seen".</summary>
             protected virtual UiNode RoleCard()
             {
                 bool spy = g.IsSpy(me!);
-                return B("rs-center rs-role", null, RoleFacts().ToArray())
-                    .Add(Btn("rs-btn narrow" + (spy ? " danger" : ""), spy ? L("Close channel", "Закрыть канал", "סגור ערוץ") : L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
+                return B("ui-center ui-role", null, RoleFacts().ToArray())
+                    .Add(Btn("ui-btn narrow" + (spy ? " danger" : ""), spy ? L("Close channel", "Закрыть канал", "סגור ערוץ") : L("Ready", "Готов", "מוכן"), nameof(ResistanceGameFlow.Ready)));
             }
 
             /// <summary>What the player is told in secret: who they are and whom they know. On the role card, and on the "my role" sheet.</summary>
             protected virtual List<UiNode?> RoleFacts()
             {
                 bool spy = g.IsSpy(me!);
-                string name = g.Name(me!), colour = spy ? "rs-red" : "rs-teal";
+                string name = g.Name(me!), colour = spy ? "ui-red" : "ui-teal";
                 return new List<UiNode?>
                 {
-                    B("rs-idcard " + colour, null, Ic(spy ? "spy" : "res"), UiNode.T("rs-pl-n", name)),
+                    B("ui-idcard " + colour, null, Ic(spy ? "spy" : "res"), UiNode.T("ui-pl-n", name)),
                     Label(spy ? L("Spy · undercover", "Шпион · под прикрытием", "מרגל · סמוי") : L("Resistance · loyal", "Сопротивление · верный", "המחתרת · נאמן")),
-                    UiNode.T("rs-big " + colour, spy ? L("You are a spy", "Вы шпион", "אתה מרגל") : L("You are loyal", "Вы верны", "אתה נאמן")),
-                    UiNode.T("rs-p", spy
+                    UiNode.T("ui-big " + colour, spy ? L("You are a spy", "Вы шпион", "אתה מרגל") : L("You are loyal", "Вы верны", "אתה נאמן")),
+                    UiNode.T("ui-p", spy
                         ? L("Blend in. Sabotage missions without being caught. You know your fellow spies.",
                             "Не выдайте себя. Срывайте миссии так, чтобы вас не раскрыли. Вы знаете других шпионов.",
                             "היטמע. חבל במשימות בלי להיתפס. אתה מכיר את שאר המרגלים.")
                         : L("Identify the spies through their votes and missions. Complete 3 missions to win.",
                             "Вычислите шпионов по их голосам и миссиям. Для победы выполните 3 миссии.",
                             "זהה את המרגלים לפי ההצבעות והמשימות שלהם. השלימו 3 משימות כדי לנצח.")),
-                    spy ? B("rs-mates", null, occ.Where(x => x != me && g.IsSpy(x)).Select(x => (UiNode?)Player(x)).ToArray()) : null,
+                    spy ? B("ui-mates", null, occ.Where(x => x != me && g.IsSpy(x)).Select(x => (UiNode?)Player(x)).ToArray()) : null,
                 };
             }
 
@@ -813,9 +813,9 @@ namespace MG.Server.GameFlows
                     bool on = team.Contains(id), lead = id == g.Leader;
                     return Player(id, (lead ? "leader " : "") + (on ? "on" : ""), lead, on ? Mark(true) : null,
                                   leading ? nameof(ResistanceGameFlow.ToggleTeam) : null);
-                }, B("rs-core", null,
-                    UiNode.T("rs-h2", L("Team selection", "Выбор команды", "בחירת צוות")),
-                    UiNode.T("rs-num", $"{team.Count}/{need}")));
+                }, B("ui-core", null,
+                    UiNode.T("ui-h2", L("Team selection", "Выбор команды", "בחירת צוות")),
+                    UiNode.T("ui-num", $"{team.Count}/{need}")));
 
                 var s = Header();
                 if (waiting == null)
@@ -829,10 +829,10 @@ namespace MG.Server.GameFlows
                     s.Add(TeamExtras());
                 if (leading)
                     s.Add(team.Count == need && g.TeamReady()
-                        ? Btn("rs-btn primary", L("Send to vote", "На голосование", "שלח להצבעה"), nameof(ResistanceGameFlow.ProposeTeam))
-                        : Btn("rs-btn primary", team.Count == need ? TeamBlocker() : L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
+                        ? Btn("ui-btn primary", L("Send to vote", "На голосование", "שלח להצבעה"), nameof(ResistanceGameFlow.ProposeTeam))
+                        : Btn("ui-btn primary", team.Count == need ? TeamBlocker() : L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
                 else if (waiting != null)
-                    s.Add(B("rs-status", waiting));
+                    s.Add(B("ui-status", waiting));
                 return s;
             }
 
@@ -841,18 +841,18 @@ namespace MG.Server.GameFlows
             {
                 string leader = g.Name(g.Leader), mine = me == null ? "" : g.Attr("vote:" + me);
                 var s = Header();
-                s.Add(B("rs-vote", null,
+                s.Add(B("ui-vote", null,
                     Label(L($"Team proposed by {leader}", $"Команду предложил: {leader}", $"הצוות שהציע {leader}")),
-                    B("rs-row", null, g.Team.Select(x => (UiNode?)Player(x, "on")).ToArray()),
-                    UiNode.T("rs-h2", L("Do you approve this team?", "Вы одобряете эту команду?", "האם לאשר את הצוות?")),
+                    B("ui-row", null, g.Team.Select(x => (UiNode?)Player(x, "on")).ToArray()),
+                    UiNode.T("ui-h2", L("Do you approve this team?", "Вы одобряете эту команду?", "האם לאשר את הצוות?")),
                     Label(L($"Voted {g.VoteCount()}/{n}", $"Проголосовали {g.VoteCount()}/{n}", $"הצביעו {g.VoteCount()}/{n}")),
                     Chips(occ, x => g.GameData.Attributes.ContainsKey("vote:" + x))));
                 if (me != null)
                 {
-                    s.Add(B("rs-pair", null,
+                    s.Add(B("ui-pair", null,
                         Tile("yes", "check", L("Approve", "Одобрить", "בעד"), nameof(ResistanceGameFlow.Vote), "vote", "approve", mine == "approve", mine == "reject", !g.MayVote(me)),
                         Tile("no", "x", L("Reject", "Отклонить", "נגד"), nameof(ResistanceGameFlow.Vote), "vote", "reject", mine == "reject", mine == "approve", !g.MayVote(me))));
-                    s.Add(UiNode.T("rs-foot-note", mine == ""
+                    s.Add(UiNode.T("ui-foot-note", mine == ""
                         ? L("Votes are revealed together", "Голоса раскрываются одновременно", "ההצבעות נחשפות יחד")
                         : L("Tap the other card to change your vote. Votes stay hidden until everyone has voted.",
                             "Нажмите на другую карту, чтобы изменить голос. Голоса скрыты, пока не проголосуют все.",
@@ -865,8 +865,8 @@ namespace MG.Server.GameFlows
             protected UiNode Seen() => Chips(occ, x => g.Attr("seen:" + x) == "1");
             protected UiNode Confirm()
                 => me != null && g.Attr("seen:" + me) != "1"
-                    ? Btn("rs-btn primary", L("Continue", "Продолжить", "המשך"), nameof(ResistanceGameFlow.Seen))
-                    : B("rs-status", L("Waiting for everyone to continue.", "Ждём, пока все нажмут «Продолжить».", "ממתינים שכולם ילחצו על המשך."));
+                    ? Btn("ui-btn primary", L("Continue", "Продолжить", "המשך"), nameof(ResistanceGameFlow.Seen))
+                    : B("ui-status", L("Waiting for everyone to continue.", "Ждём, пока все нажмут «Продолжить».", "ממתינים שכולם ילחצו על המשך."));
 
             // ---- the vote, opened ----
             protected virtual List<UiNode?> VoteResult()
@@ -879,14 +879,14 @@ namespace MG.Server.GameFlows
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-center rs-pop-in", null,
+                    B("ui-center ui-pop-in", null,
                         Label(L("Vote result", "Результат голосования", "תוצאת ההצבעה")),
-                        UiNode.T("rs-big " + (ok ? "rs-teal" : "rs-red"), ok ? L("Approved", "Одобрено", "אושר") : L("Rejected", "Отклонено", "נדחה")),
-                        B("rs-count", null,
-                            B("", null, UiNode.T("rs-num rs-teal", yes.ToString()), Label(L("Approve", "За", "בעד"))),
-                            B("", null, UiNode.T("rs-num rs-red", (n - yes).ToString()), Label(L("Reject", "Против", "נגד")))),
-                        B("rs-voters", null, occ.Select(x => (UiNode?)Player(x, "", false, Mark(g.Attr("vote:" + x) == "approve"))).ToArray()),
-                        UiNode.T("rs-p", then)),
+                        UiNode.T("ui-big " + (ok ? "ui-teal" : "ui-red"), ok ? L("Approved", "Одобрено", "אושר") : L("Rejected", "Отклонено", "נדחה")),
+                        B("ui-count", null,
+                            B("", null, UiNode.T("ui-num ui-teal", yes.ToString()), Label(L("Approve", "За", "בעד"))),
+                            B("", null, UiNode.T("ui-num ui-red", (n - yes).ToString()), Label(L("Reject", "Против", "נגד")))),
+                        B("ui-voters", null, occ.Select(x => (UiNode?)Player(x, "", false, Mark(g.Attr("vote:" + x) == "approve"))).ToArray()),
+                        UiNode.T("ui-p", then)),
                     Seen(), Confirm(),
                 };
             }
@@ -900,7 +900,7 @@ namespace MG.Server.GameFlows
             protected UiNode CardTile(string kind, string icon, string text, string card, string played)
                 => Tile(kind, icon, text, nameof(ResistanceGameFlow.Mission), "card", card, played == card, false, played != "" || !g.Cards(me!).Contains(card));
             /// <summary>One card of a finished mission, turned over.</summary>
-            protected virtual UiNode CardMini(string card) => card == "fail" ? B("rs-mini no", null, Ic("x")) : B("rs-mini yes", null, Ic("check"));
+            protected virtual UiNode CardMini(string card) => card == "fail" ? B("ui-mini no", null, Ic("x")) : B("ui-mini yes", null, Ic("check"));
 
             // ---- the mission: the team plays its cards in secret ----
             protected virtual List<UiNode?> Mission()
@@ -917,20 +917,20 @@ namespace MG.Server.GameFlows
                 var s = Header();
                 if (!onTeam)
                 {
-                    s.Add(B("rs-vote", null,
-                        Ic("res", "rs-lock"),
-                        UiNode.T("rs-h2", Tx("offTitle")),
-                        UiNode.T("rs-p", Tx("offText")),
-                        B("rs-row", null, team.Select(x => (UiNode?)Player(x, "on")).ToArray())).Add(progress));
+                    s.Add(B("ui-vote", null,
+                        Ic("res", "ui-lock"),
+                        UiNode.T("ui-h2", Tx("offTitle")),
+                        UiNode.T("ui-p", Tx("offText")),
+                        B("ui-row", null, team.Select(x => (UiNode?)Player(x, "on")).ToArray())).Add(progress));
                     return s;
                 }
 
-                s.Add(B("rs-vote", null,
+                s.Add(B("ui-vote", null,
                     Label(Tx("onMission")),
-                    UiNode.T("rs-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
-                    UiNode.T("rs-p", Tx("cardHelp"))).Add(progress));
-                s.Add(B("rs-pair cards", null, CardTiles(played)));
-                s.Add(UiNode.T("rs-foot-note", played == ""
+                    UiNode.T("ui-h1", L("Play your card", "Сыграйте карту", "שחק קלף")),
+                    UiNode.T("ui-p", Tx("cardHelp"))).Add(progress));
+                s.Add(B("ui-pair cards", null, CardTiles(played)));
+                s.Add(UiNode.T("ui-foot-note", played == ""
                     ? L("Cards are shuffled before the reveal", "Карты перемешиваются перед вскрытием", "הקלפים מעורבבים לפני החשיפה")
                     : L("Card played. Waiting for the rest of the team.", "Карта сыграна. Ждём остальных.", "הקלף שוחק. ממתינים לשאר הצוות.")));
                 return s;
@@ -948,16 +948,16 @@ namespace MG.Server.GameFlows
                 bool success = rec.success;
                 var cards = rec.cards.Select(c => (UiNode?)CardMini(c)).ToList();
 
-                string colour = success ? "rs-teal" : "rs-red";
+                string colour = success ? "ui-teal" : "ui-red";
                 return new List<UiNode?>
                 {
                     Top(),
-                    B("rs-center rs-pop-in", null,
+                    B("ui-center ui-pop-in", null,
                         Label(MissionName(g.MissionNum) + " · " + L("outcome", "итог", "תוצאה")),
-                        B("rs-minis", null, cards.ToArray()),
-                        Ic(success ? "check" : "x", "rs-seal " + colour),
-                        UiNode.T("rs-big " + colour, OutcomeText(success)),
-                        UiNode.T("rs-p", CardsLine(g.MissionNum, rec))),
+                        B("ui-minis", null, cards.ToArray()),
+                        Ic(success ? "check" : "x", "ui-seal " + colour),
+                        UiNode.T("ui-big " + colour, OutcomeText(success)),
+                        UiNode.T("ui-p", CardsLine(g.MissionNum, rec))),
                     Seen(), Confirm(),
                 };
             }
@@ -966,42 +966,42 @@ namespace MG.Server.GameFlows
             protected virtual List<UiNode?> Over()
             {
                 bool spies = g.Attr("winnerRole") == "spy";
-                string colour = spies ? "rs-red" : "rs-teal";
+                string colour = spies ? "ui-red" : "ui-teal";
                 string reason = !spies ? L("3 missions completed", "Выполнено миссий: 3", "3 משימות הצליחו")
                     : g.Attr("winReason") == "rejects" ? L("5 teams rejected", "Отклонено команд: 5", "5 צוותים נדחו")
                     : L("3 missions sabotaged", "Сорвано миссий: 3", "3 משימות סוכלו");
 
-                var dossier = B("rs-dossier", null, Rule(L("Final dossier", "Итоговое досье", "התיק הסופי")));
+                var dossier = B("ui-dossier", null, Rule(L("Final dossier", "Итоговое досье", "התיק הסופי")));
                 foreach (var id in occ)
                 {
                     bool spy = g.IsSpy(id);
-                    dossier.Add(B("rs-file", null,
-                        Ic(spy ? "spy" : "res", spy ? "rs-red" : "rs-teal"),
-                        UiNode.T("rs-seat-n", g.Name(id)),
-                        id == me ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
-                        UiNode.T("rs-side " + (spy ? "rs-red" : "rs-teal"), spy ? L("Spy", "Шпион", "מרגל") : L("Loyal", "Верный", "נאמן"))));
+                    dossier.Add(B("ui-file", null,
+                        Ic(spy ? "spy" : "res", spy ? "ui-red" : "ui-teal"),
+                        UiNode.T("ui-seat-n", g.Name(id)),
+                        id == me ? UiNode.T("ui-tag dim", L("You", "Вы", "אתה")) : null,
+                        UiNode.T("ui-side " + (spy ? "ui-red" : "ui-teal"), spy ? L("Spy", "Шпион", "מרגל") : L("Loyal", "Верный", "נאמן"))));
                 }
                 var results = g.Results;
-                var minis = B("rs-minis");
+                var minis = B("ui-minis");
                 for (int m = 1; m <= 5; m++)
-                    minis.Add(m > results.Count ? B("rs-mini none", m.ToString())
-                        : B("rs-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
+                    minis.Add(m > results.Count ? B("ui-mini none", m.ToString())
+                        : B("ui-mini " + (results[m - 1] == "S" ? "yes" : "no"), null, Ic(results[m - 1] == "S" ? "check" : "x")).Toggles("m" + m));
                 dossier.Add(Rule(Tx("missions")), minis);
                 if (results.Count > 0)
-                    dossier.Add(UiNode.T("rs-hint", Tx("tapHint2")));
+                    dossier.Add(UiNode.T("ui-hint", Tx("tapHint2")));
 
                 return new List<UiNode?>
                 {
                     Top(false),
-                    B("rs-center", null,
-                        Ic(spies ? "spy" : "res", "rs-seal " + colour),
+                    B("ui-center", null,
+                        Ic(spies ? "spy" : "res", "ui-seal " + colour),
                         Label(reason),
-                        UiNode.T("rs-big " + colour, spies ? L("Spies win", "Шпионы побеждают", "המרגלים מנצחים") : L("The Resistance wins", "Сопротивление побеждает", "המחתרת מנצחת")),
+                        UiNode.T("ui-big " + colour, spies ? L("Spies win", "Шпионы побеждают", "המרגלים מנצחים") : L("The Resistance wins", "Сопротивление побеждает", "המחתרת מנצחת")),
                         dossier,
-                        B("rs-stack", null,
-                            HasRecord ? Btn("rs-btn narrow", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות"), null).Toggles("log") : null,
-                            host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
-                            Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                        B("ui-stack", null,
+                            HasRecord ? Btn("ui-btn narrow", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות"), null).Toggles("log") : null,
+                            host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                            Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
                 };
             }
 
@@ -1017,34 +1017,34 @@ namespace MG.Server.GameFlows
                     foreach (var p in rec.proposals)
                         cols.Add((m, ++k, p, !p.approved ? "rej" : m <= g.Results.Count ? (rec.success ? "ok" : "bad") : "go"));
                 }
-                var head = B("rs-log-row", null, B("rs-log-n"));
-                foreach (var c in cols) head.Add(UiNode.T("rs-log-h " + c.state, $"{Tx("trackLetter")}{c.m}.{c.k}"));
-                var grid = B("rs-log", null, head);
+                var head = B("ui-log-row", null, B("ui-log-n"));
+                foreach (var c in cols) head.Add(UiNode.T("ui-log-h " + c.state, $"{Tx("trackLetter")}{c.m}.{c.k}"));
+                var grid = B("ui-log", null, head);
                 foreach (var id in occ)
                 {
-                    var row = B("rs-log-row", null, UiNode.T("rs-log-n", g.Name(id)));
+                    var row = B("ui-log-row", null, UiNode.T("ui-log-n", g.Name(id)));
                     foreach (var c in cols)
                     {
                         var v = c.p.votes.FirstOrDefault(x => x.id == id);
-                        row.Add(B("rs-log-c" + (c.p.leader == id ? " lead" : "") + (c.p.team.Contains(id) ? " on" : "") + (v.id == null ? "" : v.yes ? " yes" : " no"),
+                        row.Add(B("ui-log-c" + (c.p.leader == id ? " lead" : "") + (c.p.team.Contains(id) ? " on" : "") + (v.id == null ? "" : v.yes ? " yes" : " no"),
                             null, v.id == null ? null : Ic(v.yes ? "check" : "x")));
                     }
                     grid.Add(row);
                 }
-                UiNode Key(UiNode swatch, string text) => B("rs-log-k", null, swatch, UiNode.T("", text));
-                return B("rs-pop", null, B("rs-sheet", null,
+                UiNode Key(UiNode swatch, string text) => B("ui-log-k", null, swatch, UiNode.T("", text));
+                return B("ui-pop", null, B("ui-sheet", null,
                     Close("log"),
                     Label(L("The record", "Протокол", "הפרוטוקול")),
-                    UiNode.T("rs-h1", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות")),
-                    B("rs-log-wrap", null, grid),
-                    B("rs-log-key", null,
-                        Key(B("rs-log-c lead"), L("led the team", "лидер", "הוביל את הצוות")),
-                        Key(B("rs-log-c on"), L("on the team", "в команде", "בצוות")),
-                        Key(B("rs-log-c yes", null, Ic("check")), L("approved", "за", "בעד")),
-                        Key(B("rs-log-c no", null, Ic("x")), L("rejected", "против", "נגד")),
-                        Key(UiNode.T("rs-log-h ok", "1.2"), L("succeeded", "успех", "הצליחה")),
-                        Key(UiNode.T("rs-log-h bad", "1.2"), L("failed", "провал", "נכשלה")),
-                        Key(UiNode.T("rs-log-h rej", "1.2"), L("team turned down", "команда отклонена", "הצוות נדחה"))))).SetId("log");
+                    UiNode.T("ui-h1", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות")),
+                    B("ui-log-wrap", null, grid),
+                    B("ui-log-key", null,
+                        Key(B("ui-log-c lead"), L("led the team", "лидер", "הוביל את הצוות")),
+                        Key(B("ui-log-c on"), L("on the team", "в команде", "בצוות")),
+                        Key(B("ui-log-c yes", null, Ic("check")), L("approved", "за", "בעד")),
+                        Key(B("ui-log-c no", null, Ic("x")), L("rejected", "против", "נגד")),
+                        Key(UiNode.T("ui-log-h ok", "1.2"), L("succeeded", "успех", "הצליחה")),
+                        Key(UiNode.T("ui-log-h bad", "1.2"), L("failed", "провал", "נכשלה")),
+                        Key(UiNode.T("ui-log-h rej", "1.2"), L("team turned down", "команда отклонена", "הצוות נדחה"))))).SetId("log");
             }
 
             // One finished mission: who led, who went, how everyone voted, and the teams that
@@ -1052,11 +1052,11 @@ namespace MG.Server.GameFlows
             protected virtual UiNode MissionRecord(int m)
             {
                 var rec = g.MissionRec(m);
-                var sheet = B("rs-sheet", null,
+                var sheet = B("ui-sheet", null,
                     Close("m" + m),
                     Label(MissionName(m)),
-                    B("rs-h1 " + (rec.success ? "rs-teal" : "rs-red"), null, Ic(rec.success ? "check" : "x"), UiNode.T("", OutcomeText(rec.success))),
-                    UiNode.T("rs-p", CardsLine(m, rec)));
+                    B("ui-h1 " + (rec.success ? "ui-teal" : "ui-red"), null, Ic(rec.success ? "check" : "x"), UiNode.T("", OutcomeText(rec.success))),
+                    UiNode.T("ui-p", CardsLine(m, rec)));
 
                 var final = rec.proposals.LastOrDefault(p => p.approved);
                 if (final != null)
@@ -1066,7 +1066,7 @@ namespace MG.Server.GameFlows
                     foreach (var id in final.team) sheet.Add(Line(id));
                     sheet.Add(Rule(L("The vote", "Голосование", "ההצבעה")));
                     foreach (var v in final.votes)
-                        sheet.Add(Line(v.id, false, Mark(v.yes), UiNode.T("rs-side " + (v.yes ? "rs-teal" : "rs-red"),
+                        sheet.Add(Line(v.id, false, Mark(v.yes), UiNode.T("ui-side " + (v.yes ? "ui-teal" : "ui-red"),
                             v.yes ? L("Approve", "За", "בעד") : L("Reject", "Против", "נגד"))));
                 }
                 var earlier = rec.proposals.Where(p => !p.approved).ToList();
@@ -1074,35 +1074,35 @@ namespace MG.Server.GameFlows
                 {
                     sheet.Add(Rule(L("Earlier proposals this round", "Отклонённые предложения этого раунда", "הצעות קודמות בסבב הזה")));
                     foreach (var p in earlier)
-                        sheet.Add(B("rs-old", null,
-                            B("rs-line", null, Ic("crown", "rs-amber"), UiNode.T("rs-seat-n", g.Name(p.leader)),
-                                B("rs-side rs-red rs-row", null, UiNode.T("", L("Rejected", "Отклонено", "נדחה")), UiNode.T("rs-num", $"{p.yes}–{p.no}"))),
-                            UiNode.T("rs-t", string.Join(", ", p.team.Select(g.Name)))));
+                        sheet.Add(B("ui-old", null,
+                            B("ui-line", null, Ic("crown", "ui-amber"), UiNode.T("ui-seat-n", g.Name(p.leader)),
+                                B("ui-side ui-red ui-row", null, UiNode.T("", L("Rejected", "Отклонено", "נדחה")), UiNode.T("ui-num", $"{p.yes}–{p.no}"))),
+                            UiNode.T("ui-t", string.Join(", ", p.team.Select(g.Name)))));
                 }
-                return B("rs-pop", null, sheet).SetId("m" + m);
+                return B("ui-pop", null, sheet).SetId("m" + m);
             }
 
             protected virtual UiNode Rules()
             {
                 UiNode Side(string icon, string colour, string name, string text)
-                    => B("rs-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "rs-side-n" }, UiNode.T("rs-t", text));
+                    => B("ui-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "ui-side-n" }, UiNode.T("ui-t", text));
                 UiNode Step(int i, string name, string text)
-                    => B("rs-step", null, UiNode.T("rs-step-n", i.ToString()), B("", null, UiNode.T("rs-step-h", name), UiNode.T("rs-t", text)));
+                    => B("ui-step", null, UiNode.T("ui-step-n", i.ToString()), B("", null, UiNode.T("ui-step-h", name), UiNode.T("ui-t", text)));
 
-                return B("rs-pop", null, B("rs-sheet", null,
+                return B("ui-pop", null, B("ui-sheet", null,
                     Close("info"),
                     Label(L("How to play", "Как играть", "איך משחקים")),
-                    UiNode.T("rs-h1", L("The Resistance", "Сопротивление", "המחתרת")),
-                    UiNode.T("rs-t rs-mute", L(
+                    UiNode.T("ui-h1", L("The Resistance", "Сопротивление", "המחתרת")),
+                    UiNode.T("ui-t ui-mute", L(
                         "A game of trust and betrayal with secret roles, for 5 to 10 players. The Resistance runs missions; the spies sabotage them from within. Talk, watch how people vote, and trust no one too easily.",
                         "Игра о доверии и предательстве с тайными ролями для 5–10 игроков. Сопротивление выполняет миссии, а шпионы срывают их изнутри. Обсуждайте, следите за голосами и не доверяйте слишком легко.",
                         "משחק של אמון ובגידה עם תפקידים סודיים, ל-5 עד 10 שחקנים. חברי המחתרת מבצעים משימות, והמרגלים מחבלים בהן מבפנים. דברו, שימו לב להצבעות ואל תסמכו על אף אחד מהר מדי.")),
-                    B("rs-sides", null,
-                        Side("res", "rs-teal", L("The Resistance", "Сопротивление", "המחתרת"), L(
+                    B("ui-sides", null,
+                        Side("res", "ui-teal", L("The Resistance", "Сопротивление", "המחתרת"), L(
                             "The loyal majority. They win by completing 3 of the 5 missions. A loyal player knows only their own side.",
                             "Верное большинство. Побеждают, выполнив 3 из 5 миссий. Верный игрок знает только свою сторону.",
                             "הרוב הנאמן. מנצחים כשמשלימים 3 מתוך 5 משימות. שחקן נאמן יודע רק באיזה צד הוא עצמו.")),
-                        Side("spy", "rs-red", L("The spies", "Шпионы", "המרגלים"), L(
+                        Side("spy", "ui-red", L("The spies", "Шпионы", "המרגלים"), L(
                             "The hidden minority. They win by sabotaging 3 missions, or when 5 teams in a row are rejected. Spies know each other.",
                             "Скрытое меньшинство. Побеждают, сорвав 3 миссии, или если 5 команд подряд отклонены. Шпионы знают друг друга.",
                             "המיעוט הסמוי. מנצחים כשמכשילים 3 משימות, או כש-5 צוותים ברצף נדחים. המרגלים מכירים זה את זה."))),

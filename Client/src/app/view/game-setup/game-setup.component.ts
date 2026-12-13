@@ -11,6 +11,8 @@ import {PlayerData} from '../../entities/player.data';
 import {UnsubscriberService} from '../../services/unsubscriber.service';
 import {ThumbService} from '../../bl/thumb.service';
 import {GAMES_BASE} from '../../bl/mg.three';
+import {I18nService} from '../../bl/i18n.service';
+import {botLook} from '../../bl/look';
 
 @Component({
     selector: 'app-game-setup',
@@ -18,8 +20,7 @@ import {GAMES_BASE} from '../../bl/mg.three';
     styleUrls: ['./game-setup.component.scss'],
     providers: [UnsubscriberService],
     changeDetection: ChangeDetectionStrategy.Eager,
-    host: {dir: 'ltr'},   // the waiting room of a 3D game: English only, like the game
-    standalone: false
+      standalone: false
 })
 export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, OnChanges {
 
@@ -91,20 +92,25 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
 
   // ---- how the waiting room reads ----
   inviting = false;   // the invite sheet is open
+  botLook = botLook;
   get title(): string { return this.gameData?.name || ''; }
   get missing(): number { return Math.max(0, this.minPlayers - this.occupiedSeats); }
   get statusLine(): string {
-    if (this.canOpen) return this.isStarted ? 'The game is on. Open it to play or to watch.' : 'This game has finished.';
-    const taken = `${this.occupiedSeats} of ${this.gameData?.players?.length || 0} seats taken`;
-    return this.seatsReady ? taken + ' · ready to start' : taken + ` · ${this.minPlayers} needed to start`;
+    if (this.canOpen) return this.i18n.t(this.isStarted ? 'room.playing' : 'room.finished');
+    const taken = this.i18n.t('room.taken', [this.occupiedSeats, this.gameData?.players?.length || 0]);
+    return taken + ' · ' + (this.seatsReady ? this.i18n.t('room.ready') : this.i18n.t('room.need', [this.minPlayers]));
+  }
+  /** Whoever made the table, when they sit at it: the only one who adds bots and starts. */
+  get hostName(): string {
+    return (this.gameData?.players || []).find(p => !!p.user?.id && p.user?.id === this.gameData?.creatorId)?.user?.name || '';
   }
   isMine(p: PlayerData): boolean { return !!p.user?.id && p.user?.id === this.user?.id; }
-  who(p: PlayerData): string { return p.user?.name || p.name || 'Bot'; }
+  who(p: PlayerData): string { return p.user?.name || p.name || this.i18n.t('room.bot'); }
   /** The seat's own name: the hero, the colour ("White"), or its number. */
   seatName(p: PlayerData): string {
     const s = p.attributes?.['hero'] || p.attributes?.['type'];
-    if (s === 'dm') return 'Dungeon Master';
-    return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Seat ' + ((this.gameData?.players || []).indexOf(p) + 1);
+    if (s === 'dm') return this.i18n.t('room.dm');
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : this.i18n.t('room.seat', [(this.gameData?.players || []).indexOf(p) + 1]);
   }
   initials(name: string): string {
     const w = name.trim().split(/[\s_]+/).filter(x => x);
@@ -123,6 +129,7 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
   heroThumbs: {[id: string]: string} = {};
 
   constructor(public signalRService: SignalrService,
+              public i18n: I18nService,
               private router: Router,
               private zone: NgZone,
               private unsubscriberService: UnsubscriberService,

@@ -84,6 +84,9 @@ export class Game2dComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The game's stylesheet has arrived: until then the screen stays hidden (no unstyled flash). */
+  cssReady = false;
+
   /** The invite sheet (a link and a QR code to this table) is open. */
   inviting = false;
 
@@ -93,10 +96,12 @@ export class Game2dComponent implements OnInit, OnDestroy {
   private show(game: GameData) {
     this.game = game;
     this.voiceInScreen = JSON.stringify(game.screen || []).includes('"type":"voice"');
+    if (!game.css) this.cssReady = true;
     if (game.css && !this.cssLink) {
       this.cssLink = document.createElement('link');
       this.cssLink.rel = 'stylesheet';
       this.cssLink.href = GAMES_BASE + game.css;
+      this.cssLink.onload = this.cssLink.onerror = () => this.zone.run(() => this.cssReady = true);
       document.head.appendChild(this.cssLink);
     }
   }

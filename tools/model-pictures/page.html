@@ -21,6 +21,27 @@ try {
   const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(3, 6, 5); scene.add(sun);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const drawn = {};
+  const face = (await (await fetch('/mode')).text()) === 'face';
+  // painted white and matt, as the 3D view does before it tints a model
+  const paintWhite = (holder, plain) => holder.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = (Array.isArray(o.material) ? o.material : [o.material]).map(m => {
+      const c = m.clone();
+      if (c.color) c.color.setHex(0xffffff);
+      if (plain) c.map = null;   // the face: white all over, no texture
+      if ('metalness' in c) c.metalness = 0;
+      if ('roughness' in c) c.roughness = 0.9;
+      c.metalnessMap = null; c.roughnessMap = null;
+      c.needsUpdate = true;
+      return c;
+    });
+    if (o.material.length === 1) o.material = o.material[0];
+  });
+  const save = async (camera, file) => {
+    renderer.render(scene, camera);
+    const blob = await new Promise(done => renderer.domElement.toBlob(done, 'image/webp', 0.92));
+    await post('/save?path=' + encodeURIComponent(file), blob);
+  };
 
   for (const model of await (await fetch('/list')).json()) {
     const root = (await loader.loadAsync('/games/' + model)).scene;
@@ -34,6 +55,31 @@ try {
     holder.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(holder), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
     const flat = size.y < FLAT_BELOW;
+
+    if (face) {
+      // the head: the top-front corner of the model's box (its top half, its front half), seen three-quarters from the front
+      paintWhite(holder, true);
+      const a = 35 * Math.PI / 180, up = 12 * Math.PI / 180;
+      const dir = new THREE.Vector3(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up));
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
+      cam.position.copy(centre).addScaledVector(dir, 20);
+      cam.lookAt(centre);
+      cam.updateMatrixWorld(true);
+      let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
+      for (const x of [box.min.x, box.max.x]) for (const y of [box.max.y - size.y * 0.5, box.max.y]) for (const z of [centre.z, box.max.z + size.z * 0.08]) {
+        const p = new THREE.Vector3(x, y, z).applyMatrix4(cam.matrixWorldInverse);
+        l = Math.min(l, p.x); r = Math.max(r, p.x); b = Math.min(b, p.y); t = Math.max(t, p.y);
+      }
+      const side = Math.max(r - l, t - b) * 1.18, cx = (l + r) / 2, cy = (b + t) / 2;
+      cam.left = cx - side / 2; cam.right = cx + side / 2; cam.top = cy + side / 2; cam.bottom = cy - side / 2;
+      cam.updateProjectionMatrix();
+      renderer.setSize(256, 256, false);
+      const file = model.replace(/\.[^.]+$/, '') + '.face.webp';
+      await save(cam, file);
+      drawn[model] = { face: file };
+      scene.remove(holder);
+      continue;
+    }
 
     // an orthographic camera that looks at the model and takes in exactly its box
     const e = ELEVATION * Math.PI / 180;
@@ -56,26 +102,9 @@ try {
     renderer.setSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), false);
 
     const base = model.replace(/\.[^.]+$/, '');
-    const shoot = async file => {
-      renderer.render(scene, camera);
-      const blob = await new Promise(done => renderer.domElement.toBlob(done, 'image/webp', 0.92));
-      await post('/save?path=' + encodeURIComponent(file), blob);
-    };
-    await shoot(base + '.pic.webp');
-    // painted white and matt, as the 3D view does before it tints a model
-    holder.traverse(o => {
-      if (!o.isMesh) return;
-      o.material = (Array.isArray(o.material) ? o.material : [o.material]).map(m => {
-        const c = m.clone();
-        if (c.color) c.color.setHex(0xffffff);
-        if ('metalness' in c) c.metalness = 0;
-        if ('roughness' in c) c.roughness = 0.9;
-        c.metalnessMap = null; c.roughnessMap = null;
-        return c;
-      });
-      if (o.material.length === 1) o.material = o.material[0];
-    });
-    await shoot(base + '.clay.webp');
+    await save(camera, base + '.pic.webp');
+    paintWhite(holder);
+    await save(camera, base + '.clay.webp');
     scene.remove(holder);
     // w, h: the picture's size with the model's footprint as 1; ax, ay: where the model's origin is in it, from the left and from the top
     drawn[model] = { pic: base + '.pic.webp', clay: base + '.clay.webp', w: round(w), h: round(h), ax: round((origin.x - l) / w), ay: round((t - origin.y) / h), flat };

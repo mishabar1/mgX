@@ -60,11 +60,11 @@ namespace MG.Server.GameFlows
             return b;
         }
         protected static UiNode Ic(string name, string cls = "") => UiNode.Box(("ic ic-" + name + " " + cls).Trim());
-        protected static UiNode Label(string text) => UiNode.T("rs-label", text);
-        protected static UiNode Rule(string text) => B("rs-rule", null, Label(text));
+        protected static UiNode Label(string text) => UiNode.T("ui-label", text);
+        protected static UiNode Rule(string text) => B("ui-rule", null, Label(text));
         protected static UiNode Btn(string cls, string text, string? action, Dictionary<string, string>? args = null, bool disabled = false)
             => new UiNode { Type = "button", Class = cls, Text = text, Action = action, Args = args, Disabled = disabled };
-        protected static UiNode Mark(bool yes) => B("rs-b mark " + (yes ? "yes" : "no"), null, Ic(yes ? "check" : "x"));
+        protected static UiNode Mark(bool yes) => B("ui-b mark " + (yes ? "yes" : "no"), null, Ic(yes ? "check" : "x"));
         protected static string Pct(double v) => v.ToString("0.#", CultureInfo.InvariantCulture) + "%";
 
         protected static string Initials(string name)
@@ -76,41 +76,51 @@ namespace MG.Server.GameFlows
             return s.ToUpperInvariant();
         }
 
-        // The tile that stands for a player: initials on that seat's own colour.
+        // The tile that stands for a player: initials on that seat's own colour; a bot's is the animal of
+        // its name in the colour of its name (the seat's "look": "<animal>|<hex>").
+        protected static UiNode AvTile(PlayerData? p, string initials, string hue)
+        {
+            var look = (p?.Attributes?.GetValueOrDefault("look") ?? "").Split('|');
+            return look.Length == 2
+                ? B("ui-av animal", null, B("ui-pic", null, B(""))).Var("pic", $"url(/heads/animals/{look[0]}.face.webp)").Var("c", look[1])
+                : B("ui-av", initials).Var("h", hue);
+        }
+
         protected virtual UiNode Av(string id, bool crown = false, UiNode? mark = null)
         {
             int i = Math.Max(0, occ.IndexOf(id));
-            var av = B("rs-av", Initials(Name(id))).Var("h", ((i * 360 / Math.Max(1, n)) + 24).ToString());
-            if (crown) av.Add(B("rs-b crown", null, Ic("crown")));
-            if (IsBot(id)) av.Add(B("rs-b bot", null, Ic("bot")));
+            var seat = flow.GameData.Players.FirstOrDefault(p => p.Id == id);
+            var av = AvTile(seat, Initials(Name(id)), ((i * 360 / Math.Max(1, n)) + 24).ToString());
+            if (crown) av.Add(B("ui-b crown", null, Ic("crown")));
+            if (IsBot(id) && !av.Class!.Contains("animal")) av.Add(B("ui-b bot", null, Ic("bot")));
             if (mark != null) av.Add(mark);
             return av;
         }
 
         protected UiNode Player(string id, string cls = "", bool crown = false, UiNode? mark = null, string? action = null, Dictionary<string, string>? args = null)
         {
-            var p = action == null ? B("rs-pl") : Btn("rs-pl", "", action, args ?? new() { { "seat", id } });
+            var p = action == null ? B("ui-pl") : Btn("ui-pl", "", action, args ?? new() { { "seat", id } });
             p.Text = null;
-            p.Class = string.Join(" ", new[] { "rs-pl", id == me ? "me" : "", TileClass(id), cls }.Where(x => x != ""));
-            return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", Name(id)));
+            p.Class = string.Join(" ", new[] { "ui-pl", id == me ? "me" : "", TileClass(id), cls }.Where(x => x != ""));
+            return p.Add(Av(id, crown, mark), UiNode.T("ui-pl-n", Name(id)));
         }
 
         /// <summary>The way back to the games list: a button of the top line, on every screen.</summary>
         protected static UiNode Back()
         {
-            var back = Btn("rs-ibtn rs-backbtn", "", "@back");
+            var back = Btn("ui-ibtn ui-backbtn", "", "@back");
             back.Text = null;
             return back.Add(Ic("back"));
         }
 
-        protected UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
+        protected UiNode Voice() => B("ui-voice", null, new UiNode { Type = "voice" });
 
         /// <summary>The "what now" line: what this player can do now, and what moves the game on.</summary>
         protected UiNode NowLine(string now, string? next)
-            => B("rs-now", null, UiNode.T("rs-now-do", now), next == null ? null : UiNode.T("rs-now-next", next));
+            => B("ui-now", null, UiNode.T("ui-now-do", now), next == null ? null : UiNode.T("ui-now-next", next));
 
         protected UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
-            => B("rs-chips", null, ids.Select(id => (UiNode?)UiNode.T("rs-chip" + (on(id) ? " on" : ""), Name(id))).ToArray());
+            => B("ui-chips", null, ids.Select(id => (UiNode?)UiNode.T("ui-chip" + (on(id) ? " on" : ""), Name(id))).ToArray());
 
         // ---- before the game ----
         protected virtual List<UiNode?> WaitingRoom()
@@ -120,20 +130,20 @@ namespace MG.Server.GameFlows
             bool iSit = userId != null && seated.Any(p => p.User?.Id == userId);
             Dictionary<string, string> Seat(PlayerData p) => new() { { "seat", p.Id } };
 
-            var list = B("rs-list");
+            var list = B("ui-list");
             for (int i = 0; i < seated.Count; i++)
             {
                 var p = seated[i];
                 bool mine = userId != null && p.User?.Id == userId, bot = p.Type == PlayerTypeEnum.AI;
                 bool isHost = p.User?.Id != null && p.User.Id == flow.GameData.CreatorId;
-                var av = B("rs-av", Initials(BaseGameFlow.PlayerDisplayName(p))).Var("h", ((i * 360 / Math.Max(1, seated.Count)) + 24).ToString());
-                var row = B("rs-seat", null, av, UiNode.T("rs-seat-n", BaseGameFlow.PlayerDisplayName(p)),
-                    mine ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
-                    B("rs-grow"),
-                    UiNode.T("rs-tag", isHost ? L("Host", "Ведущий", "מארח") : bot ? L("Bot", "Бот", "בוט") : L("Ready", "Готов", "מוכן")));
+                var av = AvTile(p, Initials(BaseGameFlow.PlayerDisplayName(p)), ((i * 360 / Math.Max(1, seated.Count)) + 24).ToString());
+                var row = B("ui-seat", null, av, UiNode.T("ui-seat-n", BaseGameFlow.PlayerDisplayName(p)),
+                    mine ? UiNode.T("ui-tag dim", L("You", "Вы", "אתה")) : null,
+                    B("ui-grow"),
+                    UiNode.T("ui-tag", isHost ? L("Host", "Ведущий", "מארח") : bot ? L("Bot", "Бот", "בוט") : L("Ready", "Готов", "מוכן")));
                 if ((host && !mine) || (mine && !host))
                 {
-                    var x = Btn("rs-x", "", "@leave", Seat(p));
+                    var x = Btn("ui-x", "", "@leave", Seat(p));
                     x.Text = null;
                     row.Add(x.Add(Ic("close")));
                 }
@@ -141,58 +151,62 @@ namespace MG.Server.GameFlows
             }
             // while a seat is free: a link to this table and its QR code, for the people around you
             if (free != null && userId != null)
-                list.Add(Btn("rs-invite", L("Invite friends", "Пригласить друзей", "הזמינו חברים"), "@invite").Add(Ic("invite")));
+                list.Add(Btn("ui-invite", L("Invite friends", "Пригласить друзей", "הזמינו חברים"), "@invite").Add(Ic("invite")));
 
             var s = new List<UiNode?>
             {
                 Top(false),
                 Label(L("Waiting room", "Комната ожидания", "חדר המתנה")),
-                UiNode.T("rs-h1", Tx("lobbyTitle")),
-                UiNode.T("rs-p", L($"Players: {seated.Count} · {flow.MinPlayers}–{flow.GameData.Players.Count} to start",
+                UiNode.T("ui-h1", Tx("lobbyTitle")),
+                UiNode.T("ui-p", L($"Players: {seated.Count} · {flow.MinPlayers}–{flow.GameData.Players.Count} to start",
                                    $"Игроков: {seated.Count} · для начала нужно {flow.MinPlayers}–{flow.GameData.Players.Count}",
                                    $"שחקנים: {seated.Count} · צריך {flow.MinPlayers} עד {flow.GameData.Players.Count} כדי להתחיל")),
-                list, LobbyOptions(), B("rs-grow"),
+                list, LobbyOptions(), B("ui-grow"),
             };
 
             if (host)
             {
                 bool voice = flow.GameData.Attributes.ContainsKey("allowVoice");
-                var mic = Btn("rs-tool" + (voice ? " on" : ""), voice ? L("Voice chat: on", "Голосовой чат: включён", "שיחה קולית: פועלת")
+                var mic = Btn("ui-tool" + (voice ? " on" : ""), voice ? L("Voice chat: on", "Голосовой чат: включён", "שיחה קולית: פועלת")
                                                                      : L("Voice chat: off", "Голосовой чат: выключен", "שיחה קולית: כבויה"),
                               "@voice", new() { { "on", voice ? "0" : "1" } }).Add(Ic("mic"));
-                var bot = free == null ? null : Btn("rs-tool", L("Add a bot", "Добавить бота", "הוסף בוט"), "@ai", Seat(free)).Add(Ic("bot"));
-                s.Add(B("rs-tools", null, mic, bot));
+                var bot = free == null ? null : Btn("ui-tool", L("Add a bot", "Добавить бота", "הוסף בוט"), "@ai", Seat(free)).Add(Ic("bot"));
+                s.Add(B("ui-tools", null, mic, bot));
                 int missing = flow.MinPlayers - seated.Count;
                 string? wait = missing > 0 ? L($"{missing} more to start", $"Нужно ещё: {missing}", $"חסרים עוד {missing}") : StartBlocker(seated.Count);
                 s.Add(wait == null
-                    ? Btn("rs-btn primary", Tx("begin"), "@start")
-                    : Btn("rs-btn primary", wait, null, null, true));
+                    ? Btn("ui-btn primary", Tx("begin"), "@start")
+                    : Btn("ui-btn primary", wait, null, null, true));
             }
             else
             {
                 if (!iSit && free != null && userId != null)
-                    s.Add(Btn("rs-btn primary", L("Join", "Присоединиться", "הצטרף"), "@join", Seat(free)));
-                s.Add(B("rs-status", L("Waiting for the host to start.", "Ждём, пока ведущий начнёт.", "ממתינים שהמארח יתחיל.")));
+                    s.Add(Btn("ui-btn primary", L("Join", "Присоединиться", "הצטרף"), "@join", Seat(free)));
+                var hostSeat = flow.GameData.Players.FirstOrDefault(p => p.User?.Id != null && p.User.Id == flow.GameData.CreatorId);
+                string hostName = hostSeat == null ? "" : BaseGameFlow.PlayerDisplayName(hostSeat);
+                s.Add(B("ui-status", hostSeat == null
+                    ? L("Waiting for the host to start the game.", "Ждём, пока ведущий начнёт игру.", "ממתינים שהמארח יתחיל את המשחק.")
+                    : L($"{hostName} is the host: only the host adds bots and starts the game.", $"{hostName} — ведущий: только ведущий добавляет ботов и начинает игру.", $"{hostName} הוא המארח: רק המארח מוסיף בוטים ומתחיל את המשחק.")));
             }
             return s;
         }
 
         /// <summary>The closed side of the role: a warning, and the button that opens the node with that id.</summary>
         protected UiNode Locked(string opens)
-            => B("rs-center rs-locked", null,
+            => B("ui-center ui-locked", null,
                 Label(string.Format(Tx("eyesOnly"), Name(me!))),
-                Ic("lock", "rs-lock"),
-                UiNode.T("rs-h1", Tx("classified")),
-                UiNode.T("rs-p", L("Make sure no one is watching your screen. Reveal your role when you're ready.",
+                Ic("lock", "ui-lock"),
+                UiNode.T("ui-h1", Tx("classified")),
+                UiNode.T("ui-p", L("Make sure no one is watching your screen. Reveal your role when you're ready.",
                                    "Убедитесь, что никто не смотрит на ваш экран. Откройте роль, когда будете готовы.",
                                    "ודא שאף אחד לא מסתכל על המסך שלך. חשוף את התפקיד כשתהיה מוכן.")),
-                Btn("rs-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles(opens));
+                Btn("ui-btn primary narrow", L("Reveal role", "Открыть роль", "חשוף תפקיד"), null).Toggles(opens));
 
         // Everyone around the middle, the viewer at the bottom.
         protected UiNode Ring(Func<string, UiNode> tile, UiNode core)
         {
             int k = me != null ? occ.IndexOf(me) : 0;
-            var ring = B("rs-ring n" + n);
+            var ring = B("ui-ring n" + n);
             for (int i = 0; i < n; i++)
             {
                 double a = (180 + (i - k) * 360.0 / n) * Math.PI / 180;
@@ -204,7 +218,7 @@ namespace MG.Server.GameFlows
         protected static UiNode Tile(string kind, string icon, string text, string action, string key, string value,
                                    bool selected, bool dim, bool disabled = false)
         {
-            var t = Btn("rs-tile " + kind + (selected ? " sel" : "") + (dim ? " dim" : ""), text, action, new() { { key, value } }, disabled);
+            var t = Btn("ui-tile " + kind + (selected ? " sel" : "") + (dim ? " dim" : ""), text, action, new() { { key, value } }, disabled);
             t.Children = new List<UiNode> { Ic(icon) };
             return t;
         }
@@ -212,13 +226,13 @@ namespace MG.Server.GameFlows
         // ---- sheets over the screen (opened by a Toggle node; the server is not told) ----
         protected UiNode Close(string id)
         {
-            var x = Btn("rs-close", "", null).Toggles(id);
+            var x = Btn("ui-close", "", null).Toggles(id);
             x.Text = null;
             return x.Add(Ic("close"));
         }
 
         protected UiNode Line(string id, bool crown = false, UiNode? mark = null, UiNode? side = null)
-            => B("rs-line", null, Av(id, false, mark), crown ? Ic("crown", "rs-amber") : null, UiNode.T("rs-seat-n", Name(id)), side);
+            => B("ui-line", null, Av(id, false, mark), crown ? Ic("crown", "ui-amber") : null, UiNode.T("ui-seat-n", Name(id)), side);
 
     }
 }

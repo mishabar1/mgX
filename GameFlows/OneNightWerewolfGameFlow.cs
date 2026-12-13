@@ -782,13 +782,13 @@ namespace MG.Server.GameFlows
                 TANNER             => L("On his own", "Сам по себе", "לבדו"),
                 _                  => L("Village team", "Команда деревни", "קבוצת הכפר"),
             };
-            private static string Colour(string role) => role switch { WEREWOLF or MINION => "rs-red", TANNER => "rs-amber", _ => "rs-teal" };
+            private static string Colour(string role) => role switch { WEREWOLF or MINION => "ui-red", TANNER => "ui-amber", _ => "ui-teal" };
             private static UiNode Card(string role) => UiNode.Img("ww-card", Art + role + ".webp");
             private static UiNode Token(string role) => UiNode.Img("ww-token", Art + "token_" + role + ".webp");
 
             /// <summary>The cards of a game, each once, with how many of it there are.</summary>
             private UiNode Cards(List<string> deck, string label)
-                => B("ww-roles", null, Label(label), B("rs-row", null, WakeOrder.Where(deck.Contains).Select(r =>
+                => B("ww-roles", null, Label(label), B("ui-row", null, WakeOrder.Where(deck.Contains).Select(r =>
                 {
                     int c = deck.Count(x => x == r);
                     return (UiNode?)B("ww-role", null, Token(r), UiNode.T("ww-role-n", RoleName(r) + (c > 1 ? " ×" + c : "")));
@@ -870,23 +870,23 @@ namespace MG.Server.GameFlows
                 };
 
                 body.Add(Voice());   // the voice controls: at the bottom of every screen
-                var frame = B("rs-frame" + tint, null, body.ToArray());
+                var frame = B("ui-frame" + tint, null, body.ToArray());
                 frame.Add(Rules());
                 if (RoleSeen)   // the player's own card again: a sheet only they can open, and it opens locked, like at the start
-                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, Close("mine"),
-                        B("rs-secret", null, Locked("mine.role"), B("rs-center rs-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
+                    frame.Add(B("ui-pop", null, B("ui-sheet ui-mine", null, Close("mine"),
+                        B("ui-secret", null, Locked("mine.role"), B("ui-center ui-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
                 bool day = started && !g.Over && g.Phase is "day" or "vote";
-                return new List<UiNode> { B("rs ww" + (day ? " day" : ""), null, frame) };
+                return new List<UiNode> { B("ui ww" + (day ? " day" : ""), null, frame) };
             }
 
             // The line at the top: the time of day, the player's own card, the rules.
             protected override UiNode Top(bool score = true)
             {
-                var top = B("rs-top", null, Back());
+                var top = B("ui-top", null, Back());
                 if (score)
                 {
                     bool day = g.Phase is "day" or "vote";
-                    top.Add(B("rs-score", null, Ic(day ? "sun" : "moon", day ? "rs-amber" : "ww-moon"), UiNode.T("", g.Phase switch
+                    top.Add(B("ui-score", null, Ic(day ? "sun" : "moon", day ? "ui-amber" : "ww-moon"), UiNode.T("", g.Phase switch
                     {
                         "reveal" => L("Dusk", "Вечер", "ערב"),
                         "night"  => L("Night", "Ночь", "לילה"),
@@ -896,13 +896,13 @@ namespace MG.Server.GameFlows
                 }
                 if (RoleSeen)
                 {
-                    var mine = Btn("rs-ibtn rs-mybtn", "", null).Toggles("mine");
+                    var mine = Btn("ui-ibtn ui-mybtn", "", null).Toggles("mine");
                     mine.Text = null;
                     top.Add(mine.Add(Ic("id")));
                 }
-                var info = Btn("rs-ibtn", "", null).Toggles("info");
+                var info = Btn("ui-ibtn", "", null).Toggles("info");
                 info.Text = null;
-                return top.Add(info.Add(Ic("info")));
+                return top.Add(info.Add(Ic("help")));
             }
 
             protected override UiNode? LobbyOptions()
@@ -914,9 +914,9 @@ namespace MG.Server.GameFlows
                 => new List<UiNode?>
                 {
                     Top(false),
-                    B("rs-secret", null, Locked("role"),
-                        B("rs-center rs-role", null, RoleFacts().ToArray())
-                            .Add(Btn("rs-btn primary narrow", L("I know my card", "Я запомнил карту", "זכרתי את הקלף"), nameof(OneNightWerewolfGameFlow.Ready)))).SetId("role"),
+                    B("ui-secret", null, Locked("role"),
+                        B("ui-center ui-role", null, RoleFacts().ToArray())
+                            .Add(Btn("ui-btn primary narrow", L("I know my card", "Я запомнил карту", "זכרתי את הקלף"), nameof(OneNightWerewolfGameFlow.Ready)))).SetId("role"),
                 };
 
             /// <summary>What the player is told in secret: the card they were dealt and what the night showed them. On the card screen, and on the "my card" sheet.</summary>
@@ -927,8 +927,8 @@ namespace MG.Server.GameFlows
                 {
                     Card(role),
                     Label(TeamName(role)),
-                    UiNode.T("rs-big " + Colour(role), RoleName(role)),
-                    UiNode.T("rs-p", RoleText(role)),
+                    UiNode.T("ui-big " + Colour(role), RoleName(role)),
+                    UiNode.T("ui-p", RoleText(role)),
                     Facts(me!),
                     UiNode.T("ww-note", L("This is the card you were dealt. If it is swapped in the night, you are on the side of the card that lies in front of you at dawn.",
                                           "Это карта, которую вам сдали. Если ночью её подменят, вы на стороне той карты, что лежит перед вами на рассвете.",
@@ -944,9 +944,9 @@ namespace MG.Server.GameFlows
                 {
                     Top(),
                     Ring(id => Player(id, "", false, g.Attr("ack:" + id) == "1" ? Mark(true) : null),
-                         B("rs-core", null, Ic("moon", "ww-coreic ww-moon"),
-                             UiNode.T("rs-h2", L("Night is coming", "Близится ночь", "הלילה מתקרב")), UiNode.T("rs-num", $"{seen}/{n}"))),
-                    B("rs-status", L("Waiting for everyone to look at their card.", "Ждём, пока все посмотрят свои карты.", "ממתינים שכולם יסתכלו בקלף שלהם.")),
+                         B("ui-core", null, Ic("moon", "ww-coreic ww-moon"),
+                             UiNode.T("ui-h2", L("Night is coming", "Близится ночь", "הלילה מתקרב")), UiNode.T("ui-num", $"{seen}/{n}"))),
+                    B("ui-status", L("Waiting for everyone to look at their card.", "Ждём, пока все посмотрят свои карты.", "ממתינים שכולם יסתכלו בקלף שלהם.")),
                 };
             }
 
@@ -958,10 +958,10 @@ namespace MG.Server.GameFlows
                 var s = new List<UiNode?> { Top() };
                 if (me == null || g.HasActed(me))
                 {
-                    s.Add(B("rs-center", null,
-                        Ic("moon", "rs-seal ww-moon"),
-                        UiNode.T("rs-h1", me == null ? L("Night", "Ночь", "לילה") : L("You are asleep", "Вы спите", "אתה ישן")),
-                        UiNode.T("rs-p", L("Everyone acts in secret. Dawn comes when all are asleep.", "Каждый действует втайне. Рассвет наступит, когда все уснут.", "כל אחד פועל בסתר. השחר יעלה כשכולם יירדמו.")),
+                    s.Add(B("ui-center", null,
+                        Ic("moon", "ui-seal ww-moon"),
+                        UiNode.T("ui-h1", me == null ? L("Night", "Ночь", "לילה") : L("You are asleep", "Вы спите", "אתה ישן")),
+                        UiNode.T("ui-p", L("Everyone acts in secret. Dawn comes when all are asleep.", "Каждый действует втайне. Рассвет наступит, когда все уснут.", "כל אחד פועל בסתר. השחר יעלה כשכולם יירדמו.")),
                         me == null ? null : Facts(me),
                         Label(progress)));
                     return s;
@@ -971,9 +971,9 @@ namespace MG.Server.GameFlows
                 var others = occ.Where(x => x != me).ToList();
                 const string night = nameof(OneNightWerewolfGameFlow.Night);
                 Dictionary<string, string> Act(string act) => new() { { "act", act } };
-                UiNode Sleep(string text, bool primary = false) => Btn("rs-btn" + (primary ? " primary" : ""), text, night, Act("sleep"));
+                UiNode Sleep(string text, bool primary = false) => Btn("ui-btn" + (primary ? " primary" : ""), text, night, Act("sleep"));
                 UiNode People(Func<string, string> act)
-                    => B("rs-voters", null, others.Select(x => (UiNode?)Player(x, "", false, null, night, Act(act(x)))).ToArray());
+                    => B("ui-voters", null, others.Select(x => (UiNode?)Player(x, "", false, null, night, Act(act(x)))).ToArray());
                 UiNode CentreCards(string act)
                     => B("ww-centers", null, Centers.Select(c => (UiNode?)new UiNode { Type = "button", Class = "ww-back", Text = c[1..], Url = Art + "back.webp", Action = night, Args = Act(act + c) }).ToArray());
                 string nothing = L("Nothing more to do tonight.", "Больше этой ночью делать нечего.", "אין עוד מה לעשות הלילה.");
@@ -992,7 +992,7 @@ namespace MG.Server.GameFlows
                         title = L("Look at a player's card", "Посмотрите карту игрока", "הצץ בקלף של שחקן");
                         text = L("Tap a player, or choose two cards in the centre.", "Нажмите на игрока или выберите две карты в центре.", "הקש על שחקן, או בחר שני קלפים במרכז.");
                         choice.Add(People(x => "seerp:" + x));
-                        choice.Add(B("rs-row ww-pairs", null, new[] { "c1,c2", "c1,c3", "c2,c3" }.Select(p => (UiNode?)Btn("ww-opt",
+                        choice.Add(B("ui-row ww-pairs", null, new[] { "c1,c2", "c1,c3", "c2,c3" }.Select(p => (UiNode?)Btn("ww-opt",
                             L($"Centre {p[1]} + {p[4]}", $"Центр {p[1]} + {p[4]}", $"מרכז {p[1]} + {p[4]}"), night, Act("seerc:" + p))).ToArray()));
                         choice.Add(Sleep(L("Look at nothing", "Не смотреть", "לא להציץ")));
                         break;
@@ -1006,11 +1006,11 @@ namespace MG.Server.GameFlows
                         var picks = g.Csv("npick:" + me);
                         title = L("Swap two players' cards", "Поменяйте карты двух игроков", "החלף קלפים בין שני שחקנים");
                         text = L("Tap two other players. Nobody looks at the cards.", "Нажмите на двух других игроков. В карты никто не смотрит.", "הקש על שני שחקנים אחרים. אף אחד לא מסתכל בקלפים.");
-                        choice.Add(B("rs-voters", null, others.Select(x => (UiNode?)Player(x, picks.Contains(x) ? "on" : "", false, picks.Contains(x) ? Mark(true) : null,
+                        choice.Add(B("ui-voters", null, others.Select(x => (UiNode?)Player(x, picks.Contains(x) ? "on" : "", false, picks.Contains(x) ? Mark(true) : null,
                             nameof(OneNightWerewolfGameFlow.Pick))).ToArray()));
                         choice.Add(picks.Count == 2
-                            ? Btn("rs-btn primary", L("Swap their cards", "Поменять их карты", "החלף את הקלפים שלהם"), night, Act("tm:" + string.Join(",", picks)))
-                            : Btn("rs-btn primary", L($"Still to choose: {2 - picks.Count}", $"Осталось выбрать: {2 - picks.Count}", $"נותרו לבחירה: {2 - picks.Count}"), null, null, true));
+                            ? Btn("ui-btn primary", L("Swap their cards", "Поменять их карты", "החלף את הקלפים שלהם"), night, Act("tm:" + string.Join(",", picks)))
+                            : Btn("ui-btn primary", L($"Still to choose: {2 - picks.Count}", $"Осталось выбрать: {2 - picks.Count}", $"נותרו לבחירה: {2 - picks.Count}"), null, null, true));
                         choice.Add(Sleep(L("Swap nobody", "Никого не менять", "לא להחליף")));
                         break;
                     case DRUNK:
@@ -1031,13 +1031,13 @@ namespace MG.Server.GameFlows
                         break;
                 }
 
-                s.Add(B("rs-vote", null,
+                s.Add(B("ui-vote", null,
                     B("ww-you", null, Token(role), Label(L($"Your card: {RoleName(role)}", $"Ваша карта: {RoleName(role)}", $"הקלף שלך: {RoleName(role)}"))),
-                    UiNode.T("rs-h2", title),
-                    UiNode.T("rs-p", text),
+                    UiNode.T("ui-h2", title),
+                    UiNode.T("ui-p", text),
                     Facts(me)));
                 s.AddRange(choice);
-                s.Add(UiNode.T("rs-foot-note", progress));
+                s.Add(UiNode.T("ui-foot-note", progress));
                 return s;
             }
 
@@ -1048,20 +1048,20 @@ namespace MG.Server.GameFlows
                 var s = new List<UiNode?>
                 {
                     Top(),
-                    UiNode.T("rs-h1 ww-title", L("Find the Werewolf", "Найдите оборотня", "מצאו את איש הזאב")),
-                    UiNode.T("rs-p", L("Talk: claim, bluff, accuse. Then everyone votes at once.", "Обсуждайте: заявляйте, блефуйте, обвиняйте. Потом все голосуют одновременно.", "דברו: הצהירו, בלפו, האשימו. אחר כך כולם מצביעים יחד.")),
+                    UiNode.T("ui-h1 ww-title", L("Find the Werewolf", "Найдите оборотня", "מצאו את איש הזאב")),
+                    UiNode.T("ui-p", L("Talk: claim, bluff, accuse. Then everyone votes at once.", "Обсуждайте: заявляйте, блефуйте, обвиняйте. Потом все голосуют одновременно.", "דברו: הצהירו, בלפו, האשימו. אחר כך כולם מצביעים יחד.")),
                     Ring(id => Player(id, "", false, g.Attr("ready:" + id) == "1" ? Mark(true) : null),
-                         B("rs-core", null,
+                         B("ui-core", null,
                              B("ww-minis", null, Centers.Select(_ => (UiNode?)UiNode.Img("", Art + "back.webp")).ToArray()),
                              Label(L("The centre", "Центр", "המרכז")))),
                     Cards(g.Deck(), L("The cards of this game", "Карты этой игры", "הקלפים במשחק הזה")),
                 };
                 if (me == null || g.Attr("ready:" + me) == "1")
-                    s.Add(B("rs-status", L($"Ready to vote: {ready}/{n}", $"Готовы голосовать: {ready}/{n}", $"מוכנים להצביע: {ready}/{n}")));
+                    s.Add(B("ui-status", L($"Ready to vote: {ready}/{n}", $"Готовы голосовать: {ready}/{n}", $"מוכנים להצביע: {ready}/{n}")));
                 else
                 {
-                    s.Add(UiNode.T("rs-foot-note", L("Your card and what you saw at night: the card button at the top.", "Ваша карта и то, что вы видели ночью, — под кнопкой с карточкой вверху.", "הקלף שלך ומה שראית בלילה: כפתור הכרטיס למעלה.")));
-                    s.Add(Btn("rs-btn primary", L("Ready to vote", "Готов голосовать", "מוכן להצביע"), nameof(OneNightWerewolfGameFlow.DayReady)));
+                    s.Add(UiNode.T("ui-foot-note", L("Your card and what you saw at night: the card button at the top.", "Ваша карта и то, что вы видели ночью, — под кнопкой с карточкой вверху.", "הקלף שלך ומה שראית בלילה: כפתור הכרטיס למעלה.")));
+                    s.Add(Btn("ui-btn primary", L("Ready to vote", "Готов голосовать", "מוכן להצביע"), nameof(OneNightWerewolfGameFlow.DayReady)));
                 }
                 return s;
             }
@@ -1074,13 +1074,13 @@ namespace MG.Server.GameFlows
                 return new List<UiNode?>
                 {
                     Top(),
-                    UiNode.T("rs-h1 ww-title", L("Who dies?", "Кто умрёт?", "מי ימות?")),
-                    UiNode.T("rs-p", L("Whoever gets the most votes dies, if it is at least two. Tied players all die.",
+                    UiNode.T("ui-h1 ww-title", L("Who dies?", "Кто умрёт?", "מי ימות?")),
+                    UiNode.T("ui-p", L("Whoever gets the most votes dies, if it is at least two. Tied players all die.",
                                        "Умирает тот, кто набрал больше всех голосов, если их хотя бы два. При равенстве умирают все, кто набрал поровну.",
                                        "מי שקיבל הכי הרבה קולות מת, אם קיבל לפחות שניים. בתיקו מתים כל המובילים.")),
                     Ring(id => Player(id, id == mine ? "aim" : "", false, null, me != null && id != me ? nameof(OneNightWerewolfGameFlow.Vote) : null),
-                         B("rs-core", null, UiNode.T("rs-h2", L("Voted", "Голоса", "הצביעו")), UiNode.T("rs-num", $"{voted}/{n}"))),
-                    me == null ? null : UiNode.T("rs-foot-note", mine == ""
+                         B("ui-core", null, UiNode.T("ui-h2", L("Voted", "Голоса", "הצביעו")), UiNode.T("ui-num", $"{voted}/{n}"))),
+                    me == null ? null : UiNode.T("ui-foot-note", mine == ""
                         ? L("Tap a player. The votes are opened together.", "Нажмите на игрока. Голоса вскрываются одновременно.", "הקש על שחקן. הקולות נחשפים יחד.")
                         : L("Tap another player to change your vote. The votes are opened together.", "Нажмите на другого игрока, чтобы изменить голос. Голоса вскрываются одновременно.", "הקש על שחקן אחר כדי לשנות את ההצבעה. הקולות נחשפים יחד.")),
                 };
@@ -1090,10 +1090,10 @@ namespace MG.Server.GameFlows
             private List<UiNode?> OverScreen(End e)
             {
                 var (head, detail) = g.Result(lang);
-                string colour = e.village ? "rs-teal" : e.wolves || e.minion ? "rs-red" : "rs-amber";
+                string colour = e.village ? "ui-teal" : e.wolves || e.minion ? "ui-red" : "ui-amber";
                 var killed = occ.Where(e.deaths.Contains).Select(Name).ToList();
 
-                var dossier = B("rs-dossier", null, Rule(L("The truth of the night", "Правда этой ночи", "האמת של הלילה")));
+                var dossier = B("ui-dossier", null, Rule(L("The truth of the night", "Правда этой ночи", "האמת של הלילה")));
                 foreach (var id in occ)
                 {
                     string cur = g.Cur(id), orig = g.Orig(id), vote = g.Attr("vote:" + id);
@@ -1101,16 +1101,16 @@ namespace MG.Server.GameFlows
                         Token(cur),
                         B("ww-file-t", null,
                             B("ww-file-n", null,
-                                UiNode.T("rs-seat-n", Name(id)),
-                                id == me ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
-                                e.deaths.Contains(id) ? Ic("skull", "rs-red") : null,
-                                e.winners.Contains(id) ? Ic("cup", "rs-amber") : null),
+                                UiNode.T("ui-seat-n", Name(id)),
+                                id == me ? UiNode.T("ui-tag dim", L("You", "Вы", "אתה")) : null,
+                                e.deaths.Contains(id) ? Ic("skull", "ui-red") : null,
+                                e.winners.Contains(id) ? Ic("cup", "ui-amber") : null),
                             UiNode.T("ww-sub", orig == cur ? RoleName(cur)
                                 : L($"{RoleName(cur)} · was dealt {RoleName(orig)}", $"{RoleName(cur)} · при раздаче: {RoleName(orig)}", $"{RoleName(cur)} · חולק: {RoleName(orig)}")),
                             vote == "" ? null : UiNode.T("ww-sub dim", L($"voted for {Name(vote)}", $"голос против: {Name(vote)}", $"הצבעה נגד: {Name(vote)}")))));
                 }
                 dossier.Add(Rule(L("In the centre", "В центре", "במרכז")),
-                    B("rs-row", null, Centers.Select(c => (UiNode?)B("ww-role", null, Token(g.Cur(c)), UiNode.T("ww-role-n", RoleName(g.Cur(c))))).ToArray()));
+                    B("ui-row", null, Centers.Select(c => (UiNode?)B("ww-role", null, Token(g.Cur(c)), UiNode.T("ww-role-n", RoleName(g.Cur(c))))).ToArray()));
                 var night = NightLog();
                 if (night.Count > 0)
                 {
@@ -1121,18 +1121,18 @@ namespace MG.Server.GameFlows
                 return new List<UiNode?>
                 {
                     Top(false),
-                    B("rs-center", null,
-                        Ic(e.tannerDied ? "skull" : e.village ? "sun" : "moon", "rs-seal " + colour),
+                    B("ui-center", null,
+                        Ic(e.tannerDied ? "skull" : e.village ? "sun" : "moon", "ui-seal " + colour),
                         Label(killed.Count == 0 ? L("Nobody died", "Никто не умер", "אף אחד לא מת")
                             : (killed.Count == 1 ? L("Killed: ", "Жертва: ", "קורבן: ") : L("Killed: ", "Жертвы: ", "קורבנות: ")) + string.Join(", ", killed)),
-                        UiNode.T("rs-big " + colour, head),
-                        UiNode.T("rs-p", detail),
-                        me == null ? null : UiNode.T("rs-h2 " + (e.winners.Contains(me) ? "rs-amber" : "rs-mute"),
+                        UiNode.T("ui-big " + colour, head),
+                        UiNode.T("ui-p", detail),
+                        me == null ? null : UiNode.T("ui-h2 " + (e.winners.Contains(me) ? "ui-amber" : "ui-mute"),
                             e.winners.Contains(me) ? L("You win", "Вы победили", "ניצחת") : L("You lose", "Вы проиграли", "הפסדת")),
                         dossier,
-                        B("rs-stack", null,
-                            host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
-                            Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                        B("ui-stack", null,
+                            host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                            Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
                 };
             }
 
@@ -1143,7 +1143,7 @@ namespace MG.Server.GameFlows
                 foreach (var id in occ.OrderBy(x => Array.IndexOf(WakeOrder, g.Orig(x))))
                     foreach (var line in g.Info(id))
                         list.Add(B("ww-fact", null, Token(g.Orig(id)),
-                            B("", null, UiNode.T("rs-seat-n", Name(id) + " · " + RoleName(g.Orig(id))), UiNode.T("ww-sub", NightText(line)))));
+                            B("", null, UiNode.T("ui-seat-n", Name(id) + " · " + RoleName(g.Orig(id))), UiNode.T("ww-sub", NightText(line)))));
                 return list;
             }
 
@@ -1173,25 +1173,25 @@ namespace MG.Server.GameFlows
             private UiNode Rules()
             {
                 UiNode Side(string icon, string colour, string name, string text)
-                    => B("rs-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "rs-side-n" }, UiNode.T("rs-t", text));
+                    => B("ui-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "ui-side-n" }, UiNode.T("ui-t", text));
                 UiNode Step(int i, string name, string text)
-                    => B("rs-step", null, UiNode.T("rs-step-n", i.ToString()), B("", null, UiNode.T("rs-step-h", name), UiNode.T("rs-t", text)));
+                    => B("ui-step", null, UiNode.T("ui-step-n", i.ToString()), B("", null, UiNode.T("ui-step-h", name), UiNode.T("ui-t", text)));
                 var deck = started ? g.Deck() : BuildDeck(Math.Max(g.MinPlayers, n));
 
-                var sheet = B("rs-sheet", null,
+                var sheet = B("ui-sheet", null,
                     Close("info"),
                     Label(L("How to play", "Как играть", "איך משחקים")),
-                    UiNode.T("rs-h1", L("One Night Werewolf", "Одна ночь: Оборотень", "לילה אחד: איש זאב")),
-                    UiNode.T("rs-t rs-mute", L(
+                    UiNode.T("ui-h1", L("One Night Werewolf", "Одна ночь: Оборотень", "לילה אחד: איש זאב")),
+                    UiNode.T("ui-t ui-mute", L(
                         "A game of bluff for 3 to 10 players that lasts one night and one day. Everyone gets a card in secret, and three more lie face down in the centre. At night some cards look at others or swap them, so by morning you may not be who you were.",
                         "Игра на блеф для 3–10 игроков: одна ночь и один день. Каждый тайно получает карту, ещё три лежат в центре рубашкой вверх. Ночью одни карты подсматривают, другие меняются местами, и к утру вы можете оказаться не тем, кем были.",
                         "משחק בלוף ל-3 עד 10 שחקנים, שנמשך לילה אחד ויום אחד. כל אחד מקבל קלף בסתר, ועוד שלושה מונחים הפוכים במרכז. בלילה חלק מהקלפים מציצים באחרים או מחליפים ביניהם, כך שעד הבוקר ייתכן שכבר אינך מי שהיית.")),
-                    B("rs-sides", null,
-                        Side("sun", "rs-teal", L("The Village", "Деревня", "הכפר"), L(
+                    B("ui-sides", null,
+                        Side("sun", "ui-teal", L("The Village", "Деревня", "הכפר"), L(
                             "Wins if at least one Werewolf dies. If no player is a Werewolf, it wins only if nobody dies.",
                             "Побеждает, если умирает хотя бы один оборотень. Если оборотней среди игроков нет, то только если никто не умер.",
                             "מנצח אם לפחות איש זאב אחד מת. אם אין איש זאב בין השחקנים, רק אם אף אחד לא מת.")),
-                        Side("moon", "rs-red", L("The Werewolves", "Оборотни", "אנשי הזאב"), L(
+                        Side("moon", "ui-red", L("The Werewolves", "Оборотни", "אנשי הזאב"), L(
                             "Win if no Werewolf dies. The Minion wins with them, even dead.",
                             "Побеждают, если ни один оборотень не умер. Приспешник побеждает вместе с ними, даже мёртвый.",
                             "מנצחים אם אף איש זאב לא מת. המשרת מנצח איתם, גם אם מת."))),
@@ -1213,10 +1213,10 @@ namespace MG.Server.GameFlows
                 {
                     int c = deck.Count(x => x == r);
                     sheet.Add(B("ww-rolecard", null, Token(r), B("", null,
-                        UiNode.T("rs-step-h", RoleName(r) + (c > 1 ? " ×" + c : "")),
-                        UiNode.T("rs-t", TeamName(r) + ". " + RoleText(r)))));
+                        UiNode.T("ui-step-h", RoleName(r) + (c > 1 ? " ×" + c : "")),
+                        UiNode.T("ui-t", TeamName(r) + ". " + RoleText(r)))));
                 }
-                return B("rs-pop", null, sheet).SetId("info");
+                return B("ui-pop", null, sheet).SetId("info");
             }
         }
     }

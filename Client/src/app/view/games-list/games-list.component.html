@@ -1,31 +1,31 @@
 <p-confirmdialog></p-confirmdialog>
-<div class="lb" [attr.dir]="i18n.dir">
-  <div class="lb-frame">
+<div class="ui ui-page" [attr.dir]="i18n.dir">
+  <div class="ui-frame wide">
 
-    <div class="lb-top">
-      <div class="lb-me">
-        <span class="lb-av" style="--h:30">{{ initials(user.name) }}</span>
+    <div class="ui-head">
+      <div class="ui-me">
+        <span class="ui-av" style="--h:30">{{ initials(user.name) }}</span>
         <div style="min-width:0">
-          <div class="lb-label">MG X</div>
-          <div class="lb-h2">{{ user.name }}</div>
+          <div class="ui-label">MG X</div>
+          <div class="ui-h2">{{ user.name }}</div>
         </div>
       </div>
-      <div class="lb-langs lang-pick">
+      <div class="ui-langs lang-pick">
         @for (l of langs; track l.code) {
           <button type="button" [class.on]="i18n.lang === l.code" (click)="setLang(l.code)">{{ l.short }}</button>
         }
       </div>
-      <button class="lb-ibtn signout" (click)="logout()" [title]="'list.signout' | t"><i class="pi pi-sign-out flip"></i></button>
+      <button class="ui-ibtn signout" (click)="logout()" [title]="'list.signout' | t"><i class="ic ic-out"></i></button>
     </div>
 
     <!-- my tables, the open tables of others, what others are playing now -->
     @for (sec of sections; track sec.key) {
       @if (sec.games.length || sec.key === 'mine') {
-        <div class="lb-section"><span class="lb-label">{{ sec.title | t }}</span><span class="lb-count">{{ sec.games.length || '' }}</span></div>
+        <div class="ui-section"><span class="ui-label">{{ sec.title | t }}</span><span class="ui-count">{{ sec.games.length || '' }}</span></div>
         @if (!sec.games.length) {
-          <div class="lb-empty">{{ 'lb.noGames' | t }}</div>
+          <div class="ui-empty">{{ 'lb.noGames' | t }}</div>
         }
-        <div class="lb-games">
+        <div class="ui-games">
           @for (g of sec.games; track g.id) {
             <ng-container *ngTemplateOutlet="card; context: {g: g}"></ng-container>
           }
@@ -35,12 +35,12 @@
 
     <!-- finished games, folded -->
     @if (done.length) {
-      <button class="lb-more" (click)="showDone = !showDone">
-        <span class="lb-label">{{ 'lb.done' | t:done.length }}</span>
-        <i class="pi" [class.pi-chevron-down]="!showDone" [class.pi-chevron-up]="showDone"></i>
+      <button class="ui-more" (click)="showDone = !showDone">
+        <span class="ui-label">{{ 'lb.done' | t:done.length }}</span>
+        <i class="ic ic-down" [class.up]="showDone"></i>
       </button>
       @if (showDone) {
-        <div class="lb-games">
+        <div class="ui-games">
           @for (g of done; track g.id) {
             <ng-container *ngTemplateOutlet="card; context: {g: g}"></ng-container>
           }
@@ -48,58 +48,63 @@
       }
     }
 
-    <div class="lb-section"><span class="lb-label">{{ 'lb.new' | t }}</span></div>
-    <div class="lb-new">
+    <div class="ui-section"><span class="ui-label">{{ 'lb.new' | t }}</span></div>
+    <div class="ui-shelf">
       @for (gt of gameTypes; track gt.type) {
-        <button class="create-tile" (click)="picked = gt" [title]="gt.label">
+        <button class="ui-cover-tile create-tile" (click)="picked = gt" [title]="gt.label">
           <img [src]="assetsBase + gt.image" [alt]="gt.label" loading="lazy">
-          <span class="lb-tile-t">{{ gt.label }}</span>
-          <span class="lb-tile-s"><i class="pi pi-users"></i> {{ gt.players }}</span>
+          <span class="ui-seat-n">{{ gt.label }}</span>
+          <span class="ui-tile-s"><i class="ic ic-users"></i>{{ gt.players }}</span>
         </button>
       }
     </div>
 
     @if (games.length) {
-      <button class="lb-link" (click)="deleteAll()">{{ 'list.deleteAll' | t }}</button>
+      <button class="ui-link" (click)="deleteAll()">{{ 'list.deleteAll' | t }}</button>
     }
   </div>
 
   <!-- one game of the list: what it is, where it stands, who sits there, and the one thing to do -->
   <ng-template #card let-g="g">
-    <div class="lb-game" (click)="openGame(g)" role="button">
-      <img class="lb-cover" [src]="cover(g)" alt="">
-      <div class="lb-game-main">
-        <div class="lb-game-name">{{ g.name }}</div>
-        <div class="lb-state" [class]="'lb-state ' + stateClass(g)">{{ stateText(g) }}</div>
-        <div class="lb-seats">
+    <div class="ui-game" (click)="openGame(g)" role="button">
+      <img class="ui-cover" [src]="cover(g)" alt="">
+      <div class="ui-game-main">
+        <div class="ui-seat-n">{{ g.name }}</div>
+        <div [class]="'ui-state ' + stateClass(g)">{{ stateText(g) }}</div>
+        <div class="ui-seats">
           @for (p of seated(g); track p.id; let i = $index) {
-            <span class="lb-av" [style.--h]="hue(i, g)" [title]="seatName(p)">{{ initials(seatName(p)) }}
-              @if (p.type === 'AI') { <span class="lb-bot"><i class="pi pi-microchip-ai"></i></span> }
-            </span>
+            @if (botLook(p); as l) {
+              <span class="ui-av animal" [style.--pic]="l.pic" [style.--c]="l.c" [title]="seatName(p)"><span class="ui-pic"><i></i></span></span>
+            } @else {
+              <span class="ui-av" [style.--h]="hue(i, g)" [title]="seatName(p)">{{ initials(seatName(p)) }}
+                @if (p.type === 'AI') { <span class="ui-b bot"><i class="ic ic-bot"></i></span> }
+              </span>
+            }
           }
-          @for (x of freeSeats(g); track $index) { <span class="lb-av empty"></span> }
+          @for (x of freeSeats(g); track $index) { <span class="ui-av empty"></span> }
         </div>
       </div>
-      <span class="lb-go" [class.primary]="goPrimary(g)">{{ goText(g) | t }}</span>
+      <span class="ui-tool" [class.primary]="goPrimary(g)">{{ goText(g) | t }}</span>
       @if (g.creatorId && g.creatorId === user.id) {
-        <button class="lb-del" (click)="$event.stopPropagation(); delete(g)" [title]="'list.delete' | t"><i class="pi pi-times"></i></button>
+        <button class="ui-del" (click)="$event.stopPropagation(); delete(g)" [title]="'list.delete' | t"><i class="ic ic-close"></i></button>
       }
     </div>
   </ng-template>
 
-  <!-- a new game: what it is before it is made -->
+  <!-- a new game: what it is, before the table is made -->
   @if (picked) {
-    <div class="lb-sheet-bg" (click)="picked = undefined">
-      <div class="lb-sheet new-game" (click)="$event.stopPropagation()">
-        <button class="lb-ibtn" (click)="picked = undefined"><i class="pi pi-times"></i></button>
-        <img class="lb-sheet-cover" [src]="assetsBase + picked.image" alt="">
-        <div class="lb-h1">{{ picked.label }}</div>
-        <div class="lb-p">{{ about(picked) }}</div>
-        <div class="lb-chips">
-          <span class="lb-chip"><i class="pi pi-users"></i>{{ 'lb.players' | t:picked.players }}</span>
-          <span class="lb-chip">{{ (picked.mode === '2D' ? 'lb.mode2d' : 'lb.mode3d') | t }}</span>
+    <div class="ui-pop open" (click)="picked = undefined">
+      <div class="ui-sheet new-game" (click)="$event.stopPropagation()">
+        <button class="ui-close" (click)="picked = undefined"><i class="ic ic-close"></i></button>
+        <img class="ui-sheet-cover" [src]="assetsBase + picked.image" alt="">
+        <div class="ui-label">{{ 'lb.new' | t }}</div>
+        <div class="ui-h1">{{ picked.label }}</div>
+        <div class="ui-p">{{ about(picked) }}</div>
+        <div class="ui-opts">
+          <span class="ui-opt fixed on"><i class="ic ic-users"></i>{{ 'lb.players' | t:picked.players }}</span>
+          <span class="ui-opt fixed">{{ (picked.mode === '2D' ? 'lb.mode2d' : 'lb.mode3d') | t }}</span>
         </div>
-        <button class="lb-btn primary create-go" (click)="createGame(picked.type)">{{ 'lb.createTable' | t }}</button>
+        <button class="ui-btn primary create-go" (click)="createGame(picked.type)">{{ 'lb.createTable' | t }}</button>
       </div>
     </div>
   }

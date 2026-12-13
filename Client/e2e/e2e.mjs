@@ -469,7 +469,7 @@ async function main() {
      phaseBefore === 'reveal' && phaseAfter !== 'reveal',
      `phase went ${phaseBefore} -> ${phaseAfter} (expected reveal -> team)`);
   ok('once seen, the role stays one tap away: a button and a sheet of the player\'s own',
-     !texts(rBefore).includes('rs-mybtn') && texts(rFinal).includes('rs-mybtn') && texts(rFinal).includes('rs-mine'));
+     !texts(rBefore).includes('ui-mybtn') && texts(rFinal).includes('ui-mybtn') && texts(rFinal).includes('ui-mine'));
   ok('and it opens locked: the warning first, the role after a second tap', texts(rFinal).includes('"toggle":"mine.role"') && texts(rFinal).includes('"id":"mine.role"'));
   ok('the acting player still sees their own role after the action',
      roleKeys(rFinal).includes('role:' + seatR.seatId), `roles: ${JSON.stringify(roleKeys(rFinal))}`);
@@ -505,12 +505,12 @@ async function main() {
   rv = await viewR();
   ok('the last confirmation moves the game on', ['mission', 'team'].includes(rv.attributes.phase), `phase ${rv.attributes.phase}`);
   const findClass = (ns, cls) => { for (const n of ns || []) { if (n.class === cls) return n; const r = findClass(n.children, cls); if (r) return r; } };
-  const rec = JSON.stringify(findClass(rv.screen, 'rs-log') || {});
+  const rec = JSON.stringify(findClass(rv.screen, 'ui-log') || {});
   const count = re => (rec.match(re) || []).length;
   ok('the record: the team that was voted on is a column, with a row for each player and every vote in it',
-     texts(rv).includes('"toggle":"log"') && count(/"class":"rs-log-row"/g) === 6 && count(/"class":"rs-log-c[^"]* (yes|no)"/g) === 5
-     && count(/"class":"rs-log-c lead/g) === 1 && count(/"class":"rs-log-c[^"]* on/g) === 2,
-     `rows ${count(/"class":"rs-log-row"/g)}, votes ${count(/"class":"rs-log-c[^"]* (yes|no)"/g)}, leader ${count(/"class":"rs-log-c lead/g)}, team ${count(/"class":"rs-log-c[^"]* on/g)}`);
+     texts(rv).includes('"toggle":"log"') && count(/"class":"ui-log-row"/g) === 6 && count(/"class":"ui-log-c[^"]* (yes|no)"/g) === 5
+     && count(/"class":"ui-log-c lead/g) === 1 && count(/"class":"ui-log-c[^"]* on/g) === 2,
+     `rows ${count(/"class":"ui-log-row"/g)}, votes ${count(/"class":"ui-log-c[^"]* (yes|no)"/g)}, leader ${count(/"class":"ui-log-c lead/g)}, team ${count(/"class":"ui-log-c[^"]* on/g)}`);
 
   const redactedPush = A2.inbox.gameUpdated.filter(g => g.id === gR.id).pop();
   if (redactedPush) {
@@ -617,6 +617,12 @@ async function main() {
   const PLAIN = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'Black', 'White', 'Gray', 'Gold'];
   ok('nine bots at one table: nine different animals, nine different colours, all of them plain ones',
      bots.length === 9 && new Set(bots.map(b => b[1])).size === 9 && new Set(bots.map(b => b[0])).size === 9 && bots.every(b => b.length === 2 && PLAIN.includes(b[0])), bots.map(b => b.join(' ')).join(', '));
+  const looks = (await api('/api/Game/GetGameByID?GameId=' + gNames.id, 'GET', null, alice.token)).json;
+  ok('a bot looks like its name: the animal of its name in the colour of its name, and its tile in the waiting room shows it',
+     looks.players.filter(p => p.type === 'AI').every(p => p.attributes.look.startsWith(p.name.split(' ')[1].toLowerCase() + '|#'))
+     && new Set(looks.players.filter(p => p.type === 'AI').map(p => p.attributes.look.split('|')[1])).size === 9
+     && (JSON.stringify(looks.screen).match(/"class":"ui-av animal"/g) || []).length === 9,
+     looks.players.filter(p => p.type === 'AI').slice(0, 2).map(p => p.name + ' ' + p.attributes.look).join(', '));
   await api('/api/Game/DeleteGame', 'POST', { gameId: gNames.id }, alice.token);
 
   // a game deleted while its bots are in their thinking pause: the bots stop, the server stays up
@@ -734,14 +740,14 @@ async function main() {
        five.every(u => keysOf(first[u.name], 'char:').join() === 'char:' + seatOf[u.name] && keysOf(first[u.name], 'role:').length === 1));
     ok(`${tag}: the characters are the ones the host chose`,
        Object.values(char).sort().join() === 'assassin,merlin,morgana,percival,servant', Object.values(char).sort().join());
-    const known = u => [...new Set(under(first[u.name], 'rs-know').filter(t => t.startsWith('E2E_')))].sort().join();
+    const known = u => [...new Set(under(first[u.name], 'ui-know').filter(t => t.startsWith('E2E_')))].sort().join();
     const names = (...cs) => cs.map(c => who(c).name).sort().join();
     ok(`${tag}: Merlin is shown the Evil players`, known(who('merlin')) === names('assassin', 'morgana'), known(who('merlin')));
     ok(`${tag}: Percival is shown Merlin and Morgana, not which is which`,
        known(who('percival')) === names('merlin', 'morgana') && texts(first[who('percival').name]).includes('One is Merlin, the other Morgana'), known(who('percival')));
     ok(`${tag}: the Evil players are shown each other`,
        known(who('assassin')) === names('morgana') && known(who('morgana')) === names('assassin'));
-    ok(`${tag}: a Loyal Servant is shown nobody`, known(who('servant')) === '' && !texts(first[who('servant').name]).includes('rs-know'));
+    ok(`${tag}: a Loyal Servant is shown nobody`, known(who('servant')) === '' && !texts(first[who('servant').name]).includes('ui-know'));
 
     const act = (u, actionId, args = {}) => u.hub.invoke('ExecuteAction', { gameId: g.id, playerId: u.seat, actionId, args, itemId: '', dragTargetItemId: null, point: null });
     for (const u of five) await act(u, 'Ready');
@@ -851,7 +857,7 @@ async function main() {
     r.bySeat = s => seated.find(u => u.seat === s);
     r.attrs = async () => (await view(alice)).attributes;
     r.side = async u => (await view(u)).attributes['role:' + u.seat];
-    r.known = u => [...new Set(under(r.first[u.name], 'rs-know').filter(t => t.startsWith('E2E_')))].sort().join();
+    r.known = u => [...new Set(under(r.first[u.name], 'ui-know').filter(t => t.startsWith('E2E_')))].sort().join();
     r.names = (...cs) => cs.map(c => r.who(c).name).sort().join();
     r.end = () => post('DeleteGame', { gameId: g.id }, alice);
     r.start = async () => {
@@ -1407,13 +1413,13 @@ async function main() {
       for (const u of six) {
         const v = first[u.name] = await view(u);
         u.seat = v.players.find(p => p.user?.id === u.user.id).id;
-        dealt[u.seat] = (under(v, 'rs-big')[0] || '').toLowerCase();
+        dealt[u.seat] = (under(v, 'ui-big')[0] || '').toLowerCase();
       }
       chk('a new game in the same room starts clean', first.E2E_Alice.attributes.phase === 'reveal' && !first.E2E_Alice.attributes.over && !first.E2E_Alice.attributes.deaths, JSON.stringify(first.E2E_Alice.attributes).slice(0, 200));
       chk('nobody is sent a card, their own included', six.every(u => cardKeys(first[u.name]).length === 0));
       chk('each player\'s screen holds a card behind a lock', six.every(u => actions(first[u.name]).includes('Ready') && DECK6.includes(dealt[u.seat]) && dealt[u.seat] !== ''), JSON.stringify(dealt));
       const seenByJon = await view(jon);
-      chk('a spectator\'s screen holds no card', !actions(seenByJon).includes('Ready') && under(seenByJon, 'rs-role').length === 0 && cardKeys(seenByJon).length === 0);
+      chk('a spectator\'s screen holds no card', !actions(seenByJon).includes('Ready') && under(seenByJon, 'ui-role').length === 0 && cardKeys(seenByJon).length === 0);
       for (const u of six) await act(u, 'Ready');
       chk('when all have looked at their cards, night falls', (await view(alice)).attributes.phase === 'night');
 
@@ -1477,7 +1483,7 @@ async function main() {
       chk('when everyone has decided, the day begins', day.E2E_Alice.attributes.phase === 'day');
       chk('each player is sent what they did and saw at night, and nobody else\'s; still no cards',
           six.every(u => ['nact:', 'ninfo:'].every(p => keysOf(day[u.name], p).every(k => k === p + u.seat)) && day[u.name].attributes['nact:' + u.seat] === did[u.seat] && cardKeys(day[u.name]).length === 0));
-      chk('what a player saw is one tap away, behind the lock again', six.every(u => under(day[u.name], 'rs-mine').length > 0 && under(day[u.name], 'rs-locked').length > 0));
+      chk('what a player saw is one tap away, behind the lock again', six.every(u => under(day[u.name], 'ui-mine').length > 0 && under(day[u.name], 'ui-locked').length > 0));
       if (rounds === 0) {
         await api('/api/User/SetLang', 'POST', { lang: 'ru' }, jon.token);
         const ru = texts(await view(jon));
@@ -1604,7 +1610,7 @@ async function main() {
       await big.deal();
       await sleep(250);
       const dealt = {}, first = {};
-      for (const u of big.seated) { first[u.seat] = await big.view(u); dealt[u.seat] = (under(first[u.seat], 'rs-big')[0] || '').toLowerCase(); }
+      for (const u of big.seated) { first[u.seat] = await big.view(u); dealt[u.seat] = (under(first[u.seat], 'ui-big')[0] || '').toLowerCase(); }
       const seats = big.seated.map(u => u.seat), who = card => seats.filter(s => dealt[s] === card), next = s => seats[(seats.indexOf(s) + 1) % seats.length];
       const names = ss => ss.map(s => big.seated.find(u => u.seat === s).name);
       for (const s of who('minion')) chk('the Minion is shown the Werewolves', who('werewolf').length ? names(who('werewolf')).every(nm => under(first[s], 'ww-info').join().includes(nm)) : under(first[s], 'ww-info').join().includes('No player is a Werewolf'), under(first[s], 'ww-info').join());
