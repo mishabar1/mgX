@@ -27,6 +27,8 @@ const TEXTS: {[key: string]: [string, string, string]} = {
   'home.login':       ['Enter', 'Войти', 'כניסה'],
   'home.error':       ['Could not sign in. Is the server running?', 'Не удалось войти. Сервер запущен?', 'הכניסה נכשלה. האם השרת פועל?'],
 
+  'lb.practice':      ['Practice with bots', 'Тренировка с ботами', 'תרגול מול בוטים'],
+  'lb.practiceSub':   ['Learn by playing: bots take the other seats, and the game tells you at every step what to do.', 'Учитесь играя: боты займут остальные места, а игра на каждом шаге подскажет, что делать.', 'לומדים תוך כדי משחק: בוטים יושבים בשאר המקומות, והמשחק אומר בכל שלב מה לעשות.'],
   'home.tv':          ['Use this screen as a TV', 'Использовать этот экран как телевизор', 'השתמש במסך הזה כטלוויזיה'],
   'tv.scan':          ['Scan to play or watch', 'Наведите камеру, чтобы играть или смотреть', 'סרקו כדי לשחק או לצפות'],
   'alert.turn':       ['Your turn', 'Ваш ход', 'תורך'],

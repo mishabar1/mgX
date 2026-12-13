@@ -9,7 +9,7 @@ import {UserData} from '../../entities/user.data';
 import {GeneralService} from '../../bl/general.service';
 import {ConfirmationService} from 'primeng/api';
 import {GAMES_BASE} from '../../bl/mg.three';
-import {Subscription} from 'rxjs';
+import {Subscription, firstValueFrom} from 'rxjs';
 import {I18nService, LANGS, Lang} from '../../bl/i18n.service';
 import {botLook} from '../../bl/look';
 import {TurnAlertService} from '../../bl/turn-alert.service';
@@ -166,6 +166,23 @@ export class GamesListComponent implements OnInit, OnDestroy {
     this.dalService.createGame(this.user.id, gameType).subscribe(game => {
       this.router.navigate([this.view(game, false), game.id]);
     });
+  }
+
+  // Learn by playing: a table of your own with bots in the seats it needs, started at once; the game's
+  // "what now" line then says at every step what to do.
+  async practice(gameType: string) {
+    this.picked = undefined;
+    const me = this.user, game = await firstValueFrom(this.dalService.createGame(me.id, gameType));
+    const seats = game.players || [];
+    if (!seats.some(p => p.user?.id === me.id)) {
+      const free = seats.find(p => String(p.type) === 'EMPTY_SEAT');
+      if (free) { await firstValueFrom(this.dalService.joinGame(game.id, free.id, me, 'HUMAN')); free.type = 'HUMAN' as any; }
+    }
+    const empty = seats.filter(p => String(p.type) === 'EMPTY_SEAT');
+    const bots = Math.max(0, (game.minPlayers || 2) - (seats.length - empty.length));
+    for (const seat of empty.slice(0, bots)) await firstValueFrom(this.dalService.joinGame(game.id, seat.id, null, 'AI'));
+    await firstValueFrom(this.dalService.startGame(game.id));
+    this.router.navigate([this.view(game, true), game.id]);
   }
 
   // A game that runs or has finished opens on its table; one that waits, on its waiting room.

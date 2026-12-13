@@ -81,6 +81,8 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), the status line, undo, "what
   now", and a settings sheet. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
   on a move target only marks it, and a second tap or the Confirm button makes the move.
+- **Learn by playing.** The new-game sheet's "Practice with bots" opens a table of your own, fills the seats a
+  game needs with bots and starts it at once (`games-list.practice`); the "what now" line guides every step.
 - **TV mode.** One big screen shows the table to the room; the players hold their phones. From the login page
   ("Use this screen as a TV") a screen signs in as a TV of its own ("TV 123"), which holds no seat: it is shown what
   any watcher may see. While it is a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv` (the

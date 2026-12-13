@@ -106,6 +106,8 @@
           <span class="ui-opt fixed">{{ (picked.mode === '2D' ? 'lb.mode2d' : 'lb.mode3d') | t }}</span>
         </div>
         <button class="ui-btn primary create-go" (click)="createGame(picked.type)">{{ 'lb.createTable' | t }}</button>
+        <button class="ui-btn practice-go" (click)="practice(picked.type)"><i class="ic ic-bot"></i>{{ 'lb.practice' | t }}</button>
+        <div class="ui-foot-note">{{ 'lb.practiceSub' | t }}</div>
       </div>
     </div>
   }
