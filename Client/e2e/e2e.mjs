@@ -1452,6 +1452,114 @@ async function main() {
     await post('DeleteGame', { gameId: g.id }, alice);
   }
 
+  // The endings. Who dies and who wins is worked out here from the cards as they lie at the end and
+  // the votes, by the rules, and compared with the server's. Ten people play until every ending that
+  // can be steered by the votes has come up; then seven play fast games (everyone sleeps, everyone
+  // votes for the first seat) until the one ending only the deal can bring: both Werewolves in the centre.
+  section('One Night Werewolf: every ending - the Tanner, the Hunter, the Minion, a tie, nobody dead');
+  {
+    const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const VILLAGE = ['villager', 'seer', 'robber', 'troublemaker', 'drunk', 'insomniac', 'mason', 'hunter'];
+    // the rules, apart from the server: cur = the card at each seat at the end, votes = who voted for whom
+    const rules = (seats, cur, votes) => {
+      const count = Object.fromEntries(seats.map(s => [s, 0]));
+      for (const s of seats) count[votes[s]]++;
+      const max = Math.max(...Object.values(count));
+      const byVote = max >= 2 ? seats.filter(s => count[s] === max) : [];
+      const dead = new Set(byVote);
+      for (let again = true; again;) { again = false; for (const d of [...dead]) if (cur[d] === 'hunter' && !dead.has(votes[d])) { dead.add(votes[d]); again = true; } }
+      const has = (set, card) => [...set].some(s => cur[s] === card);
+      const wolves = seats.filter(s => cur[s] === 'werewolf');
+      const wolfDied = has(dead, 'werewolf'), tannerDied = has(dead, 'tanner');
+      const village = wolfDied || (wolves.length === 0 && dead.size === 0);
+      const wolvesWin = wolves.length > 0 && !wolfDied && !tannerDied;
+      const minion = wolves.length === 0 && seats.some(s => cur[s] === 'minion') && [...dead].some(s => cur[s] !== 'minion');
+      const win = seats.filter(s => (village && VILLAGE.includes(cur[s])) || (wolvesWin && ['werewolf', 'minion'].includes(cur[s])) || (minion && cur[s] === 'minion') || (dead.has(s) && cur[s] === 'tanner'));
+      return { dead: seats.filter(s => dead.has(s)).join(), win: win.join(), tannerDied, wolfDied, village, wolvesWin, minion, none: dead.size === 0, tie: byVote.length > 1,
+               chain: dead.size > byVote.length, withMinion: wolvesWin && win.some(s => cur[s] === 'minion'),
+               head: tannerDied ? 'The Tanner wins' : village ? 'The Village wins' : wolvesWin ? 'The Werewolves win' : minion ? 'The Minion wins' : 'Nobody wins' };
+    };
+    const checks = new Map();
+    const chk = (name, cond, detail = '') => { const c = checks.get(name) || { ran: 0, bad: [] }; checks.set(name, c); c.ran++; if (!cond) c.bad.push(detail); };
+    async function table(count) {
+      const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'ONE_NIGHT_WEREWOLF' }, alice)).json;
+      const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
+      const seated = ten.slice(0, count).map(u => ({ ...u }));
+      const ids = (await view(alice)).players.map(p => p.id);
+      for (let i = 0; i < count; i++) { seated[i].seat = ids[i]; if (i) await post('JoinGame', { gameId: g.id, playerId: ids[i], user: seated[i].user, type: 'HUMAN' }, seated[i]); }
+      const act = (u, actionId, args = {}) => u.hub.invoke('ExecuteAction', { gameId: g.id, playerId: u.seat, actionId, args, itemId: '', dragTargetItemId: null, point: null });
+      const all = (actionId, args) => Promise.all(seated.map(u => act(u, actionId, typeof args === 'function' ? args(u) : args)));
+      let games = 0;
+      const deal = async () => { if (games++) await post('SetupGame', { gameId: g.id, userId: alice.user.id }, alice); await post('StartGame', { gameId: g.id }, alice); };
+      // everyone goes to sleep (the Drunk takes the first centre card), and the day is talked through
+      const sleepThrough = async () => { await all('Ready'); await all('Night', { act: 'sleep' }); await all('Night', { act: 'drunk:c1' }); await all('DayReady'); };
+      // the votes are cast; what the server made of them against what the rules say
+      const voteAndJudge = async votes => {
+        await all('Vote', u => ({ seat: votes[u.seat] }));
+        const end = await view(alice), a = end.attributes, seats = seated.map(u => u.seat);
+        const cur = Object.fromEntries(seats.map(s => [s, a['cur:' + s]]));
+        const r = rules(seats, cur, Object.fromEntries(seats.map(s => [s, a['vote:' + s]])));
+        const told = `cards ${seats.map(s => cur[s]).join()} votes ${seats.map(s => seats.indexOf(a['vote:' + s])).join('')}`;
+        chk('who dies is what the votes say: the most votes if at least two, tied players together, the Hunter\'s target with him', end.gameStatus === 'ENDED' && (a.deaths || '') === r.dead, `${a.deaths} / ${r.dead} / ${told}`);
+        chk('the winners are those the rules name, whatever the cards and the votes', (a.winnerIds || '') === r.win, `${a.winnerIds} / ${r.win} / ${told}`);
+        chk('the end screen names the side that won', texts(end).includes(r.head), r.head + ' / ' + told);
+        return r;
+      };
+      return { g, view, seated, deal, sleepThrough, voteAndJudge, games: () => games, end: () => post('DeleteGame', { gameId: g.id }, alice) };
+    }
+
+    // ten players: the votes are aimed by the cards the players were dealt (nothing is swapped but the Drunk's card)
+    const big = await table(10);
+    const WANT = ['the Tanner killed', 'the Hunter taking his target with him', 'nobody dead', 'a tie', 'the Werewolves winning with their Minion', 'a Werewolf killed'];
+    const met = new Set();
+    for (let round = 0; round < 40 && !WANT.every(x => met.has(x)); round++) {
+      await big.deal();
+      await sleep(250);
+      const dealt = {}, first = {};
+      for (const u of big.seated) { first[u.seat] = await big.view(u); dealt[u.seat] = (under(first[u.seat], 'rs-big')[0] || '').toLowerCase(); }
+      const seats = big.seated.map(u => u.seat), who = card => seats.filter(s => dealt[s] === card), next = s => seats[(seats.indexOf(s) + 1) % seats.length];
+      const names = ss => ss.map(s => big.seated.find(u => u.seat === s).name);
+      for (const s of who('minion')) chk('the Minion is shown the Werewolves', who('werewolf').length ? names(who('werewolf')).every(nm => under(first[s], 'ww-info').join().includes(nm)) : under(first[s], 'ww-info').join().includes('No player is a Werewolf'), under(first[s], 'ww-info').join());
+      for (const s of who('mason')) chk('a Mason is shown the other Mason, or that there is none', under(first[s], 'ww-info').join().includes(who('mason').length === 2 ? names(who('mason').filter(x => x !== s))[0] : 'the only Mason'), under(first[s], 'ww-info').join());
+      await big.sleepThrough();
+      const aim = (target, own) => Object.fromEntries(seats.map(s => [s, s === target ? own : target]));
+      const plain = seats.find(s => !['werewolf', 'minion', 'tanner', 'hunter', 'drunk'].includes(dealt[s]));
+      const tanner = who('tanner')[0], hunter = who('hunter')[0], wolf = who('werewolf')[0];
+      let votes;
+      switch (round % 5) {
+        case 0: votes = tanner ? aim(tanner, next(tanner)) : aim(plain, next(plain)); break;
+        case 1: votes = hunter ? aim(hunter, wolf && wolf !== hunter ? wolf : next(hunter)) : aim(plain, next(plain)); break;
+        case 2: votes = Object.fromEntries(seats.map(s => [s, next(s)])); break;                                   // one vote each: nobody dies
+        case 3: { const a = wolf || seats[0], b = seats.find(s => s !== a && s !== hunter && s !== tanner);        // five votes each
+                  const rest = seats.filter(s => s !== a && s !== b);
+                  votes = Object.fromEntries([[a, b], [b, a], ...rest.map((s, i) => [s, i % 2 ? a : b])]); break; }
+        default: votes = aim(plain, next(plain));
+      }
+      const r = await big.voteAndJudge(votes);
+      if (r.tannerDied) met.add(WANT[0]);
+      if (r.chain) met.add(WANT[1]);
+      if (r.none) met.add(WANT[2]);
+      if (r.tie) met.add(WANT[3]);
+      if (r.withMinion) met.add(WANT[4]);
+      if (r.wolfDied) met.add(WANT[5]);
+    }
+    ok(`ten players, ${big.games()} games: ` + WANT.join(', '), WANT.every(x => met.has(x)), 'met: ' + [...met].join(', '));
+    await big.end();
+
+    // seven players, fast: until both Werewolves lie in the centre, the Minion sits at the table and somebody else dies
+    const small = await table(7);
+    let alone = false;
+    while (!alone && small.games() < 200) {
+      await small.deal();
+      await small.sleepThrough();
+      const seats = small.seated.map(u => u.seat);
+      alone = (await small.voteAndJudge(Object.fromEntries(seats.map((s, i) => [s, seats[i ? 0 : 1]])))).minion;
+    }
+    ok(`seven players, ${small.games()} games: both Werewolves in the centre, and the Minion wins alone when somebody else dies`, alone);
+    await small.end();
+    for (const [name, c] of checks) ok(name, c.ran > 0 && c.bad.length === 0, `failed ${c.bad.length} of ${c.ran}: ${c.bad[0] || ''}`);
+  }
+
   for (const u of more) await u.hub.stop().catch(() => {});
 
   for (const x of [D, E]) await x.c.stop().catch(() => {});
