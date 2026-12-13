@@ -618,6 +618,19 @@ async function main() {
     for (const [id, u] of [[t1, alice], [t3, alice], [other, alice], [bobs, bob]]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, u.token);
   }
 
+  section('Reversi keeps its score at the top of the table');
+  {
+    const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;
+    await seatAndStart(gRv.id, alice, 1);
+    await sleep(2500);   // the bot may have moved: the score follows the board either way
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gRv.id, 'GET', null, alice.token)).json;
+    const discs = [], walkR = l => { for (const it of l || []) { if (it.attributes?.disc === '1') discs.push(it.attributes.color); walkR(it.items); } };
+    walkR(v.table?.items);
+    const want = `⚫ ${discs.filter(c => c === 'black').length} : ${discs.filter(c => c === 'white').length} ⚪`;
+    ok('the score is how many black and how many white discs lie on the board', v.attributes['score'] === want, `${v.attributes['score']} / ${want}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gRv.id }, alice.token);
+  }
+
   // ------------------------------------------------------------------ seats
   section('seats: two people who press Join on the same free seat both get one');
   const joinRoom = async () => {

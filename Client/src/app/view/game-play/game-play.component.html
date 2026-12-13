@@ -41,6 +41,9 @@
 
 
 
+@if (score && !(tv.on && endMessage)) {
+  <div class="mg-score">{{ score }}</div>
+}
 <!-- the end of the game: on a TV a line at the top, the table stays in view; elsewhere a box with what to do next -->
 @if (endMessage && tv.on) {
   <div class="mg-result"><i class="pi pi-flag"></i>{{ endMessage }}</div>

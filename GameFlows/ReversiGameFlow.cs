@@ -125,6 +125,7 @@ namespace MG.Server.GameFlows
             int nb = ReversiRules.Count(board, 'b'), nw = ReversiRules.Count(board, 'w');
             int hi = Math.Max(nb, nw), lo = Math.Min(nb, nw);
             GameData.Attributes["over"] = "1";
+            GameData.Attributes["score"] = $"⚫ {nb} : {nw} ⚪";   // the final score
 
             string winner = nb > nw ? "black" : nw > nb ? "white" : "";
             if (winner != "")
@@ -221,6 +222,7 @@ namespace MG.Server.GameFlows
             int nw = ReversiRules.Count(board, 'w');
             int nb = ReversiRules.Count(board, 'b');
             SetBoardText(turn.ToUpper() + " TO MOVE    W:" + nw + " B:" + nb, turn == "black" ? BLACK : WHITE);
+            GameData.Attributes["score"] = $"⚫ {nb} : {nw} ⚪";   // the score at the top of the table
         }
 
         private void SetBoardText(string label, string tint)

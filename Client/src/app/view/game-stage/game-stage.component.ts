@@ -39,6 +39,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   game?: GameData;
   stage?: MgStage;
   now = '';             // "what now" for this seat (or for a watcher): the server's line
+  score = '';           // the game's score, if it keeps one (attribute "score")
   myTurn = false;       // it is this seat's move (the seat's "type" is the game's "turn")
   endMessage = '';
   view: 'seat' | 'above' = 'seat';
@@ -110,6 +111,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
       this.stage.update(game, this.mySeat);
     }
     this.now = String(game.attributes?.['now:' + this.mySeat] || game.attributes?.['now'] || '');
+    this.score = String(game.attributes?.['score'] || '');
     const seat = game.players?.find(p => p.id === this.mySeat);
     // this seat's move: its colour is the one to move, or (a game without a "turn", Durak) the line asks it to act
     this.myTurn = !!seat && (!!game.attributes?.['turn'] && seat.attributes?.['type'] === game.attributes['turn'] || this.now.startsWith('Your'));
