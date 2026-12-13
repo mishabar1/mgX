@@ -317,7 +317,7 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui-btn .ic { margin-inline-end: 8px; vertical-align: -2px; }
 
 /* ==== the platform's own screens: login, games list, the waiting room of a 3D game, the invitation ==== */
-.ui-page { position: fixed; inset: 0; overflow-y: auto; }
+.ui-page { position: fixed; inset: 0; overflow-y: auto; align-items: flex-start; }   /* the frame grows with its content, and the page scrolls */
 .ui-page .ui-pop { position: fixed; }
 .ui-page .ui-sheet { max-width: 440px; margin: 0 auto; }
 .ui-frame.wide { max-width: 1000px; }
