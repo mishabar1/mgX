@@ -9,6 +9,9 @@
       <button class="ui-opt" [class.on]="view === 'seat'" (click)="look('seat')"><i class="pi pi-user"></i> Seat</button>
       <button class="ui-opt" [class.on]="view === 'above'" (click)="look('above')"><i class="pi pi-th-large"></i> Above</button>
     </div>
+    @if (canUndo && !pending) {
+      <button class="ui-ibtn st-undo" title="Undo" (click)="undo()"><i class="pi pi-undo"></i></button>
+    }
     <button class="ui-ibtn st-gear" title="Settings" (click)="settings = true"><i class="pi pi-cog"></i></button>
   </div>
   @if (hud && !(tv.on && endMessage)) {
@@ -27,13 +30,10 @@
         <button class="ui-btn primary st-ok" (click)="confirm()"><i class="pi pi-check"></i>Confirm move</button>
       </div>
     }
-    @if ((buttons.length || canUndo) && !pending) {
+    @if (buttons.length && !pending) {
       <div class="st-row">
         @for (b of buttons; track b.id) {
           <button class="ui-btn primary narrow st-button" (click)="stage?.press(b.id)">{{ b.label }}</button>
-        }
-        @if (canUndo) {
-          <button class="ui-tool st-undo" (click)="undo()"><i class="pi pi-undo"></i> Undo</button>
         }
       </div>
     }

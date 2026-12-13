@@ -209,7 +209,8 @@ export class MgStage {
     }
 
     const action = this.seat ? (it.clickActions?.[this.seat] || it.clickActions?.['']) : null;
-    const shown = Object.keys(it.visible || {}).length === 0 || (!!this.seat && it.visible[this.seat] === true);
+    // the board's own "whose turn" words (attribute "turnText") are not drawn: the "what now" line says it
+    const shown = (Object.keys(it.visible || {}).length === 0 || (!!this.seat && it.visible[this.seat] === true)) && a['turnText'] != '1';
     const turn = this.game!.attributes?.['turn'];
     const c = n.el.classList;
     c.toggle('st-hidden', !shown);
@@ -509,9 +510,10 @@ export class MgStage {
     this.world.style.top = view / 2 + 'px';
     this.world.style.transform = `translateZ(${eye - c.dist * U}px) rotateX(${-c.pitch}deg) rotateY(${-c.yaw}deg)`
       + ` translate3d(${-c.x * U}px,${c.y * U}px,${-c.z * U}px)`;
-    // what turns a cut-out or a name to face the camera: the world's turn, undone
+    // what turns a cut-out or a name to face the camera: the world's turn, undone. A cut-out never lies all the way down:
+    // from straight above it would lie in the board's own plane, and the browser would draw some of them under the board.
     this.world.style.setProperty('--yaw', c.yaw + 'deg');
-    this.world.style.setProperty('--tilt', c.pitch + 'deg');
+    this.world.style.setProperty('--tilt', Math.min(c.pitch, 80) + 'deg');
   }
 
   /** Move what the camera looks at, along the table, by a drag of this many pixels. */

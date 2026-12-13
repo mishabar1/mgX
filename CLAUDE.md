@@ -69,7 +69,8 @@ The server decides everything in both.
   server names the games it can draw (`BaseGameFlow.GamesWithStage`, sent as `GameData.Stage`); such a game
   opens there, and the three.js view stays one button away, for VR (`game-play/:id?view=3d`). The stage
   knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, SOUND)
-  and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`). A 3D
+  and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`; an item
+  with `turnText`, the board's own "whose turn" words for VR, is not drawn: the "what now" line says it). A 3D
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", Durak's hand of
   cards) is drawn for its owner only, as a row across the bottom of the screen (the scene then keeps above it);

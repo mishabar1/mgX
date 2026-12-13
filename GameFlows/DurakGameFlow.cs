@@ -643,7 +643,7 @@ namespace MG.Server.GameFlows
 
                 var it = addTextItem(Assets.TEXT).SetText(label)
                     .SetPosition(sx, 0.12, sz).SetScale(0.42).SetRotation(-90, 0, roll)
-                    .AddAttribute("statusText", "1")
+                    .AddAttribute("turnText", "1")
                     .AddAttribute("textColor", "ffffff");
                 it.Visible[seat.Id] = true;
             }

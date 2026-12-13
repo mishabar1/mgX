@@ -106,7 +106,6 @@ app-game-stage {
 .st-bottom .mg-now { position: static; transform: none; }
 .st-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .st-button { min-width: 150px; }
-.st-undo { background: rgba(13, 11, 9, .72) !important; }
 .st-confirm { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; width: 100%; max-width: 420px; }
 .st-confirm .ui-btn:not(.primary) { background: rgba(13, 11, 9, .85) !important; }
 .st-ui .ui-btn .pi, .st-ui .ui-tool .pi { margin-inline-end: 8px; }
