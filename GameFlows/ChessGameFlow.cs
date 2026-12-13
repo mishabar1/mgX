@@ -10,6 +10,7 @@ namespace MG.Server.GameFlows
     // white → black. Move legality is computed by the pure ChessRules engine.
     public class ChessGameFlow : BoardGameFlow
     {
+        protected override string MoveHelp => "Tap a piece, then one of its marked squares.";
         internal class Assets
         {
             // Wooden 8x8 board (grid + frame) as a flat textured tile — chess's OWN copy

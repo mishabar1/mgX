@@ -105,6 +105,10 @@ namespace MG.Server.GameFlows
 
         protected UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
 
+        /// <summary>The "what now" line: what this player can do now, and what moves the game on.</summary>
+        protected UiNode NowLine(string now, string? next)
+            => B("rs-now", null, UiNode.T("rs-now-do", now), next == null ? null : UiNode.T("rs-now-next", next));
+
         protected UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
             => B("rs-chips", null, ids.Select(id => (UiNode?)UiNode.T("rs-chip" + (on(id) ? " on" : ""), Name(id))).ToArray());
 

@@ -324,6 +324,35 @@ namespace MG.Server.GameFlows
         // or have no panel leave it as a no-op.
         protected virtual void RefreshScreens() { }
 
+        // ---- "what now" (3D games): one line for each seat, what that player can do this moment ----
+        /// <summary>
+        /// The line for one seat (null: somebody watching), English like the game. By default, for a
+        /// game that keeps whose turn it is in the "turn" attribute (a seat's "type": white, black):
+        /// "Your move, White. <see cref="MoveHelp"/>", or who is moving.
+        /// </summary>
+        public virtual string? Now(PlayerData? seat)
+        {
+            if (!GameData.Attributes.TryGetValue("turn", out var turn)) return null;
+            var mover = getPlayerByAttribute("type", turn);
+            if (mover == null) return null;
+            string colour = turn.Length > 0 ? char.ToUpper(turn[0]) + turn[1..] : turn, name = PlayerDisplayName(mover);
+            if (seat == mover) return $"Your move, {colour}." + (MoveHelp == "" ? "" : " " + MoveHelp);
+            if (seat == null) return $"{colour} to move: {name}.";
+            return mover.Type == PlayerTypeEnum.AI ? $"{name} ({colour}) is thinking…" : $"Waiting for {name} ({colour}) to move.";
+        }
+        /// <summary>How a move is made in this game, for the player whose move it is.</summary>
+        protected virtual string MoveHelp => "";
+
+        /// <summary>Writes the lines: "now:&lt;seat&gt;" for each person at the table, "now" for the watchers. Before every update (DataRepository.HubGameUpdated).</summary>
+        public void RefreshNow()
+        {
+            foreach (var k in GameData.Attributes.Keys.Where(k => k == "now" || k.StartsWith("now:")).ToList()) GameData.Attributes.Remove(k);
+            if (Is2D || GameData.GameStatus != GameStatusEnum.PLAY) return;
+            foreach (var p in GameData.Players.Where(p => p.Type == PlayerTypeEnum.HUMAN))
+                if (Now(p) is { } line) GameData.Attributes["now:" + p.Id] = line;
+            if (Now(null) is { } watch) GameData.Attributes["now"] = watch;
+        }
+
         // ---------------------------------------------------------------------
         // PER-SEAT REDACTION
         //

@@ -74,6 +74,7 @@ namespace MG.Server.Database
 
         internal async Task HubGameUpdated(GameData game)
         {
+            game.GameFlow?.RefreshNow();   // the "what now" line of each seat, for this state of the game
             await SaveGame(game);
 
             // FAST PATH — nothing to hide (12 of 14 games). One shared payload, zero copies:

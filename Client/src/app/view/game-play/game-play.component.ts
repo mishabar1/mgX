@@ -235,7 +235,16 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
 
   // Top-centre HUD. The TEXT is decided by the server (attribute "hud"); the client only shows it.
   hud = '';
-  private computeHud(data: any) { this.hud = String(data?.attributes?.['hud'] || ''); }
+  // "What now" for this seat (or a watcher): the server's line, under the scene.
+  now = '';
+  myTurn = false;   // this seat's "type" is the game's "turn"
+  private computeHud(data: any) {
+    this.hud = String(data?.attributes?.['hud'] || '');
+    const me = this.generalService.User?.id;
+    const seat = (data?.players || []).find((p: any) => !!me && p.user?.id === me);
+    this.now = String((seat && data?.attributes?.['now:' + seat.id]) || data?.attributes?.['now'] || '');
+    this.myTurn = !!seat && !!data?.attributes?.['turn'] && seat.attributes?.['type'] === data.attributes['turn'];
+  }
 
   backToList() {
     this.router.navigate([RouteNames.GamesList]);

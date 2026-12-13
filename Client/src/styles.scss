@@ -103,6 +103,15 @@ html, body {
   box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
 }
 
+/* "what now" in a 3D game (stage view and 3D view): the server's line for this seat --- */
+.mg-now {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 10;
+  width: max-content; max-width: calc(100% - 24px); padding: 10px 18px; border-radius: 14px;
+  background: rgba(15, 23, 42, .78); color: #e2e8f0; font: 600 15px system-ui, sans-serif; text-align: center;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .3); pointer-events: none;
+}
+.mg-now.mine { background: rgba(16, 120, 70, .9); color: #fff; box-shadow: 0 0 0 2px rgba(74, 222, 128, .55), 0 6px 20px rgba(0, 0, 0, .3); }
+
 /* mobile / small screens ------------------------------------------------- */
 @media (max-width: 640px) {
   .mg-page { padding: 16px 14px; }

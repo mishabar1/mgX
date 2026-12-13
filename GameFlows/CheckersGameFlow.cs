@@ -12,6 +12,7 @@ namespace MG.Server.GameFlows
     // Material minimax AI.
     public class CheckersGameFlow : BoardGameFlow
     {
+        protected override string MoveHelp => "Tap a piece, then one of its marked squares.";
         internal class Assets
         {
             // Wooden 8x8 checkerboard (grid + wooden frame) as a flat textured tile. Scale is

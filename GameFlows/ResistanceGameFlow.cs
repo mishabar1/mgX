@@ -811,6 +811,12 @@ namespace MG.Server.GameFlows
                     UiNode.T("rs-num", $"{team.Count}/{need}")));
 
                 var s = Header();
+                if (waiting == null)
+                    s.Add(leading
+                        ? NowLine(L($"You lead: pick a team of {need}. Tap the players.", $"Вы лидер: выберите команду из {need}. Нажимайте на игроков.", $"אתה המנהיג: בחר צוות של {need}. הקש על השחקנים."),
+                                  L("Then everyone votes on your team.", "Затем все голосуют за вашу команду.", "אחר כך כולם מצביעים על הצוות שלך."))
+                        : NowLine(L($"{g.Name(g.Leader)} is picking a team of {need}.", $"{g.Name(g.Leader)} выбирает команду из {need}.", $"{g.Name(g.Leader)} בוחר צוות של {need}."),
+                                  L("Then everyone votes on it. Talk it over meanwhile.", "Затем все за неё голосуют. А пока обсуждайте.", "אחר כך כולם מצביעים עליו. בינתיים — דברו.")));
                 s.Add(ring);
                 if (leading)
                     s.Add(TeamExtras());
@@ -818,8 +824,8 @@ namespace MG.Server.GameFlows
                     s.Add(team.Count == need && g.TeamReady()
                         ? Btn("rs-btn primary", L("Send to vote", "На голосование", "שלח להצבעה"), nameof(ResistanceGameFlow.ProposeTeam))
                         : Btn("rs-btn primary", team.Count == need ? TeamBlocker() : L($"Still to select: {need - team.Count}", $"Осталось выбрать: {need - team.Count}", $"נותרו לבחירה: {need - team.Count}"), null, null, true));
-                else
-                    s.Add(B("rs-status", waiting ?? L($"Waiting for {g.Name(g.Leader)} to propose a team.", $"Ждём, пока {g.Name(g.Leader)} предложит команду.", $"ממתינים ש-{g.Name(g.Leader)} יציע צוות.")));
+                else if (waiting != null)
+                    s.Add(B("rs-status", waiting));
                 return s;
             }
 

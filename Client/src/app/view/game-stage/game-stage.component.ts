@@ -34,6 +34,8 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   game?: GameData;
   stage?: MgStage;
   hud = '';             // the status line: the server's text, shown as it is
+  now = '';             // "what now" for this seat (or for a watcher): the server's line
+  myTurn = false;       // it is this seat's move (the seat's "type" is the game's "turn")
   endMessage = '';
   private lastStatus = '';
 
@@ -93,6 +95,9 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
       this.stage.update(game, this.mySeat);
     }
     this.hud = String(game.attributes?.['hud'] || '');
+    this.now = String(game.attributes?.['now:' + this.mySeat] || game.attributes?.['now'] || '');
+    const seat = game.players?.find(p => p.id === this.mySeat);
+    this.myTurn = !!seat && !!game.attributes?.['turn'] && seat.attributes?.['type'] === game.attributes['turn'];
     // The end is announced when the game first ends, and taken back if it goes on (an undo).
     const status = String(game.gameStatus);
     if (status === 'ENDED' && this.lastStatus !== 'ENDED') this.endMessage = game.attributes?.['result'] || 'Game over';

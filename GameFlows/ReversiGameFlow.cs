@@ -11,6 +11,7 @@ namespace MG.Server.GameFlows
     // they pass; if neither can move the game ends. Strong positional minimax AI.
     public class ReversiGameFlow : BoardGameFlow
     {
+        protected override string MoveHelp => "Tap a marked square to place your disc.";
         internal class Assets
         {
             // Green Othello board (grid + hoshi dots) as a flat textured tile. Scale is applied

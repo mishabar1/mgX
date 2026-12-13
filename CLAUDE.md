@@ -37,6 +37,10 @@ generic renderer would be rewritten — no game would change.
   attribute is identity on the client (it decides nothing). E.g. Splendor computes per-seat anchors so each
   player's tokens/cards rest ON the felt, in front of them, facing centre.
 - **HUD / labels / any derived UI text** → server sets an attribute (e.g. `hud`); the client displays it.
+- **"What now"** → one line for each player: what they can do this moment. 3D games: `BaseGameFlow.Now(seat)`
+  (by default from the `turn` attribute and the game's `MoveHelp`), written by `RefreshNow()` before every
+  update as `now:<seat>` (and `now` for watchers); the stage view and the 3D view show it at the bottom. 2D games
+  put it in the screen (`TableUi.NowLine(now, next)`: what to do now, and what moves the game on).
 - **Per-game setup options** → generic attributes the server sets, e.g. `noAvatars=1` (no seated
   figures), `usesCardBack=1` (offer card-back chooser). No game type is ever hard-coded in the client.
 

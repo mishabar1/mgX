@@ -533,6 +533,14 @@ async function main() {
   const gStage = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
   ok('a 3D game that the HTML stage view can draw says so, and stays a 3D game; a 2D game does not',
      gStage.stage === true && gStage.mode === '3D' && gR.stage === false, `chess ${gStage.stage} ${gStage.mode}, resistance ${gR.stage}`);
+  // "what now": the server's line for each seat of a 3D game, and one for whoever watches
+  await seatAndStart(gStage.id, alice, 1);
+  const nowG = (await api('/api/Game/GetGameByID?GameId=' + gStage.id, 'GET', null, alice.token)).json;
+  const nowSeat = nowG.players.find(p => p.user?.id === alice.user.id);
+  const nowLine = nowG.attributes['now:' + nowSeat.id] || '';
+  ok('a 3D game tells each player what they can do now, and the watchers whose move it is',
+     nowLine === 'Your move, White. Tap a piece, then one of its marked squares.' && /^White to move: /.test(nowG.attributes['now'] || ''),
+     nowLine + ' | ' + nowG.attributes['now']);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gStage.id }, alice.token);
 
   const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
