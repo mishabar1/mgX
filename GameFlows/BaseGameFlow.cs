@@ -614,30 +614,6 @@ namespace MG.Server.GameFlows
         // GameData.Table (restored above) so they don't need it; Durak overrides to Render().
         protected virtual void AfterUndo() { }
 
-        /// <summary>
-        /// Do something to the game a little later, without anyone acting: a result that stays on
-        /// screen for a few seconds and then gives way to the next phase. <paramref name="step"/>
-        /// runs under the same lock as every action; it returns false when the game has moved on
-        /// meanwhile and there is nothing to do. After a true the new state is saved and sent.
-        /// </summary>
-        protected void Later(int ms, Func<bool> step)
-        {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(ms);
-                await _turnLock.WaitAsync();
-                try
-                {
-                    if (GameData.GameStatus == GameStatusEnum.PLAY && step()) await AfterAction();
-                }
-                catch (Exception ex) { Console.WriteLine($"Later step failed on game {GameData.Id}: {ex}"); }
-                finally { _turnLock.Release(); }
-            });
-        }
-
-        /// <summary>Called for a game in play when the server loads it from the store: start again whatever Later() was waiting for.</summary>
-        public virtual void Resume() { }
-
         // Dispatch a single action by name to a [GameAction]-marked method (no broadcast).
         private async Task DispatchAction(ExecuteActionData data)
         {

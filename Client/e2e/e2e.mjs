@@ -477,7 +477,7 @@ async function main() {
   lines.push(`  info  Resistance phase: ${phaseBefore} -> ${phaseAfter}, status ${rFinal.gameStatus}`);
 
   // The vote on a team: hidden while it runs, opened for everyone by the last vote, and the
-  // result then gives way to the next phase by itself (BaseGameFlow.Later).
+  // result then stays until every player has confirmed it (the bots do so by themselves).
   const actR = (actionId, args) => A2.c.invoke('ExecuteAction', { gameId: gR.id, playerId: seatR.seatId, actionId, args, itemId: '', dragTargetItemId: null, point: null });
   const viewR = async () => (await api(`/api/Game/GetGameByID?GameId=${gR.id}`, 'GET', null, alice.token)).json;
   const voteKeys = g => Object.keys(g.attributes || {}).filter(k => k.startsWith('vote:'));
@@ -495,9 +495,15 @@ async function main() {
   rv = await viewR();
   ok('the last vote opens them all', rv.attributes.phase === 'voteResult' && voteKeys(rv).length === 5,
      `phase ${rv.attributes.phase}, votes visible: ${voteKeys(rv).length}`);
-  await sleep(5500);
+  await sleep(4000);   // by now every bot has confirmed
   rv = await viewR();
-  ok('and the result gives way to the next phase by itself', ['mission', 'team'].includes(rv.attributes.phase), `phase ${rv.attributes.phase}`);
+  const seenKeys = Object.keys(rv.attributes).filter(k => k.startsWith('seen:'));
+  ok('the result stays while one player has not confirmed it, and its screen offers that player the button',
+     rv.attributes.phase === 'voteResult' && seenKeys.length === 4 && !seenKeys.includes('seen:' + seatR.seatId) && actions(rv).includes('Seen'), `phase ${rv.attributes.phase}, confirmed ${seenKeys.length}`);
+  await actR('Seen', {});
+  await sleep(500);
+  rv = await viewR();
+  ok('the last confirmation moves the game on', ['mission', 'team'].includes(rv.attributes.phase), `phase ${rv.attributes.phase}`);
 
   const redactedPush = A2.inbox.gameUpdated.filter(g => g.id === gR.id).pop();
   if (redactedPush) {
@@ -578,6 +584,48 @@ async function main() {
   ok('one after the other: the first keeps the seat, the second gets the next free one',
      jr.sits(jps, bob).join() === jr.seat && jr.sits(jps, carol).length === 1 && jr.sits(jps, carol)[0] !== jr.seat);
   await jr.end();
+
+  // bots at one table: twelve animals and twelve plain colours, and no animal or colour twice
+  const gNames = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
+  for (const p of gNames.players.slice(1)) await api('/api/Game/JoinGame', 'POST', { gameId: gNames.id, playerId: p.id, user: null, type: 'AI' }, alice.token);
+  const bots = (await api('/api/Game/GetGameByID?GameId=' + gNames.id, 'GET', null, alice.token)).json.players.filter(p => p.type === 'AI').map(p => p.name.split(' '));
+  const PLAIN = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'Black', 'White', 'Gray', 'Gold'];
+  ok('nine bots at one table: nine different animals, nine different colours, all of them plain ones',
+     bots.length === 9 && new Set(bots.map(b => b[1])).size === 9 && new Set(bots.map(b => b[0])).size === 9 && bots.every(b => b.length === 2 && PLAIN.includes(b[0])), bots.map(b => b.join(' ')).join(', '));
+  await api('/api/Game/DeleteGame', 'POST', { gameId: gNames.id }, alice.token);
+
+  // a game deleted while its bots are in their thinking pause: the bots stop, the server stays up
+  section('deleting a game while its bots are thinking');
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let deleted = 0;
+  for (let i = 0; i < 4; i++) {
+    const g = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
+    for (const p of g.players.slice(0, 5)) await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: p.id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: g.id }, alice.token);
+    const phase = async () => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, alice.token)).json.attributes.phase;
+    for (let t = 0; t < 150 && await phase() !== 'voteResult'; t++) await wait(100);
+    await wait(i * 400);   // a different moment of the bots' pause each time
+    if ((await api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, alice.token)).status === 200) deleted++;
+  }
+  await wait(3500);   // longer than the longest pause: every bot that was thinking has woken up
+  let up = true;
+  try { await api('/api/Game/GameTypes'); } catch { up = false; }
+  ok('four games deleted in the middle of the bots\' turns: the server still answers', deleted === 4 && up, 'deleted ' + deleted + ', server up: ' + up);
+
+  // the games list read while other games are created and deleted at the same moment
+  const many = [];
+  for (let i = 0; i < 30; i++) many.push((await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json.id);
+  const reads = [];
+  const deletes = many.map(id => api('/api/Game/DeleteGame', 'POST', { gameId: id }, alice.token));
+  for (let i = 0; i < 30; i++) {
+    reads.push(api('/api/Game/GetGamesList', 'GET', null, alice.token));
+    deletes.push(api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token).then(r => { many.push(r.json.id); return r; }));
+  }
+  const answers = await Promise.all(reads);
+  await Promise.all(deletes);
+  const bad = answers.filter(r => r.status !== 200 || !Array.isArray(r.json)).length;
+  ok('the games list read while thirty games are deleted and thirty created: every answer is a whole list', bad === 0, bad + ' of 30 failed');
+  for (const id of many.slice(30)) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, alice.token);
 
   // ------------------------------------------------------------------ Avalon
   // The Resistance's rules with characters who know things. Five people play two games at once:
@@ -714,6 +762,8 @@ async function main() {
         const after = (await view(alice)).attributes;
         ok(`${tag}: and the token passes to that player (${ladies})`, after.phase === 'team' && after.lady === other.seat, `phase ${after.phase}`);
         lastHolder = holder.seat;
+      } else if (a.phase === 'voteResult' || a.phase === 'missionResult') {
+        for (const u of five) await act(u, 'Seen');   // a result stays until everyone has confirmed it
       } else await sleep(600);
       v = await view(alice);
     }
@@ -791,7 +841,16 @@ async function main() {
     };
     // One quest: the leader takes `must` and fills the team from the seats `fill` accepts; everyone
     // approves; each member plays card(seat). Returns the attributes once the result has passed.
-    r.wait = async pred => { let a = await r.attrs(); for (let i = 0; i < 60 && !pred(a); i++) { await sleep(300); a = await r.attrs(); } return a; };
+    // Waits for the game to get somewhere. A result on the way (the vote, the quest) stays until everyone has confirmed it: they do.
+    r.wait = async pred => {
+      let a = await r.attrs();
+      for (let i = 0; i < 60 && !pred(a); i++) {
+        if (a.phase === 'voteResult' || a.phase === 'missionResult') await Promise.all(seated.map(u => r.act(u, 'Seen')));
+        else await sleep(300);
+        a = await r.attrs();
+      }
+      return a;
+    };
     // The leader takes exactly this team and says who carries what; everyone approves; each member plays card(seat).
     r.play = async (team, card = () => 'success', give = {}) => {
       const a = await r.wait(x => x.phase === 'team'), leader = r.bySeat(a.leader);
@@ -806,17 +865,15 @@ async function main() {
     };
     r.done = () => r.wait(x => !['excalibur', 'trap', 'missionResult'].includes(x.phase));
     r.quest = async (must, fill, card = () => 'success') => {
-      let a = await r.attrs();
-      for (let i = 0; i < 40 && a.phase !== 'team'; i++) { await sleep(300); a = await r.attrs(); }
+      const a = await r.wait(x => x.phase === 'team');
       const size = SIZES[count][+a.mnum - 1], order = a.order.split(',');
       const team = [...must, ...order.filter(s => !must.includes(s) && fill(s))].slice(0, size);
       for (const seat of team) await r.act(r.bySeat(a.leader), 'ToggleTeam', { seat });
       await r.act(r.bySeat(a.leader), 'ProposeTeam');
       for (const u of seated) await r.act(u, 'Vote', { vote: 'approve' });
-      for (let i = 0; i < 40 && a.phase !== 'mission'; i++) { await sleep(300); a = await r.attrs(); }
+      await r.wait(x => x.phase === 'mission');
       for (const seat of team) await r.act(r.bySeat(seat), 'Mission', { card: card(seat) });
-      for (let i = 0; i < 60 && ['mission', 'missionResult'].includes(a.phase); i++) { await sleep(300); a = await r.attrs(); }
-      return a;
+      return r.wait(x => !['mission', 'missionResult'].includes(x.phase));
     };
     return r;
   }
@@ -1605,6 +1662,8 @@ async function main() {
       assetPaths++;
       if ((await fetch(BASE + '/games/' + p, { method: 'HEAD' })).status !== 200) notServed.push(`${t.type}: ${p}`);
     }
+    // the cover is a picture, not only a file that is there
+    if (t.image.endsWith('.svg') && !(await (await fetch(BASE + '/games/' + t.image)).text()).includes('<svg')) notServed.push(`${t.type}: ${t.image} is not a picture`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, alice.token);
   }
   ok('all of them are', assetPaths > 0 && notServed.length === 0, notServed.slice(0, 8).join(', '));

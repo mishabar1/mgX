@@ -25,83 +25,10 @@ namespace MG.Server.Services
             "Horse",
             "Pony",
         };
+        // Twelve plain colours, each a CSS colour name: the client tints a bot's head and pointer with it.
         static List<string> colorNames = new List<string>
         {
-            "Red",
-            "Blue",
-            "Green",
-            "Yellow",
-            "Orange",
-            "Purple",
-            "Pink",
-            "Brown",
-            "Gray",
-            "Black",
-            "White",
-            "Cyan",
-            "Magenta",
-            "Lavender",
-            "Turquoise",
-            "Beige",
-            "Maroon",
-            "Teal",
-            "Gold",
-            "Silver",
-            "Indigo",
-            "Violet",
-            "Crimson",
-            "Olive",
-            "Aqua",
-            "Navy",
-            "Salmon",
-            "Plum",
-            "Mint",
-            "Slate",
-            "Coral",
-            "Lime",
-            "Khaki",
-            "Orchid",
-            "Periwinkle",
-            "Peach",
-            "Sienna",
-            "Ruby",
-            "Amber",
-            "Emerald",
-            "Sapphire",
-            "Ivory",
-            "Tangerine",
-            "Mauve",
-            "Cerulean",
-            "Apricot",
-            "Lilac",
-            "Crimson",
-            "Rust",
-            "Cobalt",
-            "Hazel",
-            "Topaz",
-            "Onyx",
-            "Burgundy",
-            "Sage",
-            "Saffron",
-            "Aubergine",
-            "Caramel",
-            "Denim",
-            "Magenta",
-            "Cyan",
-            "Olive",
-            "Platinum",
-            "Bisque",
-            "Amaranth",
-            "Azure",
-            "Cadmium",
-            "Cerise",
-            "Tawny",
-            "Verdigris",
-            "Viridian",
-            "Cinnabar",
-            "Moccasin",
-            "Terra Cotta",
-            "Chartreuse"
+            "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Pink", "Brown", "Black", "White", "Gray", "Gold",
         };
 
         public static string GetName()
@@ -109,6 +36,17 @@ namespace MG.Server.Services
             string animal = animalsList[random.Next(animalsList.Count)];
             string color = colorNames[random.Next(colorNames.Count)];
             return $"{color} {animal}";
+        }
+
+        /// <summary>A name for one more bot at a table: an animal and a colour that none of the names already there has.</summary>
+        public static string GetName(IEnumerable<string> taken)
+        {
+            var used = taken.Select(n => n.Split(' ')).ToList();
+            var animals = animalsList.Where(a => !used.Any(u => u[^1] == a)).ToList();
+            var colors = colorNames.Where(c => !used.Any(u => u[0] == c)).ToList();
+            if (animals.Count == 0) animals = animalsList;   // more bots than animals: they start again
+            if (colors.Count == 0) colors = colorNames;
+            return $"{colors[random.Next(colors.Count)]} {animals[random.Next(animals.Count)]}";
         }
     }
 }

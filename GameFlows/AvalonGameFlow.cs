@@ -655,9 +655,6 @@ namespace MG.Server.GameFlows
             return first.Contains(id) ? !GameData.Attributes.ContainsKey("vote:" + id)
                                       : first.All(x => GameData.Attributes.ContainsKey("vote:" + x));
         }
-        // An approved team stays on the screen longer while somebody holds a card that is played at that moment.
-        protected override int VoteResultPause
-            => Attr("voteOk") == "1" && Occupied().Any(x => Holds(x, "kingReturns") || Holds(x, "weFoundYou")) ? 9000 : base.VoteResultPause;
         protected override void AfterVoteResult()
         {
             GameData.Attributes.Remove("ltvUsed");               // a vote has been taken
@@ -1638,7 +1635,7 @@ namespace MG.Server.GameFlows
             protected override List<UiNode?> VoteResult()
             {
                 var s = base.VoteResult();
-                s.Add(PlotActions());
+                s.Insert(s.Count - 2, PlotActions());   // above who has confirmed, and the button that moves the game on
                 return s;
             }
 
@@ -1719,8 +1716,7 @@ namespace MG.Server.GameFlows
                 foreach (var o in EvilOptions.Where(a.Opt)) sheet.Add(Entry(o, true));
                 if (a.Lancelot != "") sheet.Add(Entry("lancelot", false));
                 foreach (var m in Modules.Where(m => m != "msgAssassin" && a.Opt(m))) sheet.Add(Entry(m, false));
-                sheet.Add(Entry("servant", false), Entry("minion", true),
-                    Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"));
+                sheet.Add(Entry("servant", false), Entry("minion", true));
                 return B("rs-pop", null, sheet).SetId("info");
             }
         }

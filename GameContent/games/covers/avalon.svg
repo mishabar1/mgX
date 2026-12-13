@@ -1,1 +1,16 @@
-²ø/‰ì£
+<svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2550"/><stop offset="1" stop-color="#07080f"/></linearGradient></defs>
+  <rect width="320" height="200" fill="url(#g)"/>
+  <!-- glow -->
+  <circle cx="160" cy="104" r="80" fill="#e6b84a" opacity="0.10"/>
+  <!-- sword, behind the shield -->
+  <path d="M155 30 h10 v138 l-5 12 l-5 -12 z" fill="#cfd6ea"/>
+  <rect x="134" y="34" width="52" height="8" rx="4" fill="#e6b84a"/>
+  <rect x="156" y="14" width="8" height="22" rx="3" fill="#b88a1e"/>
+  <circle cx="160" cy="14" r="7" fill="#e6b84a"/>
+  <!-- shield -->
+  <path d="M160 54 L208 70 V110 C208 138 188 158 160 170 C132 158 112 138 112 110 V70 Z" fill="#1c2a5e" stroke="#e6b84a" stroke-width="5" stroke-linejoin="round"/>
+  <!-- crown -->
+  <path d="M134 124 V94 L147 107 L160 88 L173 107 L186 94 V124 Z" fill="#e6b84a"/>
+  <rect x="134" y="128" width="52" height="7" rx="2" fill="#e6b84a"/>
+</svg>

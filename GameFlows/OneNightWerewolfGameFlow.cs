@@ -882,7 +882,7 @@ namespace MG.Server.GameFlows
             // The line at the top: the time of day, the player's own card, the rules.
             protected override UiNode Top(bool score = true)
             {
-                var top = B("rs-top");
+                var top = B("rs-top", null, Back());
                 if (score)
                 {
                     bool day = g.Phase is "day" or "vote";
@@ -1177,7 +1177,6 @@ namespace MG.Server.GameFlows
                         UiNode.T("rs-step-h", RoleName(r) + (c > 1 ? " ×" + c : "")),
                         UiNode.T("rs-t", TeamName(r) + ". " + RoleText(r)))));
                 }
-                sheet.Add(Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"));
                 return B("rs-pop", null, sheet).SetId("info");
             }
         }

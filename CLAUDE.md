@@ -67,9 +67,10 @@ The server decides everything in both.
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
-- **A phase that passes by itself** (a result everyone looks at for a few seconds): the flow calls
-  `Later(ms, step)`; the step runs under the game's lock and the new state is sent. A flow that
-  uses it overrides `Resume()`, so a game loaded from the store mid-wait carries on.
+- **A screen with nothing to do on it** (a result: the opened vote, a mission's outcome) is a phase of its
+  own that ends when every player has confirmed it (`Show(phase)`, the `Seen` action, `seen:<seat>` in
+  `ResistanceGameFlow`); bots confirm by themselves. Nothing in a game moves on a timer: a player who looked
+  away has missed nothing.
 
 ### Languages
 English, Russian and Hebrew; Hebrew turns the page right-to-left. The language belongs to the
@@ -83,6 +84,8 @@ An AI seat is driven by an `AIAgent` timer that calls the flow: `IsAITurn`, then
 whose AI should think first overrides `PrepareAI` (read what the seat knows, under the game's lock,
 and return the thinking as a function) and `PlayAI(player, rnd, thought)` (apply the result, if the
 game is still where it was). The thinking runs outside the lock, so the table stays live.
+A game deleted (or a seat changed) while its bot is thinking stops the agent for good: `AIAgent.Stop`
+marks it stopped, and the bot does not start its timer again when it wakes up.
 `Services/Llm.cs` is the language model, through OpenRouter: `Llm.Ask(task, system, user, schema)`
 returns JSON that keeps to the schema, or null (off, late, refused) - the flow always has rules of
 its own to fall back on. The key is the environment variable `OPENROUTER_API_KEY` (never in the
@@ -103,7 +106,8 @@ card and what that card showed it, and hears nothing of the day's talk.
    any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`). 2D: `Screen2D()` and,
    for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
    The screens of the 2D table games are built on `GameFlows/TableUi.cs` (the node builders, a player's
-   tile, the ring of players, the waiting room, the locked side of a secret, the sheets over the screen)
+   tile, the ring of players, the waiting room, the locked side of a secret, the sheets over the screen, the
+   way back to the games list in the top line of every screen)
    and share the stylesheet `resistance/ui.css`, which a game's own stylesheet imports and recolours:
    The Resistance, Avalon, One Night Werewolf.
 

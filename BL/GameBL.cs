@@ -47,7 +47,7 @@ namespace MG.Server.BL
         internal async Task<GameData> CreateGame(CreateGameData data)
         {
             var game = BaseGameFlow.CreateGame(data.gameType, data.userId);
-            _dataRepository.Games.Add(game);
+            _dataRepository.AddGame(game);
 
 
             await _dataRepository.SaveGame(game);
@@ -112,13 +112,12 @@ namespace MG.Server.BL
         /// </summary>
         internal async Task<object> DeleteAllGames()
         {
-            // Snapshot first — the loop mutates the collection this list came from.
-            var doomed = _dataRepository.Games.ToList();
+            var doomed = _dataRepository.Games;
 
             foreach (var game in doomed)
             {
                 foreach (var p in game.Players) p.AIAgent?.Stop();
-                _dataRepository.Games.Remove(game);
+                _dataRepository.RemoveGame(game);
             }
 
             // Tell everyone AFTER the list is empty, so a client that reacts by refetching cannot
@@ -143,7 +142,7 @@ namespace MG.Server.BL
             await game.GameFlow.RunEndGameFlow();
 
             foreach (var p in game.Players) p.AIAgent?.Stop(); // stop AI timers for the deleted game
-            _dataRepository.Games.Remove(game);
+            _dataRepository.RemoveGame(game);
             await DataRepository.Singleton.HubGameDeleted(data.gameId);
 
             return new { x = "TODO !!! DeleteGame" };
@@ -254,20 +253,13 @@ namespace MG.Server.BL
                         player.Type = data.type;
                     }
 
-                    // Give each AI a unique, friendly name (animal) — EXCEPT in D&D, where each
-                    // seat already has a class/role (Warrior, Wizard…) that identifies it.
+                    // Each AI gets a friendly name, a colour and an animal, and no other AI at the table
+                    // has that colour or that animal — EXCEPT in D&D, where each seat already has a
+                    // class/role (Warrior, Wizard…) that identifies it.
                     if (data.type == PlayerTypeEnum.AI && game.GameType != GameTypeEnum.DND)
-                    {
-                        var taken = game.Players
-                            .Where(p => p != player && p.Type != PlayerTypeEnum.EMPTY_SEAT)
-                            .Select(p => p.User?.Name ?? p.Name)
-                            .Where(n => !string.IsNullOrEmpty(n))
-                            .ToHashSet();
-                        var name = player.Name;
-                        for (int guard = 0; (string.IsNullOrEmpty(name) || taken.Contains(name)) && guard < 100; guard++)
-                            name = Utils.RandomName();
-                        player.Name = name;
-                    }
+                        player.Name = RandomNamesUtil.GetName(game.Players
+                            .Where(p => p != player && p.Type == PlayerTypeEnum.AI && !string.IsNullOrEmpty(p.Name))
+                            .Select(p => p.Name));
                 }
 
                 await DataRepository.Singleton.HubGameUpdated(game);

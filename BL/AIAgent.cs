@@ -10,6 +10,7 @@ namespace MG.Server.BL
         private System.Timers.Timer timer;
         private GameData gameData;
         private PlayerData player;
+        private bool stopped;   // set by Stop(): the timer is disposed and must not start again
 
         //PeriodicTimer t;
         Random rnd = new Random();
@@ -36,6 +37,7 @@ namespace MG.Server.BL
         {
             //Stop The Timer
             timer.Stop();
+            if (stopped) return;
 
             //Debug.WriteLine(DateTime.Now.Ticks + " AIAgent onTimerTick " + player.Name);
             //await Task.Delay(3000);
@@ -48,7 +50,7 @@ namespace MG.Server.BL
             // agent resumes if the game returns to PLAY (e.g. after an undo or a restart).
             if (this.gameData.GameStatus != GameStatusEnum.PLAY)
             {
-                timer.Start();
+                Next();
                 return;
             }
 
@@ -56,7 +58,7 @@ namespace MG.Server.BL
             // "this player's turn" means (Chess uses a white/black turn attribute).
             if (!gameData.GameFlow.IsAITurn(player))
             {
-                timer.Start();
+                Next();
                 return;
             }
 
@@ -71,16 +73,21 @@ namespace MG.Server.BL
                 Console.WriteLine("AIAgent action failed: " + ex);
             }
 
-            //continue the timer
-            timer.Start();
+            //continue the timer (the game may have been deleted while the bot was thinking)
+            Next();
 
 
+        }
+
+        private void Next()
+        {
+            lock (timer) if (!stopped) timer.Start();
         }
 
         // Permanently stop this agent (on restart replacement, seat change, or game delete).
         public void Stop()
         {
-            try { timer.Stop(); timer.Dispose(); } catch { }
+            lock (timer) { stopped = true; timer.Dispose(); }
         }
 
 

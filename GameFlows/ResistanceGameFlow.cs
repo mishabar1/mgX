@@ -152,6 +152,7 @@ namespace MG.Server.GameFlows
         [GameAction] public async Task ProposeTeam(ExecuteActionData d)  { DoPropose(d.Player!.Id); await Task.CompletedTask; }
         [GameAction] public async Task Vote(ExecuteActionData d)         { DoVote(d.Player!.Id, Arg(d, "vote") == "approve"); await Task.CompletedTask; }
         [GameAction] public async Task Mission(ExecuteActionData d)      { DoMission(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
+        [GameAction] public async Task Seen(ExecuteActionData d)         { DoSeen(d.Player!.Id); await Task.CompletedTask; }
 
         // ============================ AI ============================
         // A bot decides three things: the team it proposes as leader, its vote, and (a spy on a
@@ -168,6 +169,8 @@ namespace MG.Server.GameFlows
                 case "team":    return id == Leader;
                 case "vote":    return IsOccupied(id) && !GameData.Attributes.ContainsKey("vote:" + id) && MayVote(id);
                 case "mission": return Team.Contains(id) && !GameData.Attributes.ContainsKey("mcard:" + id);
+                case "voteResult":
+                case "missionResult": return IsOccupied(id) && Attr("seen:" + id) != "1";
                 default:        return false;
             }
         }
@@ -245,6 +248,10 @@ namespace MG.Server.GameFlows
                     break;
                 case "mission":
                     DoMission(id, Word(answer, "card") switch { "sabotage" => "fail", { } named => named, _ => AiCard(id, rnd) });
+                    break;
+                case "voteResult":
+                case "missionResult":
+                    DoSeen(id);
                     break;
             }
             return true;
@@ -393,8 +400,6 @@ namespace MG.Server.GameFlows
         protected virtual void QuestBegins() { }
         /// <summary>This seat may cast (or change) its vote now.</summary>
         protected virtual bool MayVote(string id) => true;
-        /// <summary>How long the opened vote stays on the screen.</summary>
-        protected virtual int VoteResultPause => VoteResultMs;
 
         // The leader builds the team one player at a time, and the whole table watches it form.
         protected void DoToggleTeam(string leaderId, string seatId)
@@ -431,7 +436,7 @@ namespace MG.Server.GameFlows
             LogVote(approved, approves, occ.Count - approves);
             GameData.Attributes["voteOk"] = approved ? "1" : "0";
             if (!approved) GameData.Attributes["voteTrack"] = (VoteTrack + 1).ToString();
-            ShowThen("voteResult", VoteResultPause);
+            Show("voteResult");
         }
 
         protected virtual void AfterVoteResult()
@@ -487,7 +492,7 @@ namespace MG.Server.GameFlows
                     GameData.Attributes["susp:" + x] = (Susp(x) + 1).ToString();
             // The cards go into the record sorted: their order must not say who played which.
             AppendHist($"M|{MissionNum}|{(success ? 1 : 0)}|{fails}|{string.Join(",", cards.OrderBy(c => c))}");
-            ShowThen("missionResult", MissionResultMs);
+            Show("missionResult");
         }
 
         protected virtual void AfterMissionResult()
@@ -505,26 +510,20 @@ namespace MG.Server.GameFlows
             QuestBegins();
         }
 
-        // A result is a phase of its own: everyone looks at it for a few seconds, then the game
-        // moves on by itself. The stamp ties the timer to this one showing of the phase.
-        protected const int VoteResultMs = 4500, MissionResultMs = 5500;
-        protected void ShowThen(string phase, int ms)
+        // A result is a phase of its own, and it stays until every player has said they have seen
+        // it ("seen:<seat>"): nobody misses it for having looked away. Then the game moves on.
+        protected void Show(string phase)
         {
-            var stamp = Guid.NewGuid().ToString("N");
+            foreach (var x in Occupied()) GameData.Attributes.Remove("seen:" + x);
             GameData.Attributes["phase"] = phase;
-            GameData.Attributes["stamp"] = stamp;
-            Later(ms, () =>
-            {
-                if (Phase != phase || Attr("stamp") != stamp) return false;
-                if (phase == "voteResult") AfterVoteResult(); else AfterMissionResult();
-                return true;
-            });
         }
 
-        // A game loaded from the store in the middle of a result has lost its timer.
-        public override void Resume()
+        protected void DoSeen(string id)
         {
-            if (Phase == "voteResult" || Phase == "missionResult") ShowThen(Phase, 1500);
+            if ((Phase != "voteResult" && Phase != "missionResult") || !IsOccupied(id)) return;
+            GameData.Attributes["seen:" + id] = "1";
+            if (!Occupied().All(x => Attr("seen:" + x) == "1")) return;
+            if (Phase == "voteResult") AfterVoteResult(); else AfterMissionResult();
         }
 
         // winnerRole: "spy" | "resistance".  reason: "missions" (three of them) | "rejects" (five teams).
@@ -713,7 +712,7 @@ namespace MG.Server.GameFlows
             protected override UiNode Top(bool score = true)
             {
                 int spies = SpyCount(n);
-                var top = B("rs-top");
+                var top = B("rs-top", null, Back());
                 if (score)
                     top.Add(B("rs-score", null,
                         Ic("res", "rs-teal"), UiNode.T("rs-num rs-teal", (n - spies).ToString()),
@@ -849,7 +848,14 @@ namespace MG.Server.GameFlows
                 return s;
             }
 
-            // ---- the vote, opened: shown for a few seconds ----
+            // ---- a result stays until everyone has confirmed it: who has, and this player's own button ----
+            protected UiNode Seen() => Chips(occ, x => g.Attr("seen:" + x) == "1");
+            protected UiNode Confirm()
+                => me != null && g.Attr("seen:" + me) != "1"
+                    ? Btn("rs-btn primary", L("Continue", "Продолжить", "המשך"), nameof(ResistanceGameFlow.Seen))
+                    : B("rs-status", L("Waiting for everyone to continue.", "Ждём, пока все нажмут «Продолжить».", "ממתינים שכולם ילחצו על המשך."));
+
+            // ---- the vote, opened ----
             protected virtual List<UiNode?> VoteResult()
             {
                 bool ok = g.Attr("voteOk") == "1";
@@ -868,6 +874,7 @@ namespace MG.Server.GameFlows
                             B("", null, UiNode.T("rs-num rs-red", (n - yes).ToString()), Label(L("Reject", "Против", "נגד")))),
                         B("rs-voters", null, occ.Select(x => (UiNode?)Player(x, "", false, Mark(g.Attr("vote:" + x) == "approve"))).ToArray()),
                         UiNode.T("rs-p", then)),
+                    Seen(), Confirm(),
                 };
             }
 
@@ -921,7 +928,7 @@ namespace MG.Server.GameFlows
             protected virtual string CardsLine(int m, MissionRecData rec)
                 => L($"Sabotage cards played: {rec.fails}", $"Сыграно карт саботажа: {rec.fails}", $"קלפי חבלה ששוחקו: {rec.fails}");
 
-            // ---- the mission's outcome: shown for a few seconds ----
+            // ---- the mission's outcome ----
             protected virtual List<UiNode?> MissionResult()
             {
                 var rec = g.MissionRec(g.MissionNum);
@@ -938,6 +945,7 @@ namespace MG.Server.GameFlows
                         Ic(success ? "check" : "x", "rs-seal " + colour),
                         UiNode.T("rs-big " + colour, OutcomeText(success)),
                         UiNode.T("rs-p", CardsLine(g.MissionNum, rec))),
+                    Seen(), Confirm(),
                 };
             }
 
@@ -1054,8 +1062,7 @@ namespace MG.Server.GameFlows
                     Step(3, L("The mission", "Миссия", "ביצוע המשימה"), L(
                         "Each team member secretly plays Success or Sabotage. Loyal players must play Success. One Sabotage fails the mission; a mission marked ×2 needs two.",
                         "Каждый участник тайно играет «Успех» или «Саботаж». Верные обязаны играть «Успех». Одного саботажа достаточно для провала; миссии с пометкой ×2 нужно два.",
-                        "כל חבר צוות משחק בסתר הצלחה או חבלה. נאמנים חייבים לשחק הצלחה. חבלה אחת מכשילה את המשימה; במשימה שמסומנת ×2 נדרשות שתיים.")),
-                    Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"))).SetId("info");
+                        "כל חבר צוות משחק בסתר הצלחה או חבלה. נאמנים חייבים לשחק הצלחה. חבלה אחת מכשילה את המשימה; במשימה שמסומנת ×2 נדרשות שתיים.")))).SetId("info");
             }
         }
 

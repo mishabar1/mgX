@@ -95,6 +95,14 @@ namespace MG.Server.GameFlows
             return p.Add(Av(id, crown, mark), UiNode.T("rs-pl-n", Name(id)));
         }
 
+        /// <summary>The way back to the games list: a button of the top line, on every screen.</summary>
+        protected static UiNode Back()
+        {
+            var back = Btn("rs-ibtn rs-backbtn", "", "@back");
+            back.Text = null;
+            return back.Add(Ic("back"));
+        }
+
         protected UiNode Voice() => B("rs-voice", null, new UiNode { Type = "voice" });
 
         protected UiNode Chips(IEnumerable<string> ids, Func<string, bool> on)
@@ -159,7 +167,6 @@ namespace MG.Server.GameFlows
                     s.Add(Btn("rs-btn primary", L("Join", "Присоединиться", "הצטרף"), "@join", Seat(free)));
                 s.Add(B("rs-status", L("Waiting for the host to start.", "Ждём, пока ведущий начнёт.", "ממתינים שהמארח יתחיל.")));
             }
-            s.Add(B("rs-row", null, Btn("rs-link", L("Games list", "Список игр", "רשימת המשחקים"), "@back")));
             return s;
         }
 

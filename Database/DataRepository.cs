@@ -13,7 +13,12 @@ namespace MG.Server.Database
     {
         public IHubContext<NotificationHub> Hub;
         public List<UserData> Users;
+        // Never changed in place once the server runs: AddGame / RemoveGame put a new list in its
+        // place, so a reader walking the list while a game is created or deleted sees a whole list.
         public List<GameData> Games;
+
+        public void AddGame(GameData game) { lock (_sync) Games = new List<GameData>(Games) { game }; }
+        public void RemoveGame(GameData game) { lock (_sync) Games = Games.Where(g => g != game).ToList(); }
 
         public static DataRepository Singleton;
 
@@ -174,7 +179,6 @@ namespace MG.Server.Database
 
                     if (game.GameStatus == GameStatusEnum.PLAY)
                     {
-                        game.GameFlow?.Resume();
                         foreach (var player in game.Players)
                         {
                             if (player.Type == PlayerTypeEnum.AI)
