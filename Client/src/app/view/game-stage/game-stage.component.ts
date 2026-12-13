@@ -1,0 +1,140 @@
+import {AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, ViewEncapsulation} from '@angular/core';
+import {ActivatedRoute, Router} from '@angular/router';
+import {SignalrService} from '../../services/SignalrService';
+import {UnsubscriberService} from '../../services/unsubscriber.service';
+import {DALService} from '../../dal/dal.service';
+import {GeneralService} from '../../bl/general.service';
+import {VoiceService} from '../../bl/voice.service';
+import {GameData} from '../../entities/game.data';
+import {RouteNames} from '../../app-routing.module';
+import {MgStage} from '../../bl/mg.stage';
+
+// =====================================================================================
+// THE STAGE VIEW. A 3D game drawn as HTML in 3D space (bl/mg.stage.ts) instead of with three.js:
+// for a phone or a computer screen. The server names the games it can draw (GameData.stage), and
+// such a game opens here; the three.js view (game-play) stays one button away, for VR.
+// Around the scene this view has what the 3D view has: the way back, undo, the status line the
+// server wrote ("hud"), the voice controls and the end of the game.
+// =====================================================================================
+@Component({
+    selector: 'app-game-stage',
+    templateUrl: './game-stage.component.html',
+    styleUrls: ['./game-stage.component.scss'],
+    providers: [UnsubscriberService],
+    changeDetection: ChangeDetectionStrategy.Eager,
+    encapsulation: ViewEncapsulation.None,   // the stage makes its own elements, which the styles have to reach
+    host: {dir: 'ltr'},                      // a 3D game is English only, whatever the user's language
+    standalone: false
+})
+export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
+
+  @ViewChild('scene', {static: true}) scene!: ElementRef<HTMLElement>;
+
+  gameId = '';
+  game?: GameData;
+  stage?: MgStage;
+  hud = '';             // the status line: the server's text, shown as it is
+  endMessage = '';
+  private lastStatus = '';
+
+  constructor(private signalR: SignalrService,
+              private router: Router,
+              private zone: NgZone,
+              private route: ActivatedRoute,
+              private unsubscriber: UnsubscriberService,
+              private general: GeneralService,
+              private voice: VoiceService,
+              private dal: DALService) {
+  }
+
+  ngOnInit() {
+    this.gameId = this.route.snapshot.paramMap.get('id') || '';
+    this.signalR.watchGame(this.gameId);
+
+    this.signalR.hubConnection?.off('GameUpdated');
+    this.signalR.hubConnection?.on('GameUpdated', data => {
+      if (String(data?.id) !== this.gameId) return;
+      this.zone.run(() => this.show(data));   // SignalR calls back outside Angular's zone
+    });
+    this.signalR.hubConnection?.off('GameDeleted');
+    this.signalR.hubConnection?.on('GameDeleted', id => {
+      if (String(id) === this.gameId) this.zone.run(() => this.router.navigate([RouteNames.GamesList]));
+    });
+    // Updates sent while the socket was down are gone: fetch the state again.
+    this.unsubscriber.takeUntilDestroy(this.signalR.reconnected$).subscribe(() => this.fetch());
+  }
+
+  ngAfterViewInit() {
+    this.fetch();
+  }
+
+  ngOnDestroy() {
+    this.signalR.hubConnection?.off('GameUpdated');
+    this.signalR.hubConnection?.off('GameDeleted');
+    this.signalR.unwatchGame(this.gameId);
+    this.voice.leave();
+    this.stage?.dispose();
+  }
+
+  private fetch() {
+    this.dal.getGameById(this.gameId).subscribe(game => {
+      if (!game) { this.router.navigate([RouteNames.GamesList]); return; }
+      this.show(game);
+    });
+  }
+
+  private show(game: GameData) {
+    this.game = game;
+    if (!this.stage) {
+      this.stage = new MgStage(this.scene.nativeElement);
+      this.stage.onAction = (itemId, action, at) => this.signalR.executeAction(this.gameId, this.mySeat, itemId, action, '', at);
+      this.stage.load(game, this.mySeat);
+    } else {
+      this.stage.update(game, this.mySeat);
+    }
+    this.hud = String(game.attributes?.['hud'] || '');
+    // The end is announced when the game first ends, and taken back if it goes on (an undo).
+    const status = String(game.gameStatus);
+    if (status === 'ENDED' && this.lastStatus !== 'ENDED') this.endMessage = game.attributes?.['result'] || 'Game over';
+    else if (status !== 'ENDED') this.endMessage = '';
+    this.lastStatus = status;
+  }
+
+  /** The seat this user holds in the game, if any. */
+  get mySeat(): string {
+    const me = this.general.User?.id;
+    return this.game?.players?.find(p => !!me && p.user?.id === me)?.id || '';
+  }
+
+  // Only the game's creator may start it again.
+  get isCreator(): boolean {
+    const me = this.general.User?.id;
+    return !!me && this.game?.creatorId === me;
+  }
+
+  // Undo is for the player who made the last move, and only for that move.
+  get canUndo(): boolean {
+    const last = this.game?.attributes?.['lastHumanActor'];
+    return !!this.mySeat && !!last && this.mySeat === last;
+  }
+
+  back() {
+    this.router.navigate([RouteNames.GamesList]);
+  }
+
+  undo() {
+    this.dal.undoGame(this.gameId).subscribe();
+  }
+
+  /** The same game in the three.js view, which also opens in VR. */
+  open3d() {
+    this.router.navigate([RouteNames.GamePlay, this.gameId], {queryParams: {view: '3d'}});
+  }
+
+  // The same game from the start (Setup + Start); the fresh table arrives as an update.
+  playAgain() {
+    this.endMessage = '';
+    this.lastStatus = '';
+    this.dal.setupGame(this.gameId, this.general.User!.id).subscribe(() => this.dal.startGame(this.gameId).subscribe());
+  }
+}

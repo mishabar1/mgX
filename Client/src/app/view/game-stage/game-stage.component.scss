@@ -1,0 +1,93 @@
+/* The stage view: the page round the scene, and the look of what bl/mg.stage.ts puts in it.
+   Not scoped (ViewEncapsulation.None): the stage makes its elements itself. Every class is "st-". */
+
+app-game-stage {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;   /* dvh keeps it right on mobile browsers */
+  overflow: hidden;
+}
+
+/* ---- the scene ---- */
+.st-scene { position: absolute; inset: 0; }
+.st-host {
+  overflow: hidden;
+  touch-action: none;     /* gestures drive the camera, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  background: radial-gradient(120% 90% at 50% 40%, #2f4152, #17202a 65%, #0b0f14);
+}
+.st-world, .st-item { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.st-world { left: 50%; top: 50%; }
+.st-world.st-glide { transition: transform .9s ease; }
+.st-item { left: 0; top: 0; pointer-events: none; transition: transform .35s ease; }
+.st-hidden { display: none; }
+.st-body { position: absolute; left: 0; top: 0; }
+.st-click .st-body { pointer-events: auto; cursor: pointer; }
+
+/* a flat picture on the item's XZ plane, face up; its back is underneath */
+.st-token { transform: translate(-50%, -50%) rotateX(90deg); transform-style: preserve-3d; }
+.st-face { position: absolute; inset: 0; background: center / 100% 100% no-repeat; backface-visibility: hidden; }
+.st-back { transform: rotateY(180deg); }
+.st-playable > .st-token { filter: drop-shadow(0 0 6px #8cff8c); }
+
+/* a round disc: its top, and a darker rim under it */
+.st-disc { transform-style: preserve-3d; }
+.st-disc > div { position: absolute; width: var(--w); height: var(--d); left: calc(var(--w) / -2); top: calc(var(--d) / -2); border-radius: 50%; }
+.st-disc-top { transform: translateY(calc(var(--t) / -2)) rotateX(90deg);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 55%), var(--c);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .28); }
+.st-disc-rim { transform: translateY(calc(var(--t) / 2)) rotateX(90deg); background: color-mix(in srgb, var(--c) 50%, #000); }
+.st-marked > .st-disc > .st-disc-top { box-shadow: 0 0 10px 3px #ffe000; }
+
+/* letters standing in the item's XY plane */
+.st-text { transform: translate(-50%, -50%); white-space: pre; font: 800 50px/1 'Segoe UI', Arial, sans-serif; text-shadow: 0 .04em 0 rgba(0, 0, 0, .35); }
+
+/* a flat arrow from the item's origin along +X */
+.st-arrow { transform-origin: 0 0; transform: rotateX(90deg); opacity: .9; }
+.st-arrow > div { position: absolute; background: var(--c); }
+.st-arrow-shaft { left: 0; top: calc(var(--wide) * -.05); width: calc(var(--len) - var(--head)); height: calc(var(--wide) * .1); }
+.st-arrow-head { left: calc(var(--len) - var(--head)); top: calc(var(--wide) * -.17); width: var(--head); height: calc(var(--wide) * .34); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+
+/* a model: a cardboard cut-out that faces the camera, or (a flat one) lies on the table */
+.st-card { transform: rotateY(var(--yaw)) rotateX(var(--tilt)); }
+.st-flat { transform: rotateX(90deg); }
+.st-skin { width: 100%; height: 100%; }
+.st-skin img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.st-tinted img { mix-blend-mode: multiply; }
+.st-selected > .st-card, .st-selected > .st-flat { filter: drop-shadow(0 0 3px #4dff7a) drop-shadow(0 0 9px #4dff7a); }
+.st-check > .st-card { filter: drop-shadow(0 0 3px #ff3b3b) drop-shadow(0 0 10px #ff3b3b); }
+.st-marked > .st-flat { opacity: .8; filter: drop-shadow(0 0 6px #ffe000); }
+
+/* what can be clicked lights up under a mouse pointer (a finger has none) */
+@media (hover: hover) {
+  .st-click.st-hover > .st-token:hover > .st-face,
+  .st-click.st-hover > .st-card:hover > .st-skin,
+  .st-click.st-hover > .st-flat:hover > .st-skin { filter: brightness(1.25); }
+  .st-click.st-hover > .st-disc:hover > .st-disc-top { box-shadow: 0 0 12px 5px #fff36b; }
+}
+
+/* a player's name, where their seat is */
+.st-tag { position: absolute; transform: translate(-50%, -50%) rotateY(var(--yaw)) rotateX(var(--tilt));
+  padding: 6px 16px; border-radius: 999px; background: rgba(18, 28, 38, .78); color: #fff; font: 700 30px 'Segoe UI', Arial, sans-serif; white-space: nowrap; }
+
+/* ---- the page round the scene ---- */
+.st-bar { position: absolute; top: 10px; left: 10px; z-index: 10; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; max-width: calc(100% - 20px); }
+.st-hud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 6px 14px; border-radius: 10px;
+  background: rgba(15, 23, 42, .6); color: #fff; font: 600 14px sans-serif; white-space: nowrap; }
+.st-end { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(15, 23, 42, .45); }
+.st-end-box { display: flex; flex-direction: column; gap: 18px; align-items: center; min-width: 280px; max-width: calc(100% - 24px); padding: 30px 40px;
+  border-radius: 16px; background: #fff; text-align: center; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.st-end-box > .pi { font-size: 34px; color: var(--mg-accent, #6366f1); }
+.st-end-text { font-size: 24px; font-weight: 700; color: #0f172a; }
+.st-end-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* PHONE: the buttons show their icons alone, and the status line goes under them. */
+@media (max-width: 640px) {
+  .st-bar .p-button-label { display: none; }
+  .st-hud { top: 56px; max-width: calc(100% - 24px); white-space: normal; text-align: center; }
+  .st-end-box { padding: 22px 18px; }
+}

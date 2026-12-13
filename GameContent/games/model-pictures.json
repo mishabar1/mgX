@@ -1,0 +1,119 @@
+{
+ "chess/bishop_b.glb": {
+  "pic": "chess/bishop_b.pic.webp",
+  "clay": "chess/bishop_b.clay.webp",
+  "w": 1,
+  "h": 2.377,
+  "ax": 0.5,
+  "ay": 0.946,
+  "flat": false
+ },
+ "chess/bishop_w.glb": {
+  "pic": "chess/bishop_w.pic.webp",
+  "clay": "chess/bishop_w.clay.webp",
+  "w": 1,
+  "h": 2.377,
+  "ax": 0.5,
+  "ay": 0.946,
+  "flat": false
+ },
+ "chess/king_b.glb": {
+  "pic": "chess/king_b.pic.webp",
+  "clay": "chess/king_b.clay.webp",
+  "w": 1,
+  "h": 2.879,
+  "ax": 0.5,
+  "ay": 0.955,
+  "flat": false
+ },
+ "chess/king_w.glb": {
+  "pic": "chess/king_w.pic.webp",
+  "clay": "chess/king_w.clay.webp",
+  "w": 1,
+  "h": 2.879,
+  "ax": 0.5,
+  "ay": 0.955,
+  "flat": false
+ },
+ "chess/knight_black.glb": {
+  "pic": "chess/knight_black.pic.webp",
+  "clay": "chess/knight_black.clay.webp",
+  "w": 1,
+  "h": 2.013,
+  "ax": 0.483,
+  "ay": 0.938,
+  "flat": false
+ },
+ "chess/knight_white.glb": {
+  "pic": "chess/knight_white.pic.webp",
+  "clay": "chess/knight_white.clay.webp",
+  "w": 1,
+  "h": 2.013,
+  "ax": 0.483,
+  "ay": 0.938,
+  "flat": false
+ },
+ "chess/pawn_b.glb": {
+  "pic": "chess/pawn_b.pic.webp",
+  "clay": "chess/pawn_b.clay.webp",
+  "w": 1,
+  "h": 1.886,
+  "ax": 0.5,
+  "ay": 0.931,
+  "flat": false
+ },
+ "chess/pawn_w.glb": {
+  "pic": "chess/pawn_w.pic.webp",
+  "clay": "chess/pawn_w.clay.webp",
+  "w": 1,
+  "h": 1.886,
+  "ax": 0.5,
+  "ay": 0.931,
+  "flat": false
+ },
+ "chess/queen_b.glb": {
+  "pic": "chess/queen_b.pic.webp",
+  "clay": "chess/queen_b.clay.webp",
+  "w": 1,
+  "h": 2.574,
+  "ax": 0.5,
+  "ay": 0.95,
+  "flat": false
+ },
+ "chess/queen_w.glb": {
+  "pic": "chess/queen_w.pic.webp",
+  "clay": "chess/queen_w.clay.webp",
+  "w": 1,
+  "h": 2.574,
+  "ax": 0.5,
+  "ay": 0.95,
+  "flat": false
+ },
+ "chess/rook_b.glb": {
+  "pic": "chess/rook_b.pic.webp",
+  "clay": "chess/rook_b.clay.webp",
+  "w": 1,
+  "h": 1.898,
+  "ax": 0.5,
+  "ay": 0.932,
+  "flat": false
+ },
+ "chess/rook_w.glb": {
+  "pic": "chess/rook_w.pic.webp",
+  "clay": "chess/rook_w.clay.webp",
+  "w": 1,
+  "h": 1.898,
+  "ax": 0.5,
+  "ay": 0.932,
+  "flat": false
+ },
+ "ticktacktoe/hover.glb": {
+  "pic": "ticktacktoe/hover.pic.webp",
+  "clay": "ticktacktoe/hover.clay.webp",
+  "w": 1,
+  "h": 1,
+  "ax": 0.5,
+  "ay": 0.5,
+  "flat": true
+ }
+}

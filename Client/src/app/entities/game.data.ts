@@ -21,6 +21,7 @@ export class GameData {
   minPlayers?: number;   // required occupied seats before the game can start
 
   mode?: string;         // '3D' (game-play view) | '2D' (game-2d view)
+  stage?: boolean;       // a 3D game that the HTML stage view (game-stage) draws as well
   // 2D games: this viewer's whole screen, in their language, and the game's stylesheet.
   screen?: UiNode[];
   css?: string;

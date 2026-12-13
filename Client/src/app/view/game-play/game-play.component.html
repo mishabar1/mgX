@@ -23,6 +23,9 @@
   <!-- VR is NOT gated on panelFull: a headset has to stay reachable in every game, including the
        content-heavy ones (Small World while a race is picked) that used to hide the whole bar. -->
   <p-button label="VR" icon="pi pi-eye" severity="secondary" title="VR" (click)="onVrClick()"></p-button>
+  @if (hasStage) {
+    <p-button label="Light view" icon="pi pi-mobile" severity="secondary" title="The same game as plain HTML: lighter, made for a phone or a computer screen" (onClick)="openStage()"></p-button>
+  }
   @if (mgThree && mgGame && mgGame.gameData) {
     <app-debug-view [mgThree]="mgThree" [mgGame]="mgGame"></app-debug-view>
   }

@@ -25,6 +25,7 @@ import { DALService } from './dal/dal.service';
 import { GeneralService } from './bl/general.service';
 import { TPipe } from './bl/i18n.service';
 import { Game2dComponent } from './view/game-2d/game-2d.component';
+import { GameStageComponent } from './view/game-stage/game-stage.component';
 import { VoicePanelComponent } from './comps/voice-panel/voice-panel.component';
 
 // A login saved in this browser is only a name; the server may not have that user (its user list
@@ -51,6 +52,7 @@ function restoreLogin(): Promise<void> {
         EditorComponent,
         DebugViewComponent,
         Game2dComponent,
+    GameStageComponent,
         VoicePanelComponent,
         TPipe
     ],

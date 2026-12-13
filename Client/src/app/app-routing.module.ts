@@ -7,6 +7,7 @@ import {GamesListComponent} from './view/games-list/games-list.component';
 import {GameSetupComponent} from './view/game-setup/game-setup.component';
 import {EditorComponent} from './view/editor/editor.component';
 import {Game2dComponent} from './view/game-2d/game-2d.component';
+import {GameStageComponent} from './view/game-stage/game-stage.component';
 
 export enum RouteNames {
   Home = 'home',
@@ -14,6 +15,7 @@ export enum RouteNames {
   GameSetup = 'game-setup',
   GamePlay = 'game-play',
   Game2d = 'game-2d',
+  GameStage = 'game-stage',
   Editor = 'editor',
 
 }
@@ -48,6 +50,11 @@ const routes: Routes = [
   {
     path: `${RouteNames.Game2d}/:id`,
     component: Game2dComponent,
+    canActivate: [AuthGuard]
+  },
+  {
+    path: `${RouteNames.GameStage}/:id`,
+    component: GameStageComponent,
     canActivate: [AuthGuard]
   },
 

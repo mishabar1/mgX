@@ -58,6 +58,15 @@ The server decides everything in both.
   in its waiting room - the flow's `SetOption` decides, and keeps it in an attribute that begins `opt:`
   (those survive the setup). A `voice` node is where the platform's voice-chat controls sit on the screen.
   Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
+- **The stage view of a 3D game.** A 3D game's scene can be drawn a second way, from the same data: as
+  HTML elements in 3D space (`view/game-stage`, `bl/mg.stage.ts`), for a phone or a computer screen. The
+  server names the games it can draw (`BaseGameFlow.GamesWithStage`, sent as `GameData.Stage`); such a game
+  opens there, and the three.js view stays one button away, for VR (`game-play/:id?view=3d`). The stage
+  knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, SOUND)
+  and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`). A 3D
+  model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
+  marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
+  and its models have pictures (see Asset formats).
 - **A phase that passes by itself** (a result everyone looks at for a few seconds): the flow calls
   `Later(ms, step)`; the step runs under the game's lock and the new state is sent. A flow that
   uses it overrides `Resume()`, so a game loaded from the store mid-wait carries on.
@@ -163,6 +172,10 @@ Players download every asset a game uses - on a phone too - so game art ships in
   `npx @gltf-transform/cli optimize in.gltf out.glb --compress meshopt --texture-compress webp
   --flatten false --join false --instance false --palette false --simplify false
   --prune-solid-textures false` (the `false` flags keep node names and the scene tree as they are).
+- **Pictures of 3D models**, for the stage view: `node tools/model-pictures/make.mjs chess/king_w.glb ...` writes,
+  next to each model, `<name>.pic.webp` (its own colours) and `<name>.clay.webp` (painted white, for the
+  item's tint), and lists them in `GameContent/games/model-pictures.json` with the picture's size and where
+  the model's origin is in it.
 - **Sounds**: `.mp3`.
 `npm run e2e` checks that every asset path a game hands out exists on the server.
 

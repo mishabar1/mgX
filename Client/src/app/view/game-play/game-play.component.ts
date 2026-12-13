@@ -241,6 +241,12 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.router.navigate([RouteNames.GamesList]);
   }
 
+  /** The game can be drawn by the HTML stage view too: the toolbar offers the way back to it. */
+  hasStage = false;
+  openStage() {
+    this.router.navigate([RouteNames.GameStage, this.gameId]);
+  }
+
   undo() {
     this.dalService.undoGame(this.gameId!).subscribe();
   }
@@ -271,6 +277,13 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.dalService.getGameById(this.gameId!).subscribe(game => {
       if (!game) {
         this.router.navigate([RouteNames.GamesList]);
+        return;
+      }
+      // A game the HTML stage view can draw opens there. This view is then the one for VR, and is
+      // reached from the stage view's own "3D view" button (?view=3d).
+      this.hasStage = !!game.stage;
+      if (game.stage && this.activatedRoute.snapshot.queryParamMap.get('view') !== '3d') {
+        this.router.navigate([RouteNames.GameStage, this.gameId], { replaceUrl: true });
         return;
       }
 

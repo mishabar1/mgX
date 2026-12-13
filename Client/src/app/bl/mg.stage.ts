@@ -1,0 +1,468 @@
+import {GameData} from '../entities/game.data';
+import {ItemData} from '../entities/item.data';
+import {AssetData} from '../entities/asset.data';
+import {GAMES_BASE} from './mg.three';
+
+// =====================================================================================
+// THE HTML STAGE. A 3D game's scene (GameData.table: a tree of items, each with a position, a
+// rotation, a scale and an asset) drawn as HTML elements in 3D space, for a phone or a computer
+// screen. It is a second way to draw what mg.game.ts draws with three.js, from the same data, and
+// like it knows no game: an item is drawn by the type of its asset and by its attributes.
+//
+// One item -> one element (.st-item) carrying the item's place and turn; its children are inside
+// it, so they move with it. Scale is not left to CSS (the browser would draw an element small and
+// stretch it, blurred): an item's scale, times its parents', goes into the sizes of what is drawn
+// and into the places of its children. What the item looks like is its "body", by asset type:
+//   TOKEN     a flat picture lying on the item's XZ plane, with a back
+//   CYLINDER  a round disc
+//   TEXT3D    letters standing in the item's XY plane
+//   ARROW     a flat arrow along the item's +X ("len" attribute)
+//   OBJECT    a 3D model, as a cardboard cut-out of its picture (tools/model-pictures) that turns
+//             to face the camera; a flat model (a marker) lies on the table instead
+//   SOUND     is played
+// The world's axes are three.js's (x right, y up, z towards the viewer); CSS's y points down, so a
+// height is negated, and so are the turns about x and z.
+//
+// The camera is the world element's transform: it looks at a point from a side (yaw), from a
+// height (pitch) and from a distance, starting where the server put this seat's camera.
+// One finger or the left mouse button turns it, two fingers or the wheel zoom, two fingers or the
+// right button (or Shift) move what it looks at.
+// =====================================================================================
+
+/** A model's picture: GameContent/games/model-pictures.json, written by tools/model-pictures. */
+interface ModelPicture {
+  pic: string;      // the model in its own colours
+  clay: string;     // painted white: multiplied by the item's tint
+  w: number;        // the picture's size, with the model's footprint taken as 1
+  h: number;
+  ax: number;       // where the model's origin is in the picture: from the left, from the top (0..1)
+  ay: number;
+  flat: boolean;    // drawn from straight above: it lies on the table
+}
+
+interface StageNode {
+  item: ItemData;
+  el: HTMLElement;
+  parent: HTMLElement;
+  body: HTMLElement | null;
+  made: string;     // what the body was made from; it is made again when this changes
+  scale: Size;      // the item's scale times its parents'
+}
+
+interface Size { x: number; y: number; z: number; }
+
+const U = 100;                 // CSS pixels in one world unit
+const FOV = 75;                // degrees, top to bottom: the 3D view's camera, for which the server places its cameras
+const DEG = Math.PI / 180;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const div = (cls: string) => { const d = document.createElement('div'); d.className = cls; return d; };
+const ONE: Size = {x: 1, y: 1, z: 1};
+
+export class MgStage {
+
+  /** A click on an item that has an action for this seat. */
+  onAction: (itemId: string, action: string, at: {x: number, y: number, z: number}) => void = () => {};
+
+  private static pictures: Promise<{[model: string]: ModelPicture}> | null = null;
+  private static aspects = new Map<string, number>();   // a token picture's width / height, by URL
+
+  private world = div('st-world');
+  private nodes = new Map<string, StageNode>();
+  private tags = new Map<string, HTMLElement>();
+  private pics: {[model: string]: ModelPicture} = {};
+  private game?: GameData;
+  private waiting?: GameData;      // a state that came while the pictures' list was still loading
+  private seat = '';
+  private cam = {x: 0, y: 0, z: 0, yaw: 0, pitch: 45, dist: 10};
+  private serverCam = '';
+  private dragged = false;
+  private gone = false;
+  private audio?: AudioContext;
+  private cleanup: (() => void)[] = [];
+
+  constructor(private host: HTMLElement) {
+    host.classList.add('st-host');
+    host.appendChild(this.world);
+    const resize = new ResizeObserver(() => this.place());
+    resize.observe(host);
+    this.cleanup.push(() => resize.disconnect());
+    this.gestures();
+    this.world.addEventListener('click', ev => this.click(ev));
+  }
+
+  /** Draw the game for the first time. `seat` is the viewer's seat id, or '' for a spectator. */
+  async load(game: GameData, seat: string) {
+    this.waiting = game;
+    this.seat = seat;
+    MgStage.pictures ??= fetch(GAMES_BASE + 'model-pictures.json').then(r => r.json()).catch(() => ({}));
+    this.pics = await MgStage.pictures;
+    if (this.gone) return;
+    this.game = this.waiting;
+    this.waiting = undefined;
+    this.build(this.game.table, this.world, ONE, new Set<string>());
+    this.seatTags();
+    this.home();
+  }
+
+  /** The game changed: make the scene say so. Items that moved glide; new ones appear, gone ones go. */
+  update(game: GameData, seat: string) {
+    this.seat = seat;
+    if (!this.game) { this.waiting = game; return; }
+    const before = this.census();
+    this.game = game;
+    const seen = new Set<string>();
+    this.sync(game.table, this.world, ONE, seen);
+    for (const [id, n] of this.nodes) if (!seen.has(id)) { n.el.remove(); this.nodes.delete(id); }
+    this.seatTags();
+    if (this.serverCamKey() !== this.serverCam) this.home(true);   // the server moved this seat's camera
+    this.cue(before, this.census());
+  }
+
+  dispose() {
+    this.gone = true;
+    this.cleanup.forEach(f => f());
+    this.audio?.close();
+    this.world.remove();
+  }
+
+  // ---- the items ----
+  private build(item: ItemData, parent: HTMLElement, around: Size, seen: Set<string>) {
+    const el = div('st-item');
+    el.dataset['id'] = item.id;
+    parent.appendChild(el);
+    const n: StageNode = {item, el, parent, body: null, made: '', scale: ONE};
+    this.nodes.set(item.id, n);
+    seen.add(item.id);
+    this.dress(n, around);
+    for (const child of item.items || []) this.build(child, el, n.scale, seen);
+  }
+
+  private sync(item: ItemData, parent: HTMLElement, around: Size, seen: Set<string>) {
+    const n = this.nodes.get(item.id);
+    if (!n) { this.build(item, parent, around, seen); return; }
+    seen.add(item.id);
+    if (n.parent !== parent) { parent.appendChild(n.el); n.parent = parent; }
+    n.item = item;
+    this.dress(n, around);
+    for (const child of item.items || []) this.sync(child, n.el, n.scale, seen);
+  }
+
+  /** Everything about one item that the screen shows: where it is, what it looks like, what state it is in. \`around\` is its parents' scale. */
+  private dress(n: StageNode, around: Size) {
+    const it = n.item, a = it.attributes || {};
+    const asset = it.asset ? this.game!.assets?.[it.asset] : undefined;
+    const pic = asset?.type === 'OBJECT' ? this.pics[asset.frontURL] : undefined;
+    // a cut-out faces the camera, so its own turn is not applied
+    const upright = asset?.type === 'OBJECT' && !pic?.flat;
+    const p = it.position, r = it.rotation;
+    const s = n.scale = {x: around.x * it.scale.x, y: around.y * it.scale.y, z: around.z * it.scale.z};
+    n.el.style.transform = `translate3d(${p.x * around.x * U}px,${-p.y * around.y * U}px,${p.z * around.z * U}px)`
+      + (upright ? '' : ` rotateX(${-r.x}deg) rotateY(${r.y}deg) rotateZ(${-r.z}deg)`);
+
+    // "owner": a card whose face only its owner sees; everyone else is shown its back
+    const mine = !a['owner'] || a['owner'] === this.seat;
+    const marked = !!a['moveMarker'] || a['captureTarget'] == '1';
+    const colour = MgStage.colour(a['tint']) || (marked && asset?.type === 'OBJECT' ? '#ffe000' : '');
+    const made = [it.asset || '', asset?.type || '', it.text || '', colour, mine, a['len'] || '', a['textColor'] || '', s.x, s.y, s.z].join('|');
+    if (made !== n.made) {
+      n.body?.remove();
+      n.body = asset ? this.body(it, asset, pic, colour, mine, s) : null;
+      if (n.body) n.el.prepend(n.body);
+      n.made = made;
+    }
+
+    const action = this.seat ? (it.clickActions?.[this.seat] || it.clickActions?.['']) : null;
+    const shown = Object.keys(it.visible || {}).length === 0 || (!!this.seat && it.visible[this.seat] === true);
+    const turn = this.game!.attributes?.['turn'];
+    const c = n.el.classList;
+    c.toggle('st-hidden', !shown);
+    c.toggle('st-click', !!action && shown);
+    // the board, and a piece of the side that is not to move, stay clickable but do not light up under the pointer
+    c.toggle('st-hover', !!action && a['scene'] != '1' && !(a['color'] && turn && a['color'] !== turn));
+    c.toggle('st-selected', a['selected'] == '1');
+    c.toggle('st-check', a['check'] == '1');
+    c.toggle('st-playable', a['playable'] == '1' && mine);
+    c.toggle('st-marked', marked);
+  }
+
+  private body(it: ItemData, asset: AssetData, pic: ModelPicture | undefined, colour: string, mine: boolean, s: Size): HTMLElement | null {
+    const url = (u?: string) => GAMES_BASE + u;
+    const a = it.attributes || {};
+    switch (asset.type) {
+
+      case 'TOKEN': {
+        const b = div('st-body st-token');
+        const front = url(asset.frontURL), back = url(asset.backURL || asset.frontURL);
+        const face = (cls: string, src: string) => { const f = div(cls); f.style.backgroundImage = `url("${src}")`; return f; };
+        b.append(face('st-face', mine ? front : back), face('st-face st-back', back));
+        this.sizeToken(b, front, s);
+        return b;
+      }
+
+      case 'CYLINDER': {   // diameter 1, thickness 0.16, times the asset's scale
+        const b = div('st-body st-disc');
+        b.style.setProperty('--w', asset.scale.x * s.x * U + 'px');
+        b.style.setProperty('--d', asset.scale.z * s.z * U + 'px');
+        b.style.setProperty('--t', 0.16 * asset.scale.y * s.y * U + 'px');
+        b.style.setProperty('--c', colour || '#ffffff');
+        b.append(div('st-disc-rim'), div('st-disc-top'));
+        return b;
+      }
+
+      case 'TEXT3D': {
+        const b = div('st-body st-text');
+        b.textContent = it.text || '';
+        b.style.fontSize = 0.5 * s.y * U + 'px';
+        if (s.x !== s.y) b.style.transform = `translate(-50%, -50%) scaleX(${s.x / s.y})`;
+        b.style.color = colour || (a['textColor'] ? '#' + a['textColor'] : '#ff0000');
+        return b;
+      }
+
+      case 'ARROW': {
+        const b = div('st-body st-arrow');
+        b.style.setProperty('--len', parseFloat(a['len'] || '1') * s.x * U + 'px');
+        b.style.setProperty('--head', 0.42 * s.x * U + 'px');
+        b.style.setProperty('--wide', s.z * U + 'px');
+        b.style.setProperty('--c', colour || '#ffffff');
+        b.append(div('st-arrow-shaft'), div('st-arrow-head'));
+        return b;
+      }
+
+      case 'OBJECT': {
+        if (!pic) { console.warn('[stage] no picture of the model', asset.frontURL, '- make one with tools/model-pictures'); return null; }
+        const b = div('st-body ' + (pic.flat ? 'st-flat' : 'st-card'));
+        const w = pic.w * asset.scale.x * s.x * U, h = pic.h * (pic.flat ? asset.scale.z * s.z : asset.scale.y * s.y) * U;
+        b.style.width = w + 'px';
+        b.style.height = h + 'px';
+        b.style.left = -pic.ax * w + 'px';
+        b.style.top = -pic.ay * h + 'px';
+        b.style.transformOrigin = `${pic.ax * 100}% ${pic.ay * 100}%`;
+        // the picture sits in a "skin" of its own, so that a glow on the body goes round the model's shape
+        const skin = div('st-skin'), img = new Image();
+        img.draggable = false;
+        img.src = url(colour ? pic.clay : pic.pic);
+        skin.append(img);
+        if (colour) {   // the tint, in the shape of the model, times the white model's light and shade
+          const mask = `url("${url(pic.clay)}") center / 100% 100% no-repeat`;
+          skin.style.backgroundColor = colour;
+          skin.style.setProperty('-webkit-mask', mask);
+          skin.style.setProperty('mask', mask);
+          skin.classList.add('st-tinted');
+        }
+        b.append(skin);
+        return b;
+      }
+
+      case 'SOUND': {
+        const sound = new Audio(url(asset.frontURL));
+        sound.loop = it.playType === 'LOOP';
+        sound.play().catch(() => { /* the browser lets a page play only after the user has touched it */ });
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /** A token is one unit along its longer side; the other follows the picture. */
+  private sizeToken(b: HTMLElement, src: string, s: Size) {
+    const set = (aspect: number) => {
+      b.style.width = (aspect >= 1 ? 1 : aspect) * s.x * U + 'px';
+      b.style.height = (aspect >= 1 ? 1 / aspect : 1) * s.z * U + 'px';
+    };
+    const known = MgStage.aspects.get(src);
+    if (known) { set(known); return; }
+    set(1);
+    const img = new Image();
+    img.onload = () => { const aspect = (img.naturalWidth / img.naturalHeight) || 1; MgStage.aspects.set(src, aspect); set(aspect); };
+    img.src = src;
+  }
+
+  /** "0xE3D5B8" -> "#e3d5b8". */
+  private static colour(tint?: string): string {
+    const v = parseInt(tint || '', 16);
+    return tint && !isNaN(v) ? '#' + v.toString(16).padStart(6, '0') : '';
+  }
+
+  // ---- the players: a name where each seat's avatar stands (not the viewer's own) ----
+  private seatTags() {
+    const live = new Set<string>();
+    for (const p of this.game!.players || []) {
+      if (p.type === 'EMPTY_SEAT' || p.id === this.seat || !p.avatar?.position) continue;
+      live.add(p.id);
+      let el = this.tags.get(p.id);
+      if (!el) {
+        el = div('st-item st-seat');
+        el.append(div('st-tag'));
+        this.world.append(el);
+        this.tags.set(p.id, el);
+      }
+      const at = p.avatar.position;
+      el.style.transform = `translate3d(${at.x * U}px,${-at.y * U}px,${at.z * U}px)`;
+      el.firstElementChild!.textContent = p.user?.name || p.name || 'AI';
+    }
+    for (const [id, el] of this.tags) if (!live.has(id)) { el.remove(); this.tags.delete(id); }
+  }
+
+  // ---- clicks ----
+  private click(ev: MouseEvent) {
+    if (this.dragged || !this.seat) return;   // the end of a camera drag is not a click
+    // Everything clickable under the pointer, nearest first. A cut-out leans over the squares behind
+    // it, so a marked square (where a move may go) wins over a piece drawn in front of it.
+    const under = document.elementsFromPoint(ev.clientX, ev.clientY)
+      .map(e => e.closest('.st-click') as HTMLElement | null)
+      .filter((e): e is HTMLElement => !!e && this.world.contains(e));
+    const el = under.find(e => e.classList.contains('st-marked')) || under[0];
+    const n = el ? this.nodes.get(el.dataset['id'] || '') : undefined;
+    const action = n?.item.clickActions?.[this.seat] || n?.item.clickActions?.[''];
+    if (n && action) this.onAction(n.item.id, action, n.item.position);
+  }
+
+  // ---- the camera ----
+  private serverCamKey(): string {
+    const me = this.game?.players?.find(p => p.id === this.seat);
+    const pos = me?.camera?.position ?? this.game?.observer?.position;
+    return pos ? `${pos.x},${pos.y},${pos.z}` : '';
+  }
+
+  /** Back to where the server put this seat's camera (a spectator: the observer's). */
+  home(glide = false) {
+    this.serverCam = this.serverCamKey();
+    const [x, y, z] = this.serverCam ? this.serverCam.split(',').map(Number) : [0, 10, 10];
+    const d = Math.hypot(x, y, z) || 10;
+    const aspect = Math.max(1, this.host.clientWidth) / Math.max(1, this.host.clientHeight);
+    // The server places the camera for a wide screen. On an upright one it looks from higher up (the
+    // table then fills more of the height) and stands where the table just fits from side to side,
+    // at its near edge.
+    const pitch = Math.max(Math.asin(clamp(y / d, -1, 1)), aspect >= 1 ? 0 : 55 * DEG);
+    const dist = aspect >= 1 ? d : this.reach() * (1.08 / (Math.tan(FOV / 2 * DEG) * aspect) + Math.cos(pitch));
+    this.cam = {x: 0, y: 0, z: 0, yaw: Math.atan2(x, z) / DEG, pitch: pitch / DEG, dist};
+    if (glide) {
+      this.world.classList.add('st-glide');
+      setTimeout(() => this.world.classList.remove('st-glide'), 900);
+    }
+    this.place();
+  }
+
+  /** How far from the middle of the table its things reach (world units). */
+  private reach(): number {
+    let far = 1;
+    const walk = (it: ItemData, x0: number, z0: number, around: Size) => {
+      const n = this.nodes.get(it.id);
+      const x = x0 + it.position.x * around.x, z = z0 + it.position.z * around.z;
+      if (n?.body) far = Math.max(far, Math.hypot(x, z) + Math.max(n.scale.x, n.scale.z) / 2);
+      for (const child of it.items || []) walk(child, x, z, n?.scale || around);
+    };
+    if (this.game) walk(this.game.table, 0, 0, ONE);
+    return far;
+  }
+
+  /** Put the world where the camera sees it. */
+  private place() {
+    const eye = (this.host.clientHeight || 1) / 2 / Math.tan(FOV / 2 * DEG);   // the eye's distance from the screen, in pixels
+    const c = this.cam;
+    this.host.style.perspective = eye + 'px';
+    this.world.style.transform = `translateZ(${eye - c.dist * U}px) rotateX(${-c.pitch}deg) rotateY(${-c.yaw}deg)`
+      + ` translate3d(${-c.x * U}px,${c.y * U}px,${-c.z * U}px)`;
+    // what turns a cut-out or a name to face the camera: the world's turn, undone
+    this.world.style.setProperty('--yaw', c.yaw + 'deg');
+    this.world.style.setProperty('--tilt', c.pitch + 'deg');
+  }
+
+  /** Move what the camera looks at, along the table, by a drag of this many pixels. */
+  private pan(dx: number, dy: number) {
+    const c = this.cam;
+    const unit = c.dist / (parseFloat(this.host.style.perspective) || 1);   // world units in one pixel, at what the camera looks at
+    const depth = unit / Math.max(0.35, Math.sin(c.pitch * DEG));
+    const sin = Math.sin(c.yaw * DEG), cos = Math.cos(c.yaw * DEG);
+    c.x += -dx * unit * cos - dy * depth * sin;
+    c.z += dx * unit * sin - dy * depth * cos;
+  }
+
+  private gestures() {
+    const points = new Map<number, {x: number, y: number}>();
+    let start = {x: 0, y: 0}, moving = false, span = 0, mid = {x: 0, y: 0};
+    const two = () => {
+      const [a, b] = [...points.values()];
+      return {span: Math.hypot(a.x - b.x, a.y - b.y), mid: {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}};
+    };
+    const down = (e: PointerEvent) => {
+      if (points.size === 0) { this.dragged = false; start = {x: e.clientX, y: e.clientY}; moving = e.button === 2 || e.shiftKey; }
+      points.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (points.size === 2) { ({span, mid} = two()); this.dragged = true; }
+    };
+    const move = (e: PointerEvent) => {
+      const was = points.get(e.pointerId);
+      if (!was) return;
+      points.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (points.size === 1) {
+        if (!this.dragged && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;   // a finger that barely moved is a tap
+        this.dragged = true;
+        const dx = e.clientX - was.x, dy = e.clientY - was.y;
+        if (moving) this.pan(dx, dy);
+        else { this.cam.yaw -= dx * 0.4; this.cam.pitch = clamp(this.cam.pitch + dy * 0.3, 8, 90); }
+      } else if (points.size === 2) {
+        const now = two();
+        if (span > 0 && now.span > 0) this.cam.dist = clamp(this.cam.dist * span / now.span, 2, 80);
+        this.pan(now.mid.x - mid.x, now.mid.y - mid.y);
+        ({span, mid} = now);
+      }
+      this.place();
+    };
+    const up = (e: PointerEvent) => { points.delete(e.pointerId); };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.cam.dist = clamp(this.cam.dist * Math.exp(e.deltaY * 0.0012), 2, 80);
+      this.place();
+    };
+    const menu = (e: Event) => e.preventDefault();
+    this.host.addEventListener('pointerdown', down);
+    this.host.addEventListener('wheel', wheel, {passive: false});
+    this.host.addEventListener('contextmenu', menu);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    this.cleanup.push(() => {
+      this.host.removeEventListener('pointerdown', down);
+      this.host.removeEventListener('wheel', wheel);
+      this.host.removeEventListener('contextmenu', menu);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    });
+  }
+
+  // ---- the sound of a move: a short tone; a lower one when a piece is taken ----
+  private static REAL = ['piece', 'disc', 'stone', 'item', 'card', 'fieldAtt', 'fieldDef'];
+  private static CAPTURABLE = ['piece', 'disc', 'stone', 'item'];
+
+  /** The pieces on the table: which they are, where they are, and how many of them can be taken. */
+  private census() {
+    const has = (it: ItemData, keys: string[]) => keys.some(k => it.attributes?.[k] != null);
+    const real: string[] = [];
+    let capturable = 0;
+    for (const n of this.nodes.values()) {
+      if (has(n.item, MgStage.REAL)) real.push(`${n.item.id}@${n.item.position.x},${n.item.position.y},${n.item.position.z}`);
+      if (has(n.item, MgStage.CAPTURABLE)) capturable++;
+    }
+    return {real: real.sort().join(';'), capturable};
+  }
+
+  private cue(before: {real: string, capturable: number}, now: {real: string, capturable: number}) {
+    if (now.capturable < before.capturable) this.tone(150, 0.15, 0.09, 'sawtooth');
+    else if (now.real !== before.real) this.tone(320, 0.08, 0.05, 'triangle');
+  }
+
+  private tone(freq: number, seconds: number, gain: number, type: OscillatorType) {
+    try {
+      this.audio ??= new AudioContext();
+      const o = this.audio.createOscillator(), g = this.audio.createGain();
+      o.type = type;
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(gain, this.audio.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, this.audio.currentTime + seconds);
+      o.connect(g).connect(this.audio.destination);
+      o.start();
+      o.stop(this.audio.currentTime + seconds);
+    } catch { /* no sound on this device */ }
+  }
+}

@@ -22,6 +22,9 @@ namespace MG.Server.Entities
         /// <summary>"3D" or "2D" (GameModeEnum) - which of the two clients draws this game.</summary>
         public string Mode => BaseGameFlow.ModeOf(GameType);
 
+        /// <summary>A 3D game that the HTML stage view can draw as well; the client then opens it there.</summary>
+        public bool Stage => BaseGameFlow.HasStage(GameType);
+
         // 2D games only, and only on the copy sent to one viewer (DataRepository.ViewFor): the
         // whole screen that viewer sees, in their language, and the game's stylesheet.
         public List<UiNode>? Screen { get; set; }

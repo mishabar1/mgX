@@ -514,6 +514,10 @@ async function main() {
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
   ok('a 3D game carries no screen', fetched.mode === '3D' && !fetched.screen, 'mode ' + fetched.mode);
+  const gStage = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
+  ok('a 3D game that the HTML stage view can draw says so, and stays a 3D game; a 2D game does not',
+     gStage.stage === true && gStage.mode === '3D' && gR.stage === false, `chess ${gStage.stage} ${gStage.mode}, resistance ${gR.stage}`);
+  await api('/api/Game/DeleteGame', 'POST', { gameId: gStage.id }, alice.token);
 
   const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
   const viewL = async who => (await api('/api/Game/GetGameByID?GameId=' + gL.id, 'GET', null, who.token)).json;

@@ -1,0 +1,35 @@
+<div #scene class="st-scene"></div>
+
+<!-- One toolbar, top-left; on a phone the buttons show their icons alone. -->
+<div class="st-bar">
+  <p-button label="Games list" icon="pi pi-list" severity="secondary" title="Games list" (onClick)="back()"></p-button>
+  @if (canUndo) {
+    <p-button label="Undo" icon="pi pi-undo" severity="secondary" title="Undo" (onClick)="undo()"></p-button>
+  }
+  <p-button label="Reset view" icon="pi pi-compass" severity="secondary" title="Back to your seat's view of the table" (onClick)="stage?.home(true)"></p-button>
+  <p-button label="3D view" icon="pi pi-box" severity="secondary" title="The same game as a 3D scene, which also opens in VR" (onClick)="open3d()"></p-button>
+  <app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel>
+</div>
+
+@if (hud) {
+  <div class="st-hud">{{ hud }}</div>
+}
+
+@if (endMessage) {
+  <div class="st-end">
+    <div class="st-end-box">
+      <i class="pi pi-flag"></i>
+      <div class="st-end-text">{{ endMessage }}</div>
+      <div class="st-end-buttons">
+        @if (isCreator) {
+          <p-button label="Play again" icon="pi pi-replay" (onClick)="playAgain()"></p-button>
+        }
+        @if (canUndo) {
+          <p-button label="Undo last move" severity="secondary" icon="pi pi-undo" (onClick)="undo()"></p-button>
+        }
+        <p-button label="Analyse board" severity="secondary" icon="pi pi-search" (onClick)="endMessage=''"></p-button>
+        <p-button label="Back to games" severity="secondary" icon="pi pi-list" (onClick)="back()"></p-button>
+      </div>
+    </div>
+  </div>
+}
