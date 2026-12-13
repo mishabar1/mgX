@@ -8,6 +8,8 @@ namespace MG.Server.GameFlows
 {
     public class TikTakToeGameFlow : BaseGameFlow
     {
+        protected override string MoveHelp => "Tap an empty square.";
+
         internal class Assets
         {
             //internal static AssetData BOARD = new TokenAssetData("BOARD", "ticktacktoe/board.webp");
@@ -125,6 +127,7 @@ namespace MG.Server.GameFlows
             }
 
             string type = current.GetStringAttribute("type"); // "x" or "o"
+            GameData.Attributes["turn"] = type;   // whose turn, for the "what now" line
             SetBoardText(type.ToUpper() + " TO MOVE", type == "x" ? "0x22C55E" : "0x2563EB"); // X green, O blue
         }
 

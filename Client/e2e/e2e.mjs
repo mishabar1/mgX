@@ -618,6 +618,39 @@ async function main() {
     for (const [id, u] of [[t1, alice], [t3, alice], [other, alice], [bobs, bob]]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, u.token);
   }
 
+  section('Tic-Tac-Toe, Gomoku and Checkers open in the stage view, with a "what now" line');
+  for (const [type, help] of [['TIK_TAK_TOE', 'Tap an empty square.'], ['GOMOKU', 'Tap an empty point to place your mark.'], ['CHECKERS', 'Tap a piece, then one of its marked squares.']]) {
+    const gB = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: type }, alice.token)).json;
+    await seatAndStart(gB.id, alice, 1);
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
+    const mine = v.players.find(p => p.user?.id === alice.user.id), line = v.attributes['now:' + mine.id] || '';
+    ok(`${type}: the stage view draws it, and my line says what to do or who is thinking`,
+       v.stage === true && (line === `Your move, ${mine.attributes.type.toUpperCase() === 'X' || mine.attributes.type.toUpperCase() === 'O' ? mine.attributes.type.toUpperCase() : mine.attributes.type[0].toUpperCase() + mine.attributes.type.slice(1)}. ${help}` || / is thinking…$/.test(line)), `${v.stage} | ${line}`);
+    if (type === 'GOMOKU') {
+      // the grid grows as a rectangle: every cell inside the box the cells cover is there
+      const cells = [], walkG = l => { for (const it of l || []) { if (it.attributes?.cell === '1') cells.push([+it.attributes.gx, +it.attributes.gy]); walkG(it.items); } };
+      for (let i = 0; i < 20; i++) {
+        const g2 = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
+        if (String(g2.currentTurnId) === mine.id || g2.attributes.turn === mine.attributes.type) break;
+        await sleep(300);
+      }
+      const A = connect('alice-gomoku', alice.token);
+      await A.c.start(); await A.c.invoke('SetConnectionIDUser', null);
+      const g3 = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
+      let far = null;
+      const walkF = l => { for (const it of l || []) { if (it.attributes?.cell === '1' && (it.clickActions || {})[mine.id] && (!far || (+it.attributes.gx + +it.attributes.gy) < (+far.attributes.gx + +far.attributes.gy))) far = it; walkF(it.items); } };
+      walkF(g3.table?.items);
+      if (far) await A.c.invoke('ExecuteAction', { gameId: gB.id, playerId: mine.id, itemId: far.id, actionId: far.clickActions[mine.id], dragTargetItemId: null, point: null });
+      await sleep(2500);
+      await A.c.stop();
+      walkG((await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json.table?.items);
+      const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+      const box = (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1);
+      ok('GOMOKU: after a move in a corner the grid has grown, and it is still a rectangle', cells.length > 49 && cells.length === box, `${cells.length} cells, box ${box}`);
+    }
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gB.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

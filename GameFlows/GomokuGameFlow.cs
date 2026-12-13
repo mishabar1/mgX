@@ -13,6 +13,8 @@ namespace MG.Server.GameFlows
     // Freestyle rules: five OR MORE in a row wins. X moves first.
     public class GomokuGameFlow : BoardGameFlow
     {
+        protected override string MoveHelp => "Tap an empty point to place your mark.";
+
         internal class Assets
         {
             // White grid tile (thin border) — tiles abut into a seamless graph-paper grid.
@@ -182,7 +184,8 @@ namespace MG.Server.GameFlows
         }
 
         // Grow the grid to cover the played area + a margin ring. Tiles are NEVER removed,
-        // so the graph-paper grid stays continuous under the marks.
+        // so the graph-paper grid stays continuous under the marks, and it stays a rectangle:
+        // the box takes in the grid there already is.
         private void EnsureCells()
         {
             var stones = getItemsByAttribute("stone");
@@ -202,7 +205,12 @@ namespace MG.Server.GameFlows
 
             var haveCell = new HashSet<(int, int)>();
             foreach (var cItem in getItemsByAttribute("cell"))
-                haveCell.Add((cItem.GetIntAttribute("gx"), cItem.GetIntAttribute("gy")));
+            {
+                int gx = cItem.GetIntAttribute("gx"), gy = cItem.GetIntAttribute("gy");
+                haveCell.Add((gx, gy));
+                minx = Math.Min(minx, gx); maxx = Math.Max(maxx, gx);
+                miny = Math.Min(miny, gy); maxy = Math.Max(maxy, gy);
+            }
 
             for (int gx = minx; gx <= maxx; gx++)
                 for (int gy = miny; gy <= maxy; gy++)

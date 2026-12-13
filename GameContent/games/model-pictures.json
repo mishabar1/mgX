@@ -107,11 +107,38 @@
   "ay": 0.932,
   "flat": false
  },
+ "ticktacktoe/board.glb": {
+  "pic": "ticktacktoe/board.pic.webp",
+  "clay": "ticktacktoe/board.clay.webp",
+  "w": 1,
+  "h": 1,
+  "ax": 0.5,
+  "ay": 0.5,
+  "flat": true
+ },
  "ticktacktoe/hover.glb": {
   "pic": "ticktacktoe/hover.pic.webp",
   "clay": "ticktacktoe/hover.clay.webp",
   "w": 1,
   "h": 1,
+  "ax": 0.5,
+  "ay": 0.5,
+  "flat": true
+ },
+ "ticktacktoe/o.glb": {
+  "pic": "ticktacktoe/o.pic.webp",
+  "clay": "ticktacktoe/o.clay.webp",
+  "w": 1,
+  "h": 0.973,
+  "ax": 0.5,
+  "ay": 0.5,
+  "flat": true
+ },
+ "ticktacktoe/x.glb": {
+  "pic": "ticktacktoe/x.pic.webp",
+  "clay": "ticktacktoe/x.clay.webp",
+  "w": 1,
+  "h": 0.996,
   "ax": 0.5,
   "ay": 0.5,
   "flat": true
