@@ -45,7 +45,8 @@ export class TurnAlertService {
   }
 
   private alert(game: GameData, line?: string) {
-    try { navigator.vibrate?.(180); } catch { /* no vibration here */ }
+    // the browser vibrates only once the page has been touched
+    if ((navigator as any).userActivation?.hasBeenActive) navigator.vibrate?.(180);
     if (!document.hidden && document.hasFocus()) return;   // looking at it: the screen says it
     this.chime();
     this.startBlink();

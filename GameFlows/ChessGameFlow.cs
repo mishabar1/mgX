@@ -102,10 +102,10 @@ namespace MG.Server.GameFlows
 
             for (int i = 0; i < 8; i++)
             {
-                makeChessMovable(addItem(whiteBack[i]).SetPosition(COORDS[i], 0, COORDS[0]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", backTypes[i]).AddAttribute("tint", WHITE_TINT));
-                makeChessMovable(addItem(Assets.PAWN_W).SetPosition(COORDS[i], 0, COORDS[1]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", "pawn").AddAttribute("tint", WHITE_TINT));
-                makeChessMovable(addItem(blackBack[i]).SetPosition(COORDS[i], 0, COORDS[7]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", backTypes[i]).AddAttribute("tint", BLACK_TINT));
-                makeChessMovable(addItem(Assets.PAWN_B).SetPosition(COORDS[i], 0, COORDS[6]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", "pawn").AddAttribute("tint", BLACK_TINT));
+                makeChessMovable(addItem(whiteBack[i]).SetPosition(FileX(i), 0, COORDS[0]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", backTypes[i]).AddAttribute("tint", WHITE_TINT));
+                makeChessMovable(addItem(Assets.PAWN_W).SetPosition(FileX(i), 0, COORDS[1]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", "pawn").AddAttribute("tint", WHITE_TINT));
+                makeChessMovable(addItem(blackBack[i]).SetPosition(FileX(i), 0, COORDS[7]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", backTypes[i]).AddAttribute("tint", BLACK_TINT));
+                makeChessMovable(addItem(Assets.PAWN_B).SetPosition(FileX(i), 0, COORDS[6]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", "pawn").AddAttribute("tint", BLACK_TINT));
             }
 
             UpdateTurnText();
@@ -225,7 +225,7 @@ namespace MG.Server.GameFlows
             if (piece == null) { CancelSelection(piece); return; }
 
             var (board, items) = BuildBoard();
-            int c = ToIndex(piece.Position.X), r = ToIndex(piece.Position.Z);
+            int c = FileOf(piece.Position.X), r = ToIndex(piece.Position.Z);
             if (board[c, r] == null) { CancelSelection(piece); return; }
 
             char me = board[c, r]!.Value.Color;
@@ -250,7 +250,7 @@ namespace MG.Server.GameFlows
 
                 // Otherwise (empty square, or en passant onto an empty square) → yellow marker.
                 var marker = addItem(Assets.MARKER)
-                    .SetPosition(ToCoord(m.ToC), 0.02, ToCoord(m.ToR))
+                    .SetPosition(FileX(m.ToC), 0.02, ToCoord(m.ToR))
                     .AddAttribute("moveMarker", "1")
                     .AddAttribute("tc", m.ToC.ToString())
                     .AddAttribute("tr", m.ToR.ToString());
@@ -307,10 +307,10 @@ namespace MG.Server.GameFlows
                 if (selected != null)
                 {
                     var (board, items) = BuildBoard();
-                    int fc = ToIndex(selected.Position.X), fr = ToIndex(selected.Position.Z);
+                    int fc = FileOf(selected.Position.X), fr = ToIndex(selected.Position.Z);
                     if (board[fc, fr] != null)
                     {
-                        int tc = ToIndex(clicked.Position.X), tr = ToIndex(clicked.Position.Z);
+                        int tc = FileOf(clicked.Position.X), tr = ToIndex(clicked.Position.Z);
                         var moves = ChessRules.LegalMoves(board, fc, fr, GetEnPassant(), GetCastling(items));
                         var hit = moves.Find(m => m.ToC == tc && m.ToR == tr);
                         if (hit != null)
@@ -341,7 +341,7 @@ namespace MG.Server.GameFlows
             var piece = GameData.FindItem(selId);
             if (piece == null) { ClearSelection(); await Task.CompletedTask; return; }
 
-            int fromC = ToIndex(piece.Position.X), fromR = ToIndex(piece.Position.Z);
+            int fromC = FileOf(piece.Position.X), fromR = ToIndex(piece.Position.Z);
 
             // Reconstruct the move the clicked marker represents, then apply it.
             var m = new ChessRules.Move
@@ -382,7 +382,7 @@ namespace MG.Server.GameFlows
                 if (cap != null) removeItem(cap.Id);
             }
 
-            piece.SetPosition(ToCoord(tc), 0, ToCoord(tr));
+            piece.SetPosition(FileX(tc), 0, ToCoord(tr));
             piece.Attributes["moved"] = "1";
 
             // Castling: slide the rook next to the king.
@@ -392,7 +392,7 @@ namespace MG.Server.GameFlows
                 var rook = items[kingside ? 7 : 0, fromR];
                 if (rook != null)
                 {
-                    rook.SetPosition(ToCoord(kingside ? 5 : 3), 0, ToCoord(fromR));
+                    rook.SetPosition(FileX(kingside ? 5 : 3), 0, ToCoord(fromR));
                     rook.Attributes["moved"] = "1";
                 }
             }
@@ -403,7 +403,7 @@ namespace MG.Server.GameFlows
                 string color = piece.GetStringAttribute("color");
                 removeItem(piece.Id);
                 var promoted = addItem(color == "white" ? Assets.QUEEN_W : Assets.QUEEN_B)
-                    .SetPosition(ToCoord(tc), 0, ToCoord(tr))
+                    .SetPosition(FileX(tc), 0, ToCoord(tr))
                     .SetScale(PIECE_SCALE)
                     .AddAttribute("color", color)
                     .AddAttribute("piece", "queen")
@@ -436,7 +436,7 @@ namespace MG.Server.GameFlows
         private void DrawMoveArrow(int fromC, int fromR, int toC, int toR)
         {
             foreach (var a in getItemsByAttribute("movearrow")) removeItem(a.Id);
-            double x1 = COORDS[fromC], z1 = COORDS[fromR], x2 = COORDS[toC], z2 = COORDS[toR];
+            double x1 = FileX(fromC), z1 = COORDS[fromR], x2 = FileX(toC), z2 = COORDS[toR];
             double dxw = x2 - x1, dzw = z2 - z1;
             double len = Math.Sqrt(dxw * dxw + dzw * dzw);
             double ang = Math.Atan2(-dzw, dxw) * 180.0 / Math.PI;
@@ -491,7 +491,7 @@ namespace MG.Server.GameFlows
             foreach (var it in getItemsByAttribute("color"))
             {
                 if (!it.HaveAttribute("piece")) continue;
-                int c = ToIndex(it.Position.X), r = ToIndex(it.Position.Z);
+                int c = FileOf(it.Position.X), r = ToIndex(it.Position.Z);
                 char color = it.GetStringAttribute("color") == "white" ? 'w' : 'b';
                 board[c, r] = new ChessRules.Piece(color, TypeChar(it.GetStringAttribute("piece")));
                 items[c, r] = it;
@@ -571,6 +571,11 @@ namespace MG.Server.GameFlows
         }
 
         private static double ToCoord(int i) => COORDS[i];
+
+        // Files a..h (col 0..7) along x. White's camera sits at -z looking towards +z, where +x is on the
+        // viewer's left, so file a is at +x: from White's chair a is on the left and h on the right.
+        private static double FileX(int c) => COORDS[7 - c];
+        private static int FileOf(double x) => 7 - ToIndex(x);
 
         // Chess pieces select via ChessSelect (which also handles capture-by-click).
         private void makeChessMovable(ItemData piece) => piece.AddAction(ChessSelect);

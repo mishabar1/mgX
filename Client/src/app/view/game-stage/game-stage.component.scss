@@ -61,6 +61,8 @@ app-game-stage {
 .st-selected > .st-card, .st-selected > .st-flat { filter: drop-shadow(0 0 3px #4dff7a) drop-shadow(0 0 9px #4dff7a); }
 .st-check > .st-card { filter: drop-shadow(0 0 3px #ff3b3b) drop-shadow(0 0 10px #ff3b3b); }
 .st-marked > .st-flat { opacity: .8; filter: drop-shadow(0 0 6px #ffe000); }
+/* a piece the chosen piece can take: one of the places it can go */
+.st-marked > .st-card { filter: drop-shadow(0 0 3px #ffe000) drop-shadow(0 0 10px #ffe000); }
 /* what the viewer holds (a hand of cards): a row across the bottom of the screen */
 .st-hand { position: relative; width: 100%; max-width: 900px; height: 0; }
 .st-hcard { position: absolute; bottom: 0; border-radius: 6px; background: center / 100% 100% no-repeat;

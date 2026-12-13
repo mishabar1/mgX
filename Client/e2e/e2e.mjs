@@ -556,6 +556,15 @@ async function main() {
   ok('a 3D game tells each player what they can do now, and the watchers whose move it is',
      nowLine === 'Your move, White. Tap a piece, then one of its marked squares.' && /^White to move: /.test(nowG.attributes['now'] || ''),
      nowLine + ' | ' + nowG.attributes['now']);
+  // White's camera sits at -z looking towards +z, where +x is on the viewer's left: files a..h run from +x to -x
+  const flat = [], walkT = l => { for (const it of l || []) { flat.push(it); walkT(it.items); } };
+  walkT(nowG.table?.items);
+  const at = (piece, color) => flat.find(i => i.attributes?.piece === piece && i.attributes.color === color)?.position;
+  const wSeat = nowG.players.find(p => p.attributes?.type === 'white');
+  ok('chess is not mirrored: from White\'s chair the queen (d1) stands left of the king (e1), and the same files hold for Black',
+     wSeat?.camera?.position?.z < 0 && at('queen', 'white')?.x > at('king', 'white')?.x && at('queen', 'black')?.x === at('queen', 'white')?.x,
+     `camera z ${wSeat?.camera?.position?.z}, queen x ${at('queen', 'white')?.x}, king x ${at('king', 'white')?.x}`);
+  ok('chess hands out no material count', !nowG.attributes['hud'], nowG.attributes['hud']);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gStage.id }, alice.token);
 
   const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
