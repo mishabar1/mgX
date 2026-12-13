@@ -55,6 +55,7 @@ export class GamesListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    if (this.tv.on) { this.tv.idle(); return; }   // a TV has no games list: it waits on its own screen
     this.user = this.generalService.User!;
     this.updateGamesList();
     this.dalService.getGameTypes().subscribe(list => { this.gameTypes = list; });

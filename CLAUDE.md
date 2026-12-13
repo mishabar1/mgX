@@ -83,10 +83,14 @@ The server decides everything in both.
   on a move target only marks it, and a second tap or the Confirm button makes the move.
 - **Learn by playing.** The new-game sheet's "Practice with bots" opens a table of your own, fills the seats a
   game needs with bots and starts it at once (`games-list.practice`); the "what now" line guides every step.
-- **TV mode.** One big screen shows the table to the room; the players hold their phones. From the login page
-  ("Use this screen as a TV") a screen signs in as a TV of its own ("TV 123"), which holds no seat: it is shown what
-  any watcher may see. While it is a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv` (the
-  kit's screens are larger).
+- **TV mode.** One big screen shows the table to the room; the players hold their phones; nobody touches the TV.
+  From the login page ("Use this screen as a TV") a screen signs in as a TV of its own ("TV 123"), which holds no
+  seat: it is shown what any watcher may see. It waits on its own screen (`view/tv`) until a host, in a table's
+  waiting room, adds it like a bot ("Add a TV", `comps/tv-sheet`; several TVs may show one table); then it goes to
+  the table and follows it (the waiting room, the game, the next game) until the host takes it off. The server keeps
+  the TVs that are on and the table each shows (`NotificationHub.BeTv`, `GameController.Tvs / ShowOnTv`; the TV
+  is told by "TvShow"). On a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv`: no buttons,
+  no scrolling, the screens drawn larger and to the edges.
 - **Turn alerts.** Before every update the server marks each person who has to act now: `act:<seat>` = "1",
   by the same rule that makes a bot move (`IsAITurn`); a viewer is sent only their own (`RedactView`). When it
   becomes true and the user is elsewhere (another tab or app), the page chimes, blinks "Your turn" in the tab's

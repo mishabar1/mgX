@@ -59,6 +59,9 @@
           }
         }
         <button class="ui-invite" (click)="inviting = true">{{ (isStarted ? 'room.inviteWatch' : 'inv.title') | t }}<i class="ic ic-invite"></i></button>
+        @if (isCreator) {
+          <button class="ui-invite add-tv" (click)="tvs = true">{{ 'tv.add' | t }}<i class="ic ic-tv"></i></button>
+        }
       </div>
       </div>
 
@@ -125,6 +128,9 @@
 
     @if (inviting) {
       <app-invite-sheet (closed)="inviting = false"></app-invite-sheet>
+    }
+    @if (tvs) {
+      <app-tv-sheet [gameId]="gameId!" (closed)="tvs = false"></app-tv-sheet>
     }
   </div>
 }

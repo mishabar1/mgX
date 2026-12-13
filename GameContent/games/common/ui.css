@@ -339,6 +339,7 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ic-down { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.4 8 12 14.6 18.6 8 20 9.4l-8 8-8-8z'/%3E%3C/svg%3E"); }
 .ic-down.up { transform: rotate(180deg); }
 .ic-copy { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M8 3h11a2 2 0 0 1 2 2v11h-2V5H8V3zM4 7h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm0 2v11h11V9H4z'/%3E%3C/svg%3E"); }
+.ic-tv { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v9h16V6H4z'/%3E%3C/svg%3E"); }
 .ic-send { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 21 23 12 2 3v7l15 2-15 2v7z'/%3E%3C/svg%3E"); }
 [dir="rtl"] .ic-send { transform: scaleX(-1); }
 .ui-btn .ic { margin-inline-end: 8px; vertical-align: -2px; }
@@ -356,8 +357,16 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 /* a top line of its own: who is signed in, the language, signing out */
 .ui-head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .ui-head .ui-ibtn { position: static; flex: none; }
-/* a TV (TV mode): the screens drawn larger */
-.tv .ui-frame { zoom: 1.35; }
+/* a TV (TV mode): nothing to press, nothing to scroll; the screen drawn larger and to its edges */
+.tv .ui { padding: 0 !important; }
+.tv .ui-page { overflow: hidden; }
+.tv .ui-frame { zoom: 1.35; min-height: calc(100dvh / 1.35); max-width: none; border: 0; border-radius: 0; box-shadow: none; }
+.tv .ui-main > .ui-ring { min-height: min(52vh, 560px); }
+.tv .ui-side, .tv .ui-act { max-height: calc((100dvh - 120px) / 1.35); overflow: hidden; }
+.tv .ui-ibtn, .tv .ui-btn, .tv .ui-tool, .tv .ui-tools, .tv .ui-invite, .tv .ui-x, .tv .ui-voice, .tv .ui-settings, .tv .ui-section,
+.tv .ui-bottom, .tv .ui-foot-note, .tv .ui-hint { display: none !important; }
+.tv-home .tv-name { font-size: 72px; margin: 6px 0 10px; }
+.tv-home .ui-p { max-width: 420px; }
 .ui-link.tv-login { margin: 14px auto 0; display: flex; align-items: center; gap: 8px; color: var(--mute); }
 .ui-head .ui-ibtn.on { color: var(--teal) !important; border-color: rgba(28, 200, 212, .45) !important; }
 .ui-me { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; --av: 40px; }

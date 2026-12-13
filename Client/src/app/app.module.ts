@@ -26,6 +26,8 @@ import { GeneralService } from './bl/general.service';
 import { TPipe } from './bl/i18n.service';
 import { InviteSheetComponent } from './comps/invite-sheet/invite-sheet.component';
 import { Game2dComponent } from './view/game-2d/game-2d.component';
+import { TvComponent } from './view/tv/tv.component';
+import { TvSheetComponent } from './comps/tv-sheet/tv-sheet.component';
 import { GameStageComponent } from './view/game-stage/game-stage.component';
 import { VoicePanelComponent } from './comps/voice-panel/voice-panel.component';
 
@@ -53,6 +55,8 @@ function restoreLogin(): Promise<void> {
         EditorComponent,
         DebugViewComponent,
         Game2dComponent,
+        TvComponent,
+        TvSheetComponent,
     GameStageComponent,
         VoicePanelComponent,
         InviteSheetComponent,

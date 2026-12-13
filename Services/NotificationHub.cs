@@ -253,8 +253,29 @@ namespace MG.Server.Services
                 new { gameId, userName = string.IsNullOrEmpty(userName) ? "player" : userName, text = line });
         }
 
+        // ---- TVs (TV mode, Client bl/tv.service.ts): the screens connected now as a TV (connection -> its user and
+        // name), and the table each TV shows (TV user -> game). A TV says it is one on every connect.
+        private static readonly ConcurrentDictionary<string, (string userId, string name)> Tvs = new();
+        internal static readonly ConcurrentDictionary<string, string> TvShowing = new();
+
+        /// <summary>The TVs that are on now, one entry per TV.</summary>
+        internal static List<(string userId, string name)> OnlineTvs() => Tvs.Values.Distinct().ToList();
+
+        /// <summary>This connection is a TV, showing that table (or none).</summary>
+        public Task BeTv(string name, string? gameId)
+        {
+            var uid = CallerUserId;
+            if (string.IsNullOrEmpty(uid)) return Task.CompletedTask;
+            Tvs[Context.ConnectionId] = (uid!, name);
+            if (string.IsNullOrEmpty(gameId)) TvShowing.TryRemove(uid!, out _);
+            else TvShowing[uid!] = gameId!;
+            return Task.CompletedTask;
+        }
+
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
+            Tvs.TryRemove(Context.ConnectionId, out _);   // a TV switched off is no longer offered to hosts
+
             // Drop the connection from every voice room it was in and tell the peers.
             foreach (var kv in VoiceRooms)
             {

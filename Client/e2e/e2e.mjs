@@ -1673,6 +1673,35 @@ async function main() {
   // --------------------------------------------------------------- presence
   // A pose (pointer / head / hands) is not game state: the hub stores nothing and only passes it
   // on to the OTHER connections watching that game.
+  section('TV mode: a screen that is a TV is offered to the host, and goes where the host sends it');
+  {
+    const tvUser = (await api('/api/User/Login', 'POST', { name: 'E2E_TV' })).json;
+    const T = connect('tv', tvUser.token);
+    await T.c.start();
+    await T.c.invoke('SetConnectionIDUser', null);
+    const sent = [];
+    T.c.on('TvShow', id => sent.push(id));
+    await T.c.invoke('BeTv', 'E2E_TV', null);
+    const gT = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
+    const tvs = async () => (await api('/api/Game/Tvs?gameId=' + gT.id, 'GET', null, alice.token)).json;
+    const mine = list => list.find(t => t.id === tvUser.user.id);
+    const first = await tvs();
+    ok('the TV is offered to the host, showing nothing yet', mine(first)?.name === 'E2E_TV' && mine(first)?.showing === false, JSON.stringify(first));
+    await api('/api/Game/ShowOnTv', 'POST', { gameId: gT.id, tvId: tvUser.user.id, show: true }, alice.token);
+    await sleep(400);
+    ok('the host shows the table on it: the TV is told at once, and the list says it shows this table',
+       sent[0] === gT.id && mine(await tvs())?.showing === true, JSON.stringify(sent));
+    await api('/api/Game/ShowOnTv', 'POST', { gameId: 'some-other-table', tvId: tvUser.user.id, show: false }, alice.token);
+    await api('/api/Game/ShowOnTv', 'POST', { gameId: gT.id, tvId: tvUser.user.id, show: false }, alice.token);
+    await sleep(400);
+    ok('taking another table off changes nothing; taking this one off sends the TV back to its own screen',
+       sent.length === 2 && sent[1] === null && mine(await tvs())?.showing === false, JSON.stringify(sent));
+    await T.c.stop();
+    await sleep(400);
+    ok('a TV switched off is no longer offered', !mine(await tvs()));
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gT.id }, alice.token);
+  }
+
   section('presence: a pose reaches the other watchers of that game, and nobody else');
   const gP = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'TIK_TAK_TOE' }, alice.token)).json;
   const poses = { sender: [], watcher: [], outsider: [] };

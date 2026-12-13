@@ -91,6 +91,8 @@ export class Game2dComponent implements OnInit, OnDestroy {
 
   /** The invite sheet (a link and a QR code to this table) is open. */
   inviting = false;
+  /** The sheet that shows this table on a TV is open. */
+  tvs = false;
 
   /** The screen itself says where the voice controls go (a "voice" node). */
   voiceInScreen = false;
@@ -158,6 +160,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
     switch (action) {
       case '@back':  this.router.navigate([RouteNames.GamesList]); break;
       case '@invite': this.inviting = true; break;
+      case '@tv': this.tvs = true; break;
       case '@join':  this.dal.joinGame(this.gameId, args['seat'], user, 'HUMAN').subscribe(); break;
       case '@ai':    this.dal.joinGame(this.gameId, args['seat'], null, 'AI').subscribe(); break;
       case '@leave': this.dal.joinGame(this.gameId, args['seat'], null, 'EMPTY_SEAT').subscribe(); break;

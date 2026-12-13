@@ -87,6 +87,9 @@ app-game-stage {
 .st-tag { position: absolute; transform: translate(-50%, -50%) rotateY(var(--yaw)) rotateX(var(--tilt));
   padding: 6px 16px; border-radius: 999px; background: rgba(18, 28, 38, .78); color: #fff; font: 700 30px 'Segoe UI', Arial, sans-serif; white-space: nowrap; }
 
+/* a TV (TV mode): nothing to press */
+.tv .st-top, .tv .st-row, .tv .st-voice, .tv .st-confirm, .tv .st-settings { display: none !important; }
+
 /* ---- the page round the scene: the UI kit's layer (.ui.ui-layer lets clicks through to the scene) ---- */
 .st-ui > * { pointer-events: auto; }
 .st-ui > .st-bottom, .st-ui > .st-voice { pointer-events: none; }

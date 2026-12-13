@@ -172,7 +172,8 @@ namespace MG.Server.GameFlows
                                                                      : L("Voice chat: off", "Голосовой чат: выключен", "שיחה קולית: כבויה"),
                               "@voice", new() { { "on", voice ? "0" : "1" } }).Add(Ic("mic"));
                 var bot = free == null ? null : Btn("ui-tool", L("Add a bot", "Добавить бота", "הוסף בוט"), "@ai", Seat(free)).Add(Ic("bot"));
-                s.Add(B("ui-tools", null, mic, bot));
+                var tv = Btn("ui-tool", L("Add a TV", "Добавить ТВ", "הוסף טלוויזיה"), "@tv").Add(Ic("tv"));   // the table on a big screen (TV mode)
+                s.Add(B("ui-tools", null, mic, bot, tv));
                 int missing = flow.MinPlayers - seated.Count;
                 string? wait = missing > 0 ? L($"{missing} more to start", $"Нужно ещё: {missing}", $"חסרים עוד {missing}") : StartBlocker(seated.Count);
                 s.Add(wait == null
@@ -185,8 +186,9 @@ namespace MG.Server.GameFlows
                     s.Add(Btn("ui-btn primary", L("Join", "Присоединиться", "הצטרף"), "@join", Seat(free)));
                 var hostSeat = flow.GameData.Players.FirstOrDefault(p => p.User?.Id != null && p.User.Id == flow.GameData.CreatorId);
                 string hostName = hostSeat == null ? "" : BaseGameFlow.PlayerDisplayName(hostSeat);
-                s.Add(B("ui-status", hostSeat == null
-                    ? L("Waiting for the host to start the game.", "Ждём, пока ведущий начнёт игру.", "ממתינים שהמארח יתחיל את המשחק.")
+                s.Add(B("ui-status", hostSeat == null || !iSit   // the bots and the start are the host's: said to a player who sits; a watcher (a TV) just waits
+                    ? (hostSeat == null ? L("Waiting for the host to start the game.", "Ждём, пока ведущий начнёт игру.", "ממתינים שהמארח יתחיל את המשחק.")
+                                        : L($"Waiting for {hostName} to start the game.", $"Ждём, пока {hostName} начнёт игру.", $"ממתינים ש{hostName} יתחיל את המשחק."))
                     : L($"{hostName} is the host: only the host adds bots and starts the game.", $"{hostName} — ведущий: только ведущий добавляет ботов и начинает игру.", $"{hostName} הוא המארח: רק המארח מוסיף בוטים ומתחיל את המשחק.")));
             }
             return s;

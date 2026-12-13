@@ -29,6 +29,13 @@ const TEXTS: {[key: string]: [string, string, string]} = {
 
   'lb.practice':      ['Practice with bots', 'Тренировка с ботами', 'תרגול מול בוטים'],
   'lb.practiceSub':   ['Learn by playing: bots take the other seats, and the game tells you at every step what to do.', 'Учитесь играя: боты займут остальные места, а игра на каждом шаге подскажет, что делать.', 'לומדים תוך כדי משחק: בוטים יושבים בשאר המקומות, והמשחק אומר בכל שלב מה לעשות.'],
+  'tv.this':          ['This screen is a TV', 'Этот экран - телевизор', 'המסך הזה הוא טלוויזיה'],
+  'tv.wait':          ['On a phone, open a table and choose “Add a TV” in its waiting room: the table appears here.', 'На телефоне откройте стол и в комнате ожидания выберите «Добавить ТВ»: стол появится здесь.', 'בטלפון, פתחו שולחן ובחרו בחדר ההמתנה "הוסף טלוויזיה": השולחן יופיע כאן.'],
+  'tv.add':           ['Add a TV', 'Добавить ТВ', 'הוסף טלוויזיה'],
+  'tv.how':           ['The table appears on the TV and follows the game. A screen becomes a TV with “Use this screen as a TV” on the login page.', 'Стол появится на ТВ и будет следовать за игрой. Экран становится ТВ кнопкой «Использовать этот экран как телевизор» на странице входа.', 'השולחן יופיע בטלוויזיה וילווה את המשחק. מסך נהיה טלוויזיה דרך "השתמש במסך הזה כטלוויזיה" בדף הכניסה.'],
+  'tv.none':          ['No TV is on now.', 'Сейчас нет включённых ТВ.', 'אין כרגע טלוויזיה פעילה.'],
+  'tv.show':          ['Show', 'Показать', 'הצג'],
+  'tv.shown':         ['Showing · stop', 'Показывает · убрать', 'מוצג · הסר'],
   'home.tv':          ['Use this screen as a TV', 'Использовать этот экран как телевизор', 'השתמש במסך הזה כטלוויזיה'],
   'alert.turn':       ['Your turn', 'Ваш ход', 'תורך'],
   'alert.body':       ['It is your turn in MG X.', 'В MG X ваш ход.', 'ב-MG X תורך לשחק.'],

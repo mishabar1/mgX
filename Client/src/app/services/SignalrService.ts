@@ -44,6 +44,7 @@ export class SignalrService {
       // Re-subscribing is not enough: every update sent WHILE we were down is gone for good.
       // SignalR replays nothing. Tell the views to refetch authoritative state.
       this.reconnectedSubject.next();
+      this.connectedSubject.next();
       this.reloadIfNewVersion();
     });
 
@@ -52,6 +53,7 @@ export class SignalrService {
       .then(() => {
         console.log('Connection started');
         this.hubConnection.send('SetConnectionIDUser', userId);
+        this.connectedSubject.next();
         // A view can already be mounted when the socket (re)opens — e.g. startConnection runs
         // again after login while a component is up. Re-assert whatever it asked to watch.
         this.restoreWatches();
@@ -140,6 +142,9 @@ export class SignalrService {
     }).catch(() => { /* the server is still starting: the next reconnect asks again */ });
   }
   readonly reconnected$: Observable<void> = this.reconnectedSubject.asObservable();
+  /** The socket is open: after the first connect and after every reconnect. */
+  private readonly connectedSubject = new Subject<void>();
+  readonly connected$: Observable<void> = this.connectedSubject.asObservable();
 
   /** Re-assert the current watches on a brand new connection (fresh start or reconnect). */
   private restoreWatches() {

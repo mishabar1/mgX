@@ -59,7 +59,8 @@ export class HomeViewComponent {
         this.signalRService.startConnection(res.user.id);
 
         const next = this.route.snapshot.queryParamMap.get('next');
-        this.router.navigateByUrl(next && next.startsWith('/') ? next : '/' + RouteNames.GamesList);
+        if (tv) this.router.navigate([RouteNames.Tv]);   // a TV waits on its own screen for a table
+        else this.router.navigateByUrl(next && next.startsWith('/') ? next : '/' + RouteNames.GamesList);
       },
       error: err => {
         this.error = err?.error?.error || this.i18n.t('home.error');

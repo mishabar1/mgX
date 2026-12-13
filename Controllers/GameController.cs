@@ -1,4 +1,6 @@
 ﻿using MG.Server.BL;
+using MG.Server.Database;
+using MG.Server.Services;
 using MG.Server.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -117,6 +119,22 @@ namespace MG.Server.Controllers
             return Ok(await _gameBL.SetVoice(data));
         }
 
+        // ---- TVs (TV mode): the screens that are a TV now, and whether each shows this table ----
+        [HttpGet("Tvs")]
+        public IActionResult Tvs(string gameId)
+            => Ok(NotificationHub.OnlineTvs().Select(t => new { id = t.userId, t.name, showing = NotificationHub.TvShowing.GetValueOrDefault(t.userId) == gameId }));
+
+        /// <summary>The host shows this table on a TV, or takes it off (only if the TV shows this table). The TV is told at once.</summary>
+        [HttpPost("ShowOnTv")]
+        public async Task<IActionResult> ShowOnTv(ShowOnTvData data)
+        {
+            if (!data.show && NotificationHub.TvShowing.GetValueOrDefault(data.tvId) != data.gameId) return Ok();
+            if (data.show) NotificationHub.TvShowing[data.tvId] = data.gameId;
+            else NotificationHub.TvShowing.TryRemove(data.tvId, out _);
+            await DataRepository.Singleton.Hub.Clients.Group(data.tvId).SendAsync("TvShow", data.show ? data.gameId : null);
+            return Ok();
+        }
+
         // Toggle the per-game "show player heads" setting (stored on the game, broadcast to all).
         [HttpPost("SetShowHeads")]
         public async Task<IActionResult> SetShowHeads(SetShowHeadsData data)
@@ -168,6 +186,12 @@ namespace MG.Server.Controllers
     public class StartGameData
     {
         public string gameId { get; set; }
+    }
+    public class ShowOnTvData
+    {
+        public string gameId { get; set; }
+        public string tvId { get; set; }     // the TV's user id
+        public bool show { get; set; }       // true: show this table on it; false: take it off
     }
     public class SetVoiceData
     {

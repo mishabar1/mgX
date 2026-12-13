@@ -13,6 +13,7 @@ import {ThumbService} from '../../bl/thumb.service';
 import {GAMES_BASE} from '../../bl/mg.three';
 import {I18nService} from '../../bl/i18n.service';
 import {botLook} from '../../bl/look';
+import {TvService} from '../../bl/tv.service';
 
 @Component({
     selector: 'app-game-setup',
@@ -92,6 +93,7 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
 
   // ---- how the waiting room reads ----
   inviting = false;   // the invite sheet is open
+  tvs = false;        // the sheet that shows this table on a TV is open
   botLook = botLook;
   get title(): string { return this.gameData?.name || ''; }
   get missing(): number { return Math.max(0, this.minPlayers - this.occupiedSeats); }
@@ -136,6 +138,7 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
               private activatedRoute: ActivatedRoute,
               private generalService: GeneralService,
               private thumb: ThumbService,
+              private tv: TvService,
               private dalService: DALService) {
 
   }
@@ -179,7 +182,7 @@ export class GameSetupComponent implements  OnInit, OnDestroy, AfterViewInit, On
 
         // The game just started while I'm still on the setup page → open it for me,
         // exactly as if I'd clicked Open (only for seated players, not spectators).
-        if (nowStarted && !wasStarted && this.isSeatedPlayer(data)) {
+        if (nowStarted && !wasStarted && (this.isSeatedPlayer(data) || this.tv.on)) {   // a TV follows its table into the game
           this.router.navigate([RouteNames.GamePlay, this.gameId]);
         }
       });

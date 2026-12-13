@@ -8,6 +8,7 @@ import {GameSetupComponent} from './view/game-setup/game-setup.component';
 import {EditorComponent} from './view/editor/editor.component';
 import {Game2dComponent} from './view/game-2d/game-2d.component';
 import {GameStageComponent} from './view/game-stage/game-stage.component';
+import {TvComponent} from './view/tv/tv.component';
 
 export enum RouteNames {
   Home = 'home',
@@ -16,6 +17,7 @@ export enum RouteNames {
   GamePlay = 'game-play',
   Game2d = 'game-2d',
   GameStage = 'game-stage',
+  Tv = 'tv',
   Editor = 'editor',
 
 }
@@ -58,6 +60,11 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
 
+  {
+    path: RouteNames.Tv,
+    component: TvComponent,
+    canActivate: [AuthGuard]
+  },
   { path: '**', redirectTo: `/${RouteNames.Home}` }
 
 

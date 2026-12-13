@@ -7,6 +7,9 @@ import {environment} from '../../environments/environment';
 import {UserData} from '../entities/user.data';
 
 // One creatable game of the server's catalog (BaseGameFlow.GameCatalog). about: one line in en, ru, he.
+/** A screen that is a TV now (TV mode), and whether it shows the table asked about. */
+export interface TvInfo { id: string; name: string; showing: boolean; }
+
 export interface GameType {
   type: string; label: string; icon: string; image: string; mode: string; players: string; about: string[];
 }
@@ -93,6 +96,14 @@ export class DALService{
   }
 
   // Toggle the game's voice-chat settings (enabled at all, and whether spectators may join).
+  // TV mode: the TVs that are on, and showing a table on one (or taking it off).
+  tvs(gameId: string): Observable<TvInfo[]> {
+    return this.http.get<TvInfo[]>(this.baseGameUrl + `/Tvs?gameId=${gameId}`);
+  }
+  showOnTv(gameId: string, tvId: string, show: boolean): Observable<any> {
+    return this.http.post<any>(this.baseGameUrl + `/ShowOnTv`, {gameId, tvId, show});
+  }
+
   setVoice(gameId: string, enabled: boolean, spectators: boolean): Observable<any> {
     return this.http.post<any>(this.baseGameUrl + `/SetVoice`, {gameId, enabled, spectators});
   }
