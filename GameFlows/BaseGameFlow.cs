@@ -3,6 +3,7 @@ using MG.Server.Controllers;
 using MG.Server.Database;
 using MG.Server.Entities;
 using System.Linq;
+using System.Text.Json;
 using System.Reflection;
 using static MG.Server.GameFlows.TikTakToeGameFlow;
 
@@ -37,7 +38,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -60,7 +61,7 @@ namespace MG.Server.GameFlows
         public virtual bool SetOption(string? userId, string name, string value) => false;
 
         /// <summary>One text in the viewer's language.</summary>
-        protected static string T(string lang, string en, string ru, string he)
+        protected internal static string T(string lang, string en, string ru, string he)
             => lang == "ru" ? ru : lang == "he" ? he : en;
 
         /// <summary>The result line of a finished game, for the games list.</summary>
@@ -765,6 +766,20 @@ namespace MG.Server.GameFlows
         /// read here, under the lock. Its result is handed to PlayAI. Null: move at once.
         /// </summary>
         protected virtual Func<Task<object?>>? PrepareAI(PlayerData player) => null;
+
+        /// <summary>The shape of an answer asked of the model: one short reason ("why") and the decision itself.</summary>
+        protected static object Schema(string field, object type) => new
+        {
+            type = "object",
+            properties = new Dictionary<string, object> { { "why", new { type = "string" } }, { field, type } },
+            required = new[] { "why", field },
+            additionalProperties = false,
+        };
+
+        /// <summary>One word of the model's answer. Anything unusable is null, and the game's own rules decide.</summary>
+        protected static string? Word(JsonElement? answer, string field)
+            => answer is JsonElement a && a.ValueKind == JsonValueKind.Object
+               && a.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
         /// <summary>
         /// Make one AI move with what PrepareAI's function returned. The game may have moved on

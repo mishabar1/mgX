@@ -41,7 +41,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | redaction (Resistance) | own role visible, other seats' roles absent; the viewer gets a 2D screen and no seat carries a panel |
 | redaction (REST) | same over `GetGameByID`, as the player / as an outsider / anonymous |
 | games list | no item tree, no assets, no secrets in `GetGamesList` |
-| redaction (ONW) | card attributes absent from **everyone**, own seat included |
+| redaction (ONW) | card attributes absent from **everyone**, own seat included; the viewer gets a 2D screen |
 | reconnect | a fresh connection re-watches and receives updates again |
 | gameplay | tic-tac-toe vs AI reaches ENDED; Resistance advances reveal -> team |
 | presence | a pose is relayed to the other watchers of that game; not back to the sender, not to anyone else |
@@ -53,6 +53,7 @@ Exit code 0 = all green. The suite deletes the games it created; it leaves three
 | Avalon, the other characters | four games at once, up to ten players: the Lunatic's and the Evil Lancelot's forced Fail, the Brute's limit, the Revealer shown after the second failed quest, what the Cleric is shown, the loyalty card the Troublemaker, the Trickster and an ordinary player pass to the Lady of the Lake, the Assassin's guess at the Untrustworthy Servant (right and wrong) and who strikes after it, the Lancelots' allegiance cards in both variants and who wins after a switch, too many Good characters block the start |
 | Avalon, the modules that change the quest | five more games: a Magic card turns the outcome around and two cancel out; the Evil Sorcerer cannot fail and nobody is shown him; Excalibur must go to a member who is not the leader, switches one other card and shows its holder the card that was played; the Trapper's leader sets a card aside and alone sees it; both moves are on the public record; Rogue cards count as ordinary ones and are seen, the Watch token blocks them, a Rogue with his card on the deciding quest and an earlier one wins alone (both sides); a Messenger has two messages, three Good ones take a Fail off the fifth quest; the Assassin naming both Good Messengers |
 | Avalon, the Plot cards | ten players, all fifteen cards in five quests: who may hand a card over and to whom; a kept card lies open; the three loyalty checks (the leader's, a neighbour's, the receiver's own); a card changing hands; Charge! (first, openly, and it stands); Lead to Victory before the new leader moves, one per vote; The King Returns on an approved team; We Found You! showing a quest card to all; Ambush showing one to its holder |
+| One Night Werewolf | six people play game after game in one room until every card of the six-player deck has been dealt to a player: nobody is sent a card, their own included; each screen holds the dealt card behind a lock; what each card is offered at night and what it cannot do; the Troublemaker's two marks; one decision each; the swaps in wake order; what the Seer, the Robber, the Drunk, the Insomniac and the Werewolves were shown; a vote can be changed, is not sent to others and cannot be for oneself; who dies and who wins; the end screen; a new game in the same room starts clean; Russian and Hebrew |
 | assets | every game type is started; every asset path in its state, and its cover image, is served |
 
 ## Persistence test
@@ -87,4 +88,6 @@ its character knows and nothing more, and the Assassin and the holder of the Lad
 model too; a second game of seven bots checks what the Lunatic, the Cleric, the Untrustworthy Servant,
 Merlin and a Lancelot are told; a third, with Sorcerers, Messengers, Excalibur and the Trapper, checks
 that the model is offered the cards of those characters and asked the two questions of those modules;
-a fourth plays with the Plot cards. It spends nothing.
+a fourth plays with the Plot cards. Then five bots play One Night Werewolf: the model is asked what a card
+does at night (only a card that has a choice) and for the vote, is told its own card and what that card showed
+it, and what it answers is what happens. It spends nothing.

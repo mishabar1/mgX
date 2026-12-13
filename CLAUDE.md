@@ -81,7 +81,9 @@ repository; on the Droplet in `/opt/mgx/.env`); without it the model is off. The
 setting `Llm:Model`. Every call is logged with its time, tokens and cost. The Resistance is the
 reference: a bot is told its own role and the public record, and answers with its team, vote or card.
 In Avalon a bot is told exactly what its character knows (`RoleBrief`), and the Assassin and the holder
-of the Lady of the Lake ask the model whom to choose.
+of the Lady of the Lake ask the model whom to choose. In One Night Werewolf a bot is asked what its card
+does at night (when the card has a choice) and whom it votes for; it is told the cards of the game, its own
+card and what that card showed it, and hears nothing of the day's talk.
 
 ### Adding a new game = server only
 1. `GameData.cs`: add a `GameTypeEnum` const.
@@ -91,6 +93,10 @@ of the Lady of the Lake ask the model whom to choose.
 4. New `GameFlows/<Name>GameFlow.cs : BaseGameFlow`. 3D: build the scene + `RefreshScreens()` panel +
    any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`). 2D: `Screen2D()` and,
    for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
+   The screens of the 2D table games are built on `GameFlows/TableUi.cs` (the node builders, a player's
+   tile, the ring of players, the waiting room, the locked side of a secret, the sheets over the screen)
+   and share the stylesheet `resistance/ui.css`, which a game's own stylesheet imports and recolours:
+   The Resistance, Avalon, One Night Werewolf.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
@@ -164,6 +170,8 @@ Players download every asset a game uses - on a phone too - so game art ships in
 A game that keeps secrets sets `HasHiddenInfo`. Each viewer then gets a copy of the game with
 `RedactFor` applied to it — on the SignalR push and on the REST fetch alike
 (`DataRepository.ViewFor`) — so another seat's role or cards are not on the wire at all.
-What a player was told in secret stays one tap away for the whole game: in The Resistance and Avalon the
-top line has a "my role" button that opens it again (`RoleFacts`, built for that viewer only). It opens
+What a player was told in secret stays one tap away for the whole game: in The Resistance, Avalon and
+One Night Werewolf the top line has a "my role" button that opens it again (`RoleFacts`, built for that viewer only). It opens
 locked, like at the start: first the warning that nobody else should see the screen, then the role.
+In One Night Werewolf nobody is sent a card at all, their own included (a card may have been swapped in
+the night): the screen shows a player the card they were dealt and what the night showed them.

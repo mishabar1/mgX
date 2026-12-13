@@ -37,6 +37,7 @@ const model = http.createServer((req, res) => {
       // 'spread' is 'approve' with teams that move round the table, so that every seat goes on a quest
       const yes = mode === 'approve' || mode === 'spread', from = mode === 'spread' ? 3 * teams++ : 0;
       content = JSON.stringify(size ? { why: 'test', team: Array.from({ length: size }, (_, i) => 'ABCDEFG'[(from + i) % (mode === 'spread' ? 7 : 5)]) }
+        : body.response_format?.json_schema?.schema?.properties?.action ? { why: 'test', action: body.response_format.json_schema.schema.properties.action.enum[0] }
         : user.includes('"target"') ? { why: 'test', target: 'B' }
         : user.includes('Vote on it') ? { why: 'test', vote: yes ? 'approve' : 'reject' } : { why: 'test', card: yes ? 'success' : 'sabotage' });
     }
@@ -187,6 +188,30 @@ async function main() {
   ok('the bots hand the cards out, deal with them and play the game to its end', v.gameStatus === 'ENDED', `status ${v.gameStatus}, phase ${v.attributes.phase}, results ${v.attributes.results}`);
   ok('a leader is asked whom to give a drawn card to, and told what the card does', asked.some(a => a.user.includes('drew this plot card: "') && a.user.includes('Name that player.')));
   ok('who holds which card is in every later question', asked.some(a => a.user.includes('Plot cards held: ')));
+  await game.end();
+
+  // One Night Werewolf: the model is asked what a card does at night (only a card with a choice) and for the vote.
+  // The stand-in takes the first thing it is offered at night, and votes for B.
+  console.log('\n== One Night Werewolf, five bots: the model chooses what a card does at night, and the vote ==');
+  mode = 'approve'; asked.length = 0;
+  game = await botGame(me, 'ONE_NIGHT_WEREWOLF');
+  v = await until(game, x => x.gameStatus === 'ENDED', 60);
+  const w = v.attributes, ws = (w.order || '').split(',');
+  const dealtW = s => w['orig:' + s], loneW = ws.filter(s => dealtW(s) === 'werewolf').length === 1;
+  const nightQ = asked.filter(a => a.user.includes('It is the night')), voteQ = asked.filter(a => a.user.includes('Name the player you vote to kill'));
+  const choosers = ws.filter(s => ['seer', 'robber', 'troublemaker'].includes(dealtW(s)) || (dealtW(s) === 'werewolf' && loneW));
+  ok('the game is played to its end', v.gameStatus === 'ENDED' && w.phase === 'over', `status ${v.gameStatus}, phase ${w.phase}`);
+  ok('the rules the model is given are this game\'s', asked.length > 0 && asked.every(a => a.system.includes('One Night Ultimate Werewolf')));
+  ok('every bot is asked for its vote; only a card with a choice is asked about the night', voteQ.length === 5 && nightQ.length === choosers.length, `votes ${voteQ.length}, night ${nightQ.length} of ${choosers.length}`);
+  ok('each bot is told the card it was dealt',
+     asked.every(a => { const m = a.user.match(/You are ([A-E])\. The card you were dealt: (\w+)\./); return !!m && dealtW(ws['ABCDE'.indexOf(m[1])]) === m[2].toLowerCase(); }));
+  ok('and the cards of the game, but nobody else\'s card', asked.every(a => a.user.includes('2 x Werewolf') && (a.user.match(/The card you were dealt/g) || []).length === 1));
+  const rest = s => ws.filter(x => x !== s);
+  const chosen = s => ({ seer: 'seerp:' + rest(s)[0], robber: 'rob:' + rest(s)[0], troublemaker: `tm:${rest(s)[0]},${rest(s)[1]}` })[dealtW(s)] || (dealtW(s) === 'werewolf' && loneW ? 'peek:c1' : 'sleep');
+  ok('what the model chose at night is what the card did', ws.every(s => w['nact:' + s] === chosen(s)), ws.map(s => `${dealtW(s)}: ${w['nact:' + s]}`).join(', '));
+  ok('the player the model named is the one each bot voted for, and that player died',
+     rest(ws[1]).every(s => w['vote:' + s] === ws[1]) && (w.deaths || '').split(',').includes(ws[1]), ws.map(s => w['vote:' + s]).join());
+  ok('by the vote a bot is told what its card showed it at night', choosers.length === 0 || voteQ.some(a => /You looked at|You swapped/.test(a.user)));
   await game.end();
 }
 

@@ -220,14 +220,14 @@ async function main() {
   const gW = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'ONE_NIGHT_WEREWOLF' }, alice.token)).json;
   await A.c.invoke('WatchGame', gW.id);
   clear(A);
-  const seatW = await seatAndStart(gW.id, alice, 2);
+  await seatAndStart(gW.id, alice, 2);
   await sleep(900);
   const wPush = A.inbox.gameUpdated.filter(g => g.id === gW.id).pop();
   ok('the watching player receives an ONW payload', !!wPush);
   if (wPush) {
     ok('no card attribute reaches anyone, own seat included', origKeys(wPush).length === 0, `card keys: ${JSON.stringify(origKeys(wPush))}`);
-    ok('only the viewer\'s own panel is sent', seatsWithScreen(wPush).every(id => id === seatW.seatId),
-       `seats with a screen: ${JSON.stringify(seatsWithScreen(wPush))}`);
+    ok('a 2D game: the viewer gets a screen, and no seat carries a panel',
+       wPush.mode === '2D' && (wPush.screen || []).length > 0 && seatsWithScreen(wPush).length === 0, 'mode ' + wPush.mode);
   }
   const wAnon = (await api(`/api/Game/GetGameByID?GameId=${gW.id}`)).json;
   ok('ONW cards are absent on the REST path too', origKeys(wAnon).length === 0, `card keys: ${JSON.stringify(origKeys(wAnon))}`);
@@ -1278,6 +1278,179 @@ async function main() {
     await r.end();
   }
   await gameP();
+
+  // ------------------------------------------------------- One Night Werewolf
+  // A 2D game in which nobody is sent a card, their own included: a player's card is on their
+  // screen only. Six people play night, day and vote by pressing what their screens offer, again
+  // and again in the same room, until every card of a six-player game has been dealt to someone.
+  section('One Night Werewolf: the night in wake order, the day, the vote, the ending');
+  {
+    const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'ONE_NIGHT_WEREWOLF' }, alice)).json;
+    const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
+    const six = ten.slice(0, 6).map(u => ({ ...u })), jon = ten[9];
+    const lobby = await view(alice), seats = lobby.players.map(p => p.id);
+    ok('the catalog has it as a 2D game, and whoever opens the room is seated in it',
+       typeList.find(t => t.type === 'ONE_NIGHT_WEREWOLF')?.mode === '2D' && lobby.players[0].user?.id === alice.user.id);
+    await post('JoinGame', { gameId: g.id, playerId: seats[1], user: six[1].user, type: 'HUMAN' }, six[1]);
+    ok('two players are not enough to start', !actions(await view(alice)).includes('@start'));
+    for (let i = 2; i < 6; i++) await post('JoinGame', { gameId: g.id, playerId: seats[i], user: six[i].user, type: 'HUMAN' }, six[i]);
+    const full = await view(alice);
+    ok('with six, the waiting room shows the cards of a six-player game and offers the start',
+       actions(full).includes('@start') && under(full, 'ww-role-n').join() === 'Werewolf ×2,Seer,Robber,Troublemaker,Drunk,Insomniac,Villager ×2', under(full, 'ww-role-n').join());
+
+    const act = (u, actionId, args = {}) => u.hub.invoke('ExecuteAction', { gameId: g.id, playerId: u.seat, actionId, args, itemId: '', dragTargetItemId: null, point: null });
+    const buttons = (v, action) => { const out = []; const w = n => { if (!n) return; if (n.action === action) out.push(n.args || {}); (n.children || []).forEach(w); }; (v.screen || []).forEach(w); return out; };
+    const cardKeys = v => Object.keys(v.attributes).filter(k => k.startsWith('orig:') || k.startsWith('cur:'));
+    const DECK6 = ['drunk', 'insomniac', 'robber', 'seer', 'troublemaker', 'villager', 'villager', 'werewolf', 'werewolf'].join();
+    const CENTERS = ['c1', 'c2', 'c3'];
+    // every check is made in every round it applies to; it passes if it was made at least once and never failed
+    const checks = new Map();
+    const chk = (name, cond, detail = '') => { const c = checks.get(name) || { ran: 0, bad: [] }; checks.set(name, c); c.ran++; if (!cond) c.bad.push(detail); };
+    const WANT = ['seer', 'robber', 'troublemaker', 'drunk', 'insomniac', 'villager', 'pack', 'lone'];
+    const met = new Set();
+    let rounds = 0;
+
+    for (; rounds < 14 && !WANT.every(x => met.has(x)); rounds++) {
+      if (rounds > 0) await post('SetupGame', { gameId: g.id, userId: alice.user.id }, alice);   // "New game": what the end screen's button does
+      await post('StartGame', { gameId: g.id }, alice);
+      await sleep(300);
+
+      // dusk: each player's screen holds their card behind a lock, and nothing else tells it
+      const dealt = {}, first = {};
+      for (const u of six) {
+        const v = first[u.name] = await view(u);
+        u.seat = v.players.find(p => p.user?.id === u.user.id).id;
+        dealt[u.seat] = (under(v, 'rs-big')[0] || '').toLowerCase();
+      }
+      chk('a new game in the same room starts clean', first.E2E_Alice.attributes.phase === 'reveal' && !first.E2E_Alice.attributes.over && !first.E2E_Alice.attributes.deaths, JSON.stringify(first.E2E_Alice.attributes).slice(0, 200));
+      chk('nobody is sent a card, their own included', six.every(u => cardKeys(first[u.name]).length === 0));
+      chk('each player\'s screen holds a card behind a lock', six.every(u => actions(first[u.name]).includes('Ready') && DECK6.includes(dealt[u.seat]) && dealt[u.seat] !== ''), JSON.stringify(dealt));
+      const seenByJon = await view(jon);
+      chk('a spectator\'s screen holds no card', !actions(seenByJon).includes('Ready') && under(seenByJon, 'rs-role').length === 0 && cardKeys(seenByJon).length === 0);
+      for (const u of six) await act(u, 'Ready');
+      chk('when all have looked at their cards, night falls', (await view(alice)).attributes.phase === 'night');
+
+      // the night: what each card is offered
+      const by = r => six.filter(u => dealt[u.seat] === r);
+      const wolves = by('werewolf');
+      const night = {};
+      for (const u of six) night[u.name] = await view(u);
+      const offered = u => buttons(night[u.name], 'Night').map(x => x.act);
+      const others = u => six.filter(x => x !== u).map(x => x.seat);
+      for (const r of ['seer', 'robber', 'troublemaker', 'drunk', 'insomniac', 'villager']) if (by(r).length) met.add(r);
+      if (wolves.length === 2) met.add('pack');
+      if (wolves.length === 1) met.add('lone');
+
+      for (const u of by('villager').concat(by('insomniac'))) chk('a Villager and the Insomniac can only go to sleep', offered(u).join() === 'sleep', offered(u).join());
+      for (const u of by('seer')) chk('the Seer is offered every other player, the three pairs of centre cards, and nothing',
+        offered(u).join() === [...others(u).map(s => 'seerp:' + s), 'seerc:c1,c2', 'seerc:c1,c3', 'seerc:c2,c3', 'sleep'].join(), offered(u).join());
+      for (const u of by('robber')) chk('the Robber is offered every other player, and nobody', offered(u).join() === [...others(u).map(s => 'rob:' + s), 'sleep'].join(), offered(u).join());
+      for (const u of by('drunk')) chk('the Drunk is offered the three centre cards and no way out', offered(u).join() === 'drunk:c1,drunk:c2,drunk:c3', offered(u).join());
+      if (wolves.length === 2) for (const u of wolves) chk('two Werewolves are shown each other, and can only go to sleep',
+        offered(u).join() === 'sleep' && under(night[u.name], 'ww-info').join().includes(wolves.find(x => x !== u).name), under(night[u.name], 'ww-info').join());
+      if (wolves.length === 1) chk('a lone Werewolf is offered one look at the centre', offered(wolves[0]).join() === 'peek:c1,peek:c2,peek:c3,sleep', offered(wolves[0]).join());
+
+      // an action that is not one's card's does nothing
+      for (const u of by('villager').slice(0, 1)) {
+        await act(u, 'Night', { act: 'rob:' + others(u)[0] });
+        await act(u, 'Night', { act: 'seerp:' + others(u)[0] });
+        await act(u, 'Night', { act: 'peek:c1' });
+        chk('a card cannot do what another card does', buttons(await view(u), 'Night').length === 1 && !(await view(u)).attributes['nact:' + u.seat]);
+      }
+      for (const u of by('drunk')) { await act(u, 'Night', { act: 'sleep' }); chk('the Drunk cannot sleep through the night', !(await view(u)).attributes['nact:' + u.seat]); }
+
+      // everybody decides; the Troublemaker marks two players first
+      const did = {};
+      for (const u of six) {
+        const r = dealt[u.seat];
+        if (r === 'troublemaker') {
+          const picks = buttons(night[u.name], 'Pick').map(x => x.seat);
+          chk('the Troublemaker may mark every other player, and cannot swap before two are marked', picks.join() === others(u).join() && offered(u).join() === 'sleep', picks.join() + ' / ' + offered(u).join());
+          await act(u, 'Pick', { seat: picks[0] });
+          await act(u, 'Pick', { seat: picks[1] });
+          await act(u, 'Pick', { seat: picks[2] });                     // a third: ignored
+          await act(u, 'Pick', { seat: picks[1] });                     // unmark the second
+          await act(u, 'Pick', { seat: picks[3] });
+          const marked = await view(u);
+          did[u.seat] = 'tm:' + picks[0] + ',' + picks[3];
+          chk('with two marked, the swap of exactly those two is offered, and only she is sent her marks',
+              buttons(marked, 'Night').map(x => x.act).join() === did[u.seat] + ',sleep' && marked.attributes['npick:' + u.seat] === picks[0] + ',' + picks[3]
+              && !Object.keys((await view(six.find(x => x !== u))).attributes).some(k => k.startsWith('npick:')), buttons(marked, 'Night').map(x => x.act).join());
+        }
+        else if (r === 'seer') did[u.seat] = rounds % 2 ? 'seerc:c1,c3' : offered(u)[0];
+        else if (r === 'robber' || r === 'drunk') did[u.seat] = offered(u)[0];
+        else if (r === 'werewolf' && wolves.length === 1) did[u.seat] = 'peek:c2';
+        else did[u.seat] = 'sleep';
+        if (u === six[5]) chk('the night lasts until the last player has decided', (await view(alice)).attributes.phase === 'night');
+        await act(u, 'Night', { act: did[u.seat] });
+        await act(u, 'Night', { act: 'sleep' });                          // a second decision: ignored
+      }
+      const day = {};
+      for (const u of six) day[u.name] = await view(u);
+      chk('when everyone has decided, the day begins', day.E2E_Alice.attributes.phase === 'day');
+      chk('each player is sent what they did and saw at night, and nobody else\'s; still no cards',
+          six.every(u => ['nact:', 'ninfo:'].every(p => keysOf(day[u.name], p).every(k => k === p + u.seat)) && day[u.name].attributes['nact:' + u.seat] === did[u.seat] && cardKeys(day[u.name]).length === 0));
+      chk('what a player saw is one tap away, behind the lock again', six.every(u => under(day[u.name], 'rs-mine').length > 0 && under(day[u.name], 'rs-locked').length > 0));
+      if (rounds === 0) {
+        await api('/api/User/SetLang', 'POST', { lang: 'ru' }, jon.token);
+        const ru = texts(await view(jon));
+        await api('/api/User/SetLang', 'POST', { lang: 'he' }, jon.token);
+        const he = texts(await view(jon));
+        await api('/api/User/SetLang', 'POST', { lang: 'en' }, jon.token);
+        ok('the same day in Russian and in Hebrew', ru.includes('Найдите оборотня') && he.includes('מצאו את איש הזאב') && !ru.includes('Find the Werewolf'));
+      }
+
+      // the day ends when everyone is ready; the vote can be changed until the last one is in
+      for (const u of six.slice(0, 5)) await act(u, 'DayReady');
+      chk('the vote waits for the last player to be ready', (await view(alice)).attributes.phase === 'day');
+      await act(six[5], 'DayReady');
+      chk('then it opens', (await view(alice)).attributes.phase === 'vote');
+      const target = six[1], other = six[0];
+      await act(six[0], 'Vote', { seat: six[0].seat });                    // oneself: refused
+      await act(six[0], 'Vote', { seat: six[2].seat });
+      await act(six[0], 'Vote', { seat: target.seat });                    // changed
+      const mid = await view(six[2]);
+      chk('nobody is sent another player\'s vote while the table votes', keysOf(mid, 'vote:').length === 0 && (await view(six[0])).attributes['vote:' + six[0].seat] === target.seat);
+      await act(target, 'Vote', { seat: other.seat });
+      for (const u of six.slice(2)) await act(u, 'Vote', { seat: target.seat });
+      const end = await view(jon), a = end.attributes;
+
+      // the end: everything is turned over, for everyone
+      chk('with the last vote the game is over, and every card is public', end.gameStatus === 'ENDED' && a.phase === 'over' && cardKeys(end).length === 18, end.gameStatus + ' ' + cardKeys(end).length);
+      chk('the screens told every player the card they were really dealt', six.every(u => a['orig:' + u.seat] === dealt[u.seat]));
+      chk('the cards dealt are the six-player deck', [...six.map(u => u.seat), ...CENTERS].map(p => a['orig:' + p]).sort().join() === DECK6);
+      const cur = {};
+      for (const p of [...six.map(u => u.seat), ...CENTERS]) cur[p] = a['orig:' + p];
+      const swap = (x, y) => { [cur[x], cur[y]] = [cur[y], cur[x]]; };
+      const doneBy = r => { const u = by(r)[0]; return u ? did[u.seat] : ''; };
+      if (doneBy('robber')) swap(by('robber')[0].seat, doneBy('robber').slice(4));
+      if (doneBy('troublemaker')) swap(...doneBy('troublemaker').slice(3).split(','));
+      if (doneBy('drunk')) swap(by('drunk')[0].seat, doneBy('drunk').slice(6));
+      chk('the swaps were made in wake order: the Robber, then the Troublemaker, then the Drunk',
+          Object.keys(cur).every(p => a['cur:' + p] === cur[p]), JSON.stringify(cur) + ' vs ' + Object.keys(cur).map(p => a['cur:' + p]).join());
+      const info = u => (a['ninfo:' + u.seat] || '').split('\n');
+      for (const u of by('seer')) chk('the Seer was shown the cards as they lay before any swap',
+        did[u.seat].startsWith('seerp:') ? info(u).join() === `seerp|${did[u.seat].slice(6)}|${a['orig:' + did[u.seat].slice(6)]}`
+                                         : info(u).join() === `peek|c1|${a['orig:c1']},peek|c3|${a['orig:c3']}`, info(u).join());
+      for (const u of by('robber')) chk('the Robber was shown the card he took', info(u).join() === `rob|${did[u.seat].slice(4)}|${a['orig:' + did[u.seat].slice(4)]}`, info(u).join());
+      for (const u of by('insomniac')) chk('the Insomniac was shown her card as it lay at dawn', info(u).join() === 'dawn|' + a['cur:' + u.seat], info(u).join());
+      for (const u of by('drunk')) chk('the Drunk was not shown the card he took', info(u).join() === 'drunk|c1', info(u).join());
+      if (wolves.length === 1) chk('the lone Werewolf was shown the centre card he chose', info(wolves[0]).join() === `pack|,peek|c2|${a['orig:c2']}`, info(wolves[0]).join());
+      if (wolves.length === 2) chk('each of two Werewolves was told the other', wolves.every(u => info(u).join() === 'pack|' + wolves.find(x => x !== u).seat));
+
+      const wolvesNow = six.filter(u => cur[u.seat] === 'werewolf').map(u => u.seat);
+      const winners = cur[target.seat] === 'werewolf' ? six.filter(u => cur[u.seat] !== 'werewolf').map(u => u.seat) : wolvesNow;
+      const head = cur[target.seat] === 'werewolf' ? 'The Village wins' : wolvesNow.length ? 'The Werewolves win' : 'Nobody wins';
+      chk('the player with five votes dies, and only that player', a.deaths === target.seat, a.deaths);
+      chk('the winners are those the rules name: the Village if a Werewolf died, the Werewolves if none did, nobody if there was none',
+          a.winnerIds === six.map(u => u.seat).filter(s => winners.includes(s)).join(), `${a.winnerIds} / expected ${winners.join()} / ${head}`);
+      chk('and the end screen says so, with every vote', texts(end).includes(head) && texts(end).includes('voted for ' + target.name) && texts(end).includes('voted for ' + other.name), head);
+    }
+    ok(`in ${rounds} games every card of the six-player deck was dealt to a player, with two Werewolves and with one`, WANT.every(x => met.has(x)), [...met].join());
+    for (const [name, c] of checks) ok(name, c.ran > 0 && c.bad.length === 0, `failed ${c.bad.length} of ${c.ran}: ${c.bad[0] || ''}`);
+    await post('DeleteGame', { gameId: g.id }, alice);
+  }
 
   for (const u of more) await u.hub.stop().catch(() => {});
 

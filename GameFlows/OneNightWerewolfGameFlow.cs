@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Text;
+using System.Text.Json;
 using MG.Server.Controllers;
+using MG.Server.Database;
 using MG.Server.Entities;
+using MG.Server.Services;
 
 namespace MG.Server.GameFlows
 {
@@ -21,30 +26,25 @@ namespace MG.Server.GameFlows
     // Without the Doppelgänger this is exactly equivalent to the physical game: every
     // information-gaining role (Werewolf/Minion/Mason/Seer/Robber) sees PRE-swap state, and the only
     // post-swap looker (Insomniac) is shown her card after resolution. The Doppelgänger is therefore
-    // not in the deck (its mid-night role copy breaks the equivalence).
+    // not in the deck (its mid-night role copy breaks the equivalence). There is no narrator: nobody
+    // has to close their eyes, because every player looks at their own screen.
     //
-    // All state lives in GameData.Attributes; the scene + per-seat panels are rebuilt every action
-    // (Resistance-style). Card positions are keyed by player id, plus "c1"/"c2"/"c3" for the center:
-    // "orig:<pos>" = the dealt card (drives who acts at night), "cur:<pos>" = the card now there
-    // (drives teams/win conditions after the swaps).
-    //
-    // SECRECY (pragmatic, same product decision as Resistance): roles are in Attributes, which is
-    // broadcast to every client; the panel only SHOWS a player their own information. True per-player
-    // redaction would plug in at DataRepository.HubGameUpdated.
+    // A 2D game: there is no scene. All state lives in GameData.Attributes, and each viewer's whole
+    // screen is built for them, in their language, by Screen2D. Card positions are keyed by player
+    // id, plus "c1"/"c2"/"c3" for the center: "orig:<pos>" = the dealt card (drives who acts at
+    // night), "cur:<pos>" = the card now there (drives teams/win conditions after the swaps).
+    // "ninfo:<seat>" = what that seat was shown, one coded line each (see Ui.Fact / InfoEnglish).
+    // Phases ("phase"): reveal → night → day → vote → over.
     public class OneNightWerewolfGameFlow : BaseGameFlow
     {
-        internal class Assets
-        {
-            internal static AssetData TEXT = new Text3dAssetData("onw");
-        }
-
         private const int MAXSEATS = 10;
         public override int MinPlayers => 3;
+        public override string? Css => "one_night_werewolf/ui.css";
 
-        // ===================== SECRECY (real, not cosmetic) =====================
-        // Same fix as Resistance, but ONW needs a stronger rule: you do not know your OWN card
-        // either (the Robber/Troublemaker/Drunk may have swapped it), so the card attributes are
-        // hidden from everyone — not just from other seats — until the game is over.
+        // ===================== SECRECY =====================
+        // You do not know your OWN card either (the Robber/Troublemaker/Drunk may have swapped it),
+        // so the card attributes are hidden from everyone — not just from other seats — until the
+        // game is over. A viewer's screen says what that seat may know.
         public override bool HasHiddenInfo => true;
 
         /// <summary>Cards nobody may see yet. Keyed by position: a seat id, or "c1"/"c2"/"c3" for the centre.</summary>
@@ -58,8 +58,9 @@ namespace MG.Server.GameFlows
         private static readonly string[] SeatSecrets =
         {
             "nact:",   // this seat's submitted night action
-            "ninfo:",  // the private information the night resolution showed this seat
-            "vote:",   // votes are simultaneous; they reach the public log at resolution
+            "npick:",  // the Troublemaker's two players, while she is still choosing
+            "ninfo:",  // what the night showed this seat
+            "vote:",   // votes are simultaneous; they are opened when the game ends
         };
 
         public override void RedactFor(GameData view, string? userId)
@@ -71,7 +72,6 @@ namespace MG.Server.GameFlows
             var mine = SeatIdsOf(view, userId);
             RedactAllKeys(view, CardSecrets);              // including the viewer's own
             RedactOtherSeatKeys(view, SeatSecrets, mine);
-            RedactOtherScreens(view, mine);
         }
 
         // ============================ roles ============================
@@ -90,8 +90,11 @@ namespace MG.Server.GameFlows
         private static readonly HashSet<string> VILLAGE_TEAM = new()
             { VILLAGER, SEER, ROBBER, TROUBLEMAKER, DRUNK, INSOMNIAC, MASON, HUNTER };
 
-        private static string RoleName(string role) => role.Length == 0 ? "?"
-            : char.ToUpper(role[0]) + role.Substring(1);
+        /// <summary>The order the cards are listed in: the order they wake at night, then those who sleep through it.</summary>
+        private static readonly string[] WakeOrder =
+            { WEREWOLF, MINION, MASON, SEER, ROBBER, TROUBLEMAKER, DRUNK, INSOMNIAC, VILLAGER, HUNTER, TANNER };
+
+        private static readonly string[] Centers = { "c1", "c2", "c3" };
 
         // Deck = players + 3 center cards, growing with the seat count (all box roles except the
         // Doppelgänger — see the header note). Masons only ever enter as a pair.
@@ -114,28 +117,21 @@ namespace MG.Server.GameFlows
         }
 
         private static string Arg(ExecuteActionData d, string key)
-            => d.args != null && d.args.TryGetValue(key, out var v) ? v : (d.Item?.GetStringAttribute(key) ?? "");
+            => d.args != null && d.args.TryGetValue(key, out var v) ? v : "";
 
         // ============================ lifecycle ============================
         protected override Task Create()
         {
-            addAsset(Assets.TEXT);
-            GameData.Observer.Position.Set(0, 16, 16);
-
-            // Ten empty seats around a ring (only occupied ones play; min 3).
-            const int Ra = 9, Rc = 12;
+            // Ten seats; only the occupied ones play (minimum 3).
             for (int i = 0; i < MAXSEATS; i++)
+                new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT };
+
+            // Whoever opens the room is in it.
+            var host = DataRepository.Singleton?.Users.Find(u => u.Id == GameData.CreatorId);
+            if (host != null)
             {
-                double deg = i * (360.0 / MAXSEATS);
-                double t = deg * Math.PI / 180.0;
-                int ax = (int)Math.Round(Ra * Math.Sin(t));
-                int az = (int)Math.Round(-Ra * Math.Cos(t));
-                int cx = (int)Math.Round(Rc * Math.Sin(t));
-                int cz = (int)Math.Round(-Rc * Math.Cos(t));
-                new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                    .AddAttribute("type", "p" + (i + 1))
-                    .SetCameraPosition(cx, 9, cz)
-                    .SetAvatarPosition(ax, 2, az);
+                GameData.Players[0].User = host;
+                GameData.Players[0].Type = PlayerTypeEnum.HUMAN;
             }
             return Task.CompletedTask;
         }
@@ -145,25 +141,15 @@ namespace MG.Server.GameFlows
         protected override Task StartGame()
         {
             var rnd = new Random();
-            var seats = GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT)
-                                        .Select(p => p.Id).ToList();
+            var seats = Occupied();
             int n = seats.Count;
-
-            // Restart hygiene: clear every per-game key (a fresh Start after a finished game).
-            var prefixes = new[] { "orig:", "cur:", "nact:", "ninfo:", "ack:", "ready:", "vote:" };
-            foreach (var k in GameData.Attributes.Keys
-                         .Where(k => prefixes.Any(p => k.StartsWith(p))).ToList())
-                GameData.Attributes.Remove(k);
-            foreach (var k in new[] { "over", "result", "winnerIds", "deaths", "log" })
-                GameData.Attributes.Remove(k);
-
             GameData.Attributes["order"] = string.Join(",", seats);
 
             // Deal: shuffle N+3 cards; one per player, the rest to the center.
             var deck = BuildDeck(n);
             for (int i = deck.Count - 1; i > 0; i--) { int j = rnd.Next(i + 1); (deck[i], deck[j]) = (deck[j], deck[i]); }
 
-            var positions = seats.Concat(new[] { "c1", "c2", "c3" }).ToList();
+            var positions = seats.Concat(Centers).ToList();
             for (int i = 0; i < positions.Count; i++)
             {
                 GameData.Attributes["orig:" + positions[i]] = deck[i];
@@ -177,96 +163,143 @@ namespace MG.Server.GameFlows
             {
                 switch (Orig(id))
                 {
-                    case WEREWOLF:
-                        AddInfo(id, wolves.Count >= 2
-                            ? "Your fellow Werewolf: " + string.Join(", ", wolves.Where(x => x != id).Select(Name))
-                            : "You are the ONLY Werewolf — you may peek at one center card.");
-                        break;
-                    case MINION:
-                        AddInfo(id, wolves.Count > 0
-                            ? "The Werewolves are: " + string.Join(", ", wolves.Select(Name))
-                            : "There are NO Werewolves among the players — make sure someone else dies!");
-                        break;
-                    case MASON:
-                        AddInfo(id, masons.Count >= 2
-                            ? "The other Mason: " + string.Join(", ", masons.Where(x => x != id).Select(Name))
-                            : "You are the only Mason — the other Mason card is in the center.");
-                        break;
+                    case WEREWOLF: AddInfo(id, "pack|" + string.Join(",", wolves.Where(x => x != id))); break;
+                    case MINION:   AddInfo(id, "wolves|" + string.Join(",", wolves)); break;
+                    case MASON:    AddInfo(id, "mason|" + string.Join(",", masons.Where(x => x != id))); break;
                 }
             }
 
             GameData.Attributes["phase"] = "reveal";
-            Render();
             return Task.CompletedTask;
         }
 
         protected override Task EndGame() => Task.CompletedTask;
-        protected override Task<bool> IsEndGame() => Task.FromResult(GameData.Attributes.ContainsKey("over"));
-        protected override void AfterUndo() => Render();
+        protected override Task<bool> IsEndGame() => Task.FromResult(Over);
 
         protected override List<PlayerData> GetGameWinners()
         {
-            var ids = GameData.Attributes.GetValueOrDefault("winnerIds", "");
-            if (string.IsNullOrEmpty(ids)) return new List<PlayerData>();
-            var set = ids.Split(',').ToHashSet();
+            var set = Csv("winnerIds").ToHashSet();
             return GameData.Players.Where(p => set.Contains(p.Id)).ToList();
         }
 
         // ============================ player actions ============================
         [GameAction] public async Task Ready(ExecuteActionData d)    { DoAck(d.Player!.Id); await Task.CompletedTask; }
-        [GameAction] public async Task Night(ExecuteActionData d)    { DoNight(d.Player!.Id, Arg(d, "tm") != "" ? "tm:" + Arg(d, "tm") : Arg(d, "act")); await Task.CompletedTask; }
+        [GameAction] public async Task Night(ExecuteActionData d)    { DoNight(d.Player!.Id, Arg(d, "act")); await Task.CompletedTask; }
+        [GameAction] public async Task Pick(ExecuteActionData d)     { DoPick(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
         [GameAction] public async Task DayReady(ExecuteActionData d) { DoDayReady(d.Player!.Id); await Task.CompletedTask; }
-        [GameAction] public async Task Vote(ExecuteActionData d)     { DoVote(d.Player!.Id, Arg(d, "target")); await Task.CompletedTask; }
-        // Manual re-check for a stuck phase (see TryAdvancePhase) — shown to waiting players.
-        [GameAction] public async Task Poke(ExecuteActionData d)
-        {
-            if (Playing && IsOccupied(d.Player!.Id)) { TryAdvancePhase(); Render(); }
-            await Task.CompletedTask;
-        }
+        [GameAction] public async Task Vote(ExecuteActionData d)     { DoVote(d.Player!.Id, Arg(d, "seat")); await Task.CompletedTask; }
 
         // ============================ AI ============================
+        // A bot decides two things: what it does at night, and whom it votes for. With a language
+        // model switched on (Services/Llm.cs) the model decides, knowing exactly what that seat
+        // knows and nothing more; without one, or when it is late or answers nonsense, the built-in
+        // rules below decide. Bots do not talk, and hear nothing of the day's discussion.
         public override bool IsAITurn(PlayerData player)
         {
-            if (GameData.Attributes.ContainsKey("over")) return false;
             var id = player.Id;
-            if (!IsOccupied(id)) return false;
-            switch (Phase)
+            if (Over || !IsOccupied(id)) return false;
+            return Phase switch
             {
-                case "reveal": return GameData.Attributes.GetValueOrDefault("ack:" + id) != "1";
-                case "night":  return !GameData.Attributes.ContainsKey("nact:" + id);
-                case "day":    return GameData.Attributes.GetValueOrDefault("ready:" + id) != "1";
-                case "vote":   return !GameData.Attributes.ContainsKey("vote:" + id);
-                default:       return false;
-            }
+                "reveal" => Attr("ack:" + id) != "1",
+                "night"  => !HasActed(id),
+                "day"    => Attr("ready:" + id) != "1",
+                "vote"   => Attr("vote:" + id) == "",
+                _        => false,
+            };
         }
 
-        public override async Task<bool> PlayAI(PlayerData player, Random rnd)
+        /// <summary>What a bot thought, and the phase it thought it in. If the game has moved on meanwhile, the thought is dropped.</summary>
+        private sealed record Thought(string phase, JsonElement? answer);
+
+        protected override Func<Task<object?>>? PrepareAI(PlayerData player)
+        {
+            if (!IsAITurn(player) || Phase == "reveal") return null;   // looking at one's card takes no thought
+            var id = player.Id;
+            string phase = Phase;
+
+            // The question, if this is a decision the model makes. A card with nothing to do at
+            // night has no choice to make.
+            string? question = null; object? schema = null;
+            if (Llm.On && phase == "night" && NightOptions(id) is { Count: > 1 } options)
+            {
+                var says = options.Select(o => o.say).ToArray();
+                question = "It is the night. Choose what you do. "
+                         + "Answer as JSON: {\"why\": one short sentence, \"action\": one of " + string.Join(", ", says.Select(x => "\"" + x + "\"")) + "}.";
+                schema = Schema("action", new { type = "string", @enum = says });
+            }
+            else if (Llm.On && phase == "vote")
+            {
+                question = "The night and the day are over, and everyone votes at once. You could not hear the discussion, so decide from what you know. "
+                         + "Name the player you vote to kill. Answer as JSON: {\"why\": one short sentence, \"target\": the letter of that player}.";
+                schema = Schema("target", new { type = "string", @enum = Occupied().Where(x => x != id).Select(Letter).ToArray() });
+            }
+            string brief = question == null ? "" : Brief(id) + "\n\n" + question;
+            int pause = Random.Shared.Next(900, 2600);   // nobody at a table answers in no time
+
+            return async () =>
+            {
+                var clock = Stopwatch.StartNew();
+                JsonElement? answer = question == null ? null : await Llm.Ask("werewolf." + phase, AiRules, brief, schema!);
+                if (clock.ElapsedMilliseconds < pause) await Task.Delay(pause - (int)clock.ElapsedMilliseconds);
+                return new Thought(phase, answer);
+            };
+        }
+
+        protected override async Task<bool> PlayAI(PlayerData player, Random rnd, object? thought)
         {
             await Task.CompletedTask;
-            if (GameData.Attributes.ContainsKey("over")) return false;
+            if (!IsAITurn(player)) return false;
             var id = player.Id;
-            if (!IsOccupied(id)) return false;
+            JsonElement? answer = thought is Thought t && t.phase == Phase ? t.answer : null;
             switch (Phase)
             {
                 case "reveal":
-                    if (GameData.Attributes.GetValueOrDefault("ack:" + id) == "1") return false;
                     DoAck(id);
-                    return true;
+                    break;
                 case "night":
-                    if (GameData.Attributes.ContainsKey("nact:" + id)) return false;
-                    DoNight(id, AiPickNightAction(id, rnd));
-                    return true;
+                    string? said = Word(answer, "action");
+                    DoNight(id, NightOptions(id).Where(o => o.say == said).Select(o => o.act).FirstOrDefault() ?? AiPickNightAction(id, rnd));
+                    break;
                 case "day":
-                    if (GameData.Attributes.GetValueOrDefault("ready:" + id) == "1") return false;
                     DoDayReady(id);
-                    return true;
+                    break;
                 case "vote":
-                    if (GameData.Attributes.ContainsKey("vote:" + id)) return false;
-                    DoVote(id, AiPickVote(id, rnd));
-                    return true;
-                default:
-                    return false;
+                    string? named = Word(answer, "target");
+                    DoVote(id, Occupied().FirstOrDefault(x => x != id && Letter(x) == named) ?? AiPickVote(id, rnd));
+                    break;
             }
+            return true;
+        }
+
+        /// <summary>Everything this seat may do tonight: the words the model is offered, and the action each stands for.</summary>
+        private List<(string say, string act)> NightOptions(string id)
+        {
+            var occ = Occupied();
+            var others = occ.Where(x => x != id).ToList();
+            var o = new List<(string say, string act)>();
+            switch (Orig(id))
+            {
+                case WEREWOLF when occ.Count(x => Orig(x) == WEREWOLF) == 1:
+                    foreach (var c in Centers) o.Add(($"look at centre card {c[1..]}", "peek:" + c));
+                    break;
+                case SEER:
+                    foreach (var x in others) o.Add(($"look at the card of {Letter(x)}", "seerp:" + x));
+                    foreach (var pair in new[] { "c1,c2", "c1,c3", "c2,c3" }) o.Add(($"look at centre cards {pair[1]} and {pair[4]}", "seerc:" + pair));
+                    break;
+                case ROBBER:
+                    foreach (var x in others) o.Add(($"swap cards with {Letter(x)}", "rob:" + x));
+                    break;
+                case TROUBLEMAKER:
+                    for (int i = 0; i < others.Count; i++)
+                        for (int j = i + 1; j < others.Count; j++)
+                            o.Add(($"swap the cards of {Letter(others[i])} and {Letter(others[j])}", $"tm:{others[i]},{others[j]}"));
+                    break;
+                case DRUNK:
+                    foreach (var c in Centers) o.Add(($"swap with centre card {c[1..]}", "drunk:" + c));
+                    return o;   // the Drunk MUST exchange
+            }
+            o.Add(("do nothing", "sleep"));
+            return o;
         }
 
         private string AiPickNightAction(string id, Random rnd)
@@ -296,7 +329,7 @@ namespace MG.Server.GameFlows
         {
             var others = Occupied().Where(x => x != id).ToList();
             string orig = Orig(id);
-            string act = GameData.Attributes.GetValueOrDefault("nact:" + id, "");
+            string act = Attr("nact:" + id);
 
             bool wolfTeam = false;
             var knownWolves = new List<string>();
@@ -323,18 +356,69 @@ namespace MG.Server.GameFlows
             return others[rnd.Next(others.Count)];
         }
 
+        // ---- what the model is told ----
+        private const string AiRules =
+            "You are one of the players in a game of One Night Ultimate Werewolf, a hidden-role game that lasts one night and one day. You play to win for your own side.\n"
+          + "Every player is dealt one card, and three more cards lie face down in the centre. At night the cards act in this order: "
+          + "the Werewolves see each other (a lone Werewolf may look at one centre card); the Minion sees the Werewolves; the Masons see each other; "
+          + "the Seer looks at one player's card or at two centre cards; the Robber may swap cards with a player and looks at the new card; "
+          + "the Troublemaker may swap the cards of two other players without looking; the Drunk swaps with a centre card without looking; "
+          + "the Insomniac looks at her own card at the end of the night.\n"
+          + "A swapped card stays swapped: a player is on the side of the card in front of them at the end of the night, and may not know which that is. "
+          + "What a player saw at night was true at that moment, before the later swaps.\n"
+          + "Then everyone votes at once. The player with the most votes dies if they have at least two; tied players all die. If the Hunter dies, the player he voted for dies too.\n"
+          + "The Village wins if at least one Werewolf dies. The Werewolves and the Minion win if no Werewolf dies. "
+          + "If no player holds a Werewolf card, the Village wins only if nobody dies, and the Minion wins if another player dies. "
+          + "The Tanner wins only if he dies himself, and then the Werewolves lose.\n"
+          + "Play like a strong human player. Use what you know: on the Village side, vote for a player you know holds a Werewolf card; "
+          + "on the Werewolf side, vote for anyone else. A Robber who took a Werewolf card is a Werewolf now. On the Village side, a player you know does not hold a Werewolf card is the last one to vote for. With nothing to go on, choose sensibly.\n"
+          + "Answer with JSON only.";
+
+        // Players are named to the model by a letter, in seating order: names can repeat or be odd.
+        private string Letter(string id) => ((char)('A' + Math.Max(0, Occupied().IndexOf(id)))).ToString();
+        private static string English(string role) => role.Length == 0 ? "?" : char.ToUpper(role[0]) + role[1..];
+
+        /// <summary>Everything this seat knows: the cards in the game, its own card, and what the night showed it.</summary>
+        private string Brief(string id)
+        {
+            var deck = Deck();
+            var s = new StringBuilder();
+            s.AppendLine("Players, in seating order: " + string.Join(", ", Occupied().Select(x => Letter(x) + " " + Name(x) + (x == id ? " (you)" : ""))) + ".");
+            s.AppendLine("The cards in this game (one for each player, three face down in the centre): "
+                + string.Join(", ", WakeOrder.Select(r => (r, c: deck.Count(x => x == r))).Where(x => x.c > 0).Select(x => x.c > 1 ? $"{x.c} x {English(x.r)}" : English(x.r))) + ".");
+            s.AppendLine($"You are {Letter(id)}. The card you were dealt: {English(Orig(id))}.");
+            foreach (var line in Info(id)) s.AppendLine(InfoEnglish(line));
+            return s.ToString().TrimEnd();
+        }
+
+        /// <summary>One line of what a seat was shown at night, for the model.</summary>
+        private string InfoEnglish(string line)
+        {
+            var f = line.Split('|');
+            string Who(string csv) => string.Join(", ", csv.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Letter));
+            return f[0] switch
+            {
+                "pack"   => f[1] == "" ? "You are the only Werewolf among the players." : $"The other Werewolf: {Who(f[1])}.",
+                "wolves" => f[1] == "" ? "No player is a Werewolf: you win if any other player dies." : $"The Werewolves are: {Who(f[1])}. They do not know you.",
+                "mason"  => f[1] == "" ? "You are the only Mason among the players." : $"The other Mason: {Who(f[1])}.",
+                "peek"   => $"You looked at centre card {f[1][1..]}: {English(f[2])}.",
+                "seerp"  => $"You looked at the card of {Letter(f[1])}: {English(f[2])}.",
+                "rob"    => $"You swapped cards with {Letter(f[1])} and looked at your new card: {English(f[2])}. You are on that card's side now, and {Letter(f[1])} holds the Robber card.",
+                "tm"     => $"You swapped the cards of {Letter(f[1])} and {Letter(f[2])} without looking at them.",
+                "drunk"  => $"You swapped your card with centre card {f[1][1..]} without looking: you do not know what you are now.",
+                "dawn"   => $"At the end of the night you looked at your own card: {English(f[1])}.",
+                _        => "",
+            };
+        }
+
         // ============================ state mutation / rules ============================
 
         // The state machine only means something once StartGame has dealt (and stops once the
-        // game ends). Without this gate, clients could drive reveal→…→over on a game that was
-        // never started ("phase" absent defaults to "reveal", orig=="" passes "sleep").
-        private bool Playing => GameData.GameStatus == GameStatusEnum.PLAY
-                                && GameData.Attributes.ContainsKey("order");
+        // game ends).
+        private bool Playing => GameData.GameStatus == GameStatusEnum.PLAY && GameData.Attributes.ContainsKey("order");
 
-        // A phase completes when every occupied seat has submitted — but a seat can VACATE
-        // (JoinGame can flip it to EMPTY_SEAT mid-game) after everyone else already submitted,
-        // and no further submission would ever re-run the inline checks. So completion lives
-        // here, every mutation re-runs it, and waiting players get a "check again" button.
+        // A phase completes when every occupied seat has submitted. A seat can VACATE mid-game
+        // (JoinGame can flip it to EMPTY_SEAT), so completion is checked here, after every mutation.
         private void TryAdvancePhase()
         {
             var occ = Occupied();
@@ -342,20 +426,16 @@ namespace MG.Server.GameFlows
             switch (Phase)
             {
                 case "reveal":
-                    if (occ.All(x => GameData.Attributes.GetValueOrDefault("ack:" + x) == "1"))
-                        GameData.Attributes["phase"] = "night";
+                    if (occ.All(x => Attr("ack:" + x) == "1")) GameData.Attributes["phase"] = "night";
                     break;
                 case "night":
-                    if (occ.All(x => GameData.Attributes.ContainsKey("nact:" + x)))
-                        ResolveNight();
+                    if (occ.All(HasActed)) ResolveNight();
                     break;
                 case "day":
-                    if (occ.All(x => GameData.Attributes.GetValueOrDefault("ready:" + x) == "1"))
-                        GameData.Attributes["phase"] = "vote";
+                    if (occ.All(x => Attr("ready:" + x) == "1")) GameData.Attributes["phase"] = "vote";
                     break;
                 case "vote":
-                    if (occ.All(x => GameData.Attributes.ContainsKey("vote:" + x)))
-                        ResolveVotes();
+                    if (occ.All(x => Attr("vote:" + x) != "")) ResolveVotes();
                     break;
             }
         }
@@ -365,14 +445,27 @@ namespace MG.Server.GameFlows
             if (!Playing || Phase != "reveal" || !IsOccupied(id)) return;
             GameData.Attributes["ack:" + id] = "1";
             TryAdvancePhase();
-            Render();
+        }
+
+        // The Troublemaker marks her two players one tap at a time; the swap itself is a Night action.
+        private void DoPick(string id, string seat)
+        {
+            if (!Playing || Phase != "night" || Orig(id) != TROUBLEMAKER || HasActed(id)) return;
+            if (seat == id || !IsOccupied(seat)) return;
+            var picks = Csv("npick:" + id);
+            if (!picks.Remove(seat))
+            {
+                if (picks.Count == 2) return;
+                picks.Add(seat);
+            }
+            GameData.Attributes["npick:" + id] = string.Join(",", picks);
         }
 
         // One night decision per player, validated against the DEALT role, resolved when all are in.
         private void DoNight(string id, string act)
         {
             if (!Playing || Phase != "night" || !IsOccupied(id)) return;
-            if (GameData.Attributes.ContainsKey("nact:" + id)) return;   // one action each
+            if (HasActed(id)) return;   // one action each
             if (string.IsNullOrEmpty(act)) return;
 
             string orig = Orig(id);
@@ -386,21 +479,21 @@ namespace MG.Server.GameFlows
             else if (act.StartsWith("peek:c"))
             {
                 // Lone werewolf only: peek one center card.
-                ok = orig == WEREWOLF && occ.Count(x => Orig(x) == WEREWOLF) == 1 && IsCenter(act.Substring(5));
-                if (ok) AddInfo(id, $"Center card {act.Substring(6)}: {RoleName(Cur(act.Substring(5)))}");
+                string c = act.Substring(5);
+                ok = orig == WEREWOLF && occ.Count(x => Orig(x) == WEREWOLF) == 1 && IsCenter(c);
+                if (ok) AddInfo(id, $"peek|{c}|{Cur(c)}");
             }
             else if (act.StartsWith("seerp:"))
             {
                 var target = act.Substring(6);
                 ok = orig == SEER && target != id && occ.Contains(target);
-                if (ok) AddInfo(id, $"{Name(target)}'s card: {RoleName(Cur(target))}");
+                if (ok) AddInfo(id, $"seerp|{target}|{Cur(target)}");
             }
             else if (act.StartsWith("seerc:"))
             {
                 var cs = act.Substring(6).Split(',');
                 ok = orig == SEER && cs.Length == 2 && cs[0] != cs[1] && cs.All(IsCenter);
-                if (ok) AddInfo(id, $"Center cards {cs[0].Substring(1)} & {cs[1].Substring(1)}: " +
-                                    $"{RoleName(Cur(cs[0]))}, {RoleName(Cur(cs[1]))}");
+                if (ok) foreach (var c in cs) AddInfo(id, $"peek|{c}|{Cur(c)}");
             }
             else if (act.StartsWith("rob:"))
             {
@@ -408,7 +501,7 @@ namespace MG.Server.GameFlows
                 ok = orig == ROBBER && target != id && occ.Contains(target);
                 // The Robber takes the target's (pre-swap) card and looks at it. Recorded now; the
                 // actual swap is applied in wake order at resolution.
-                if (ok) AddInfo(id, $"You robbed {Name(target)} — your new card: {RoleName(Cur(target))}");
+                if (ok) AddInfo(id, $"rob|{target}|{Cur(target)}");
             }
             else if (act.StartsWith("tm:"))
             {
@@ -417,22 +510,21 @@ namespace MG.Server.GameFlows
                      && ps.All(x => x != id && occ.Contains(x));
                 if (ok)
                 {
-                    act = "tm:" + ps[0] + "," + ps[1];   // store the CANONICAL form of what was
-                                                         // validated (raw client csv may carry
-                                                         // empty segments that break resolution)
-                    AddInfo(id, $"You swapped {Name(ps[0])} ↔ {Name(ps[1])} (unseen).");
+                    act = "tm:" + ps[0] + "," + ps[1];   // store the CANONICAL form of what was validated
+                    AddInfo(id, $"tm|{ps[0]}|{ps[1]}");
                 }
             }
             else if (act.StartsWith("drunk:c"))
             {
-                ok = orig == DRUNK && IsCenter(act.Substring(6));
-                if (ok) AddInfo(id, $"You exchanged your card with center card {act.Substring(7)} (unseen).");
+                string c = act.Substring(6);
+                ok = orig == DRUNK && IsCenter(c);
+                if (ok) AddInfo(id, "drunk|" + c);
             }
 
             if (!ok) return;
             GameData.Attributes["nact:" + id] = act;
+            GameData.Attributes.Remove("npick:" + id);
             TryAdvancePhase();
-            Render();
         }
 
         // Apply the submitted swaps in the official wake order: Robber → Troublemaker → Drunk,
@@ -444,31 +536,30 @@ namespace MG.Server.GameFlows
             var robber = occ.FirstOrDefault(x => Orig(x) == ROBBER);
             if (robber != null)
             {
-                var act = GameData.Attributes["nact:" + robber];
+                var act = Attr("nact:" + robber);
                 if (act.StartsWith("rob:")) SwapCards(robber, act.Substring(4));
             }
 
             var tm = occ.FirstOrDefault(x => Orig(x) == TROUBLEMAKER);
             if (tm != null)
             {
-                var act = GameData.Attributes["nact:" + tm];
+                var act = Attr("nact:" + tm);
                 if (act.StartsWith("tm:"))
                 {
-                    var ps = act.Substring(3).Split(',', StringSplitOptions.RemoveEmptyEntries);
-                    if (ps.Length == 2) SwapCards(ps[0], ps[1]);
+                    var ps = act.Substring(3).Split(',');
+                    SwapCards(ps[0], ps[1]);
                 }
             }
 
             var drunk = occ.FirstOrDefault(x => Orig(x) == DRUNK);
             if (drunk != null)
             {
-                var act = GameData.Attributes["nact:" + drunk];
+                var act = Attr("nact:" + drunk);
                 if (act.StartsWith("drunk:")) SwapCards(drunk, act.Substring(6));
             }
 
             var insomniac = occ.FirstOrDefault(x => Orig(x) == INSOMNIAC);
-            if (insomniac != null)
-                AddInfo(insomniac, $"You woke at dawn — your card is: {RoleName(Cur(insomniac))}");
+            if (insomniac != null) AddInfo(insomniac, "dawn|" + Cur(insomniac));
 
             GameData.Attributes["phase"] = "day";
         }
@@ -478,17 +569,15 @@ namespace MG.Server.GameFlows
             if (!Playing || Phase != "day" || !IsOccupied(id)) return;
             GameData.Attributes["ready:" + id] = "1";
             TryAdvancePhase();
-            Render();
         }
 
+        // A vote can be changed until the last one is in; then they are all opened together.
         private void DoVote(string id, string target)
         {
             if (!Playing || Phase != "vote" || !IsOccupied(id)) return;
-            if (GameData.Attributes.ContainsKey("vote:" + id)) return;      // one vote each
-            if (target == id || !IsOccupied(target)) return;                // must point at someone else
+            if (target == id || !IsOccupied(target)) return;   // must point at someone else
             GameData.Attributes["vote:" + id] = target;
             TryAdvancePhase();
-            Render();
         }
 
         private void ResolveVotes()
@@ -497,9 +586,8 @@ namespace MG.Server.GameFlows
             var counts = occ.ToDictionary(x => x, _ => 0);
             foreach (var v in occ)
             {
-                // A vote's target can have vacated its seat between casting and resolution
-                // (JoinGame can flip a seat back to EMPTY_SEAT mid-game) — such votes just lapse.
-                var t = GameData.Attributes["vote:" + v];
+                // A vote's target can have vacated its seat between casting and resolution — such votes just lapse.
+                var t = Attr("vote:" + v);
                 if (counts.ContainsKey(t)) counts[t]++;
             }
 
@@ -520,57 +608,70 @@ namespace MG.Server.GameFlows
                 foreach (var d in deaths.ToList())
                     if (Cur(d) == HUNTER)
                     {
-                        var t = GameData.Attributes.GetValueOrDefault("vote:" + d, "");
-                        if (!string.IsNullOrEmpty(t) && deaths.Add(t)) changed = true;
+                        var t = Attr("vote:" + d);
+                        if (occ.Contains(t) && deaths.Add(t)) changed = true;
                     }
             }
 
-            // Public record: every vote, then who died.
-            foreach (var v in occ)
-                AppendLog($"{Name(v)} voted for {Name(GameData.Attributes["vote:" + v])}");
-            AppendLog(deaths.Count == 0
-                ? "No player received more than one vote — nobody died."
-                : "Died: " + string.Join(", ", deaths.Select(x => $"{Name(x)} (the {RoleName(Cur(x))})")));
-            GameData.Attributes["deaths"] = string.Join(",", deaths);
-
-            // ---- win conditions (teams = the card in front of you NOW) ----
-            var wwPlayers = occ.Where(x => Cur(x) == WEREWOLF).ToList();
-            bool wwDied = deaths.Any(x => Cur(x) == WEREWOLF);
-            bool tannerDied = deaths.Any(x => Cur(x) == TANNER);
-
-            bool villageWins = wwDied || (wwPlayers.Count == 0 && deaths.Count == 0);
-            bool wwTeamWins = wwPlayers.Count > 0 && !wwDied && !tannerDied;
-            bool minionSoloWins = wwPlayers.Count == 0 && occ.Any(x => Cur(x) == MINION)
-                                  && deaths.Any(x => Cur(x) != MINION);
-
-            var winners = new HashSet<string>();
-            if (villageWins) winners.UnionWith(occ.Where(x => VILLAGE_TEAM.Contains(Cur(x))));
-            if (wwTeamWins) winners.UnionWith(occ.Where(x => Cur(x) == WEREWOLF || Cur(x) == MINION));
-            if (minionSoloWins) winners.UnionWith(occ.Where(x => Cur(x) == MINION));
-            winners.UnionWith(deaths.Where(x => Cur(x) == TANNER));   // the Tanner wins by dying
-
-            string result;
-            if (tannerDied)
-                result = "The Tanner wins — he tricked you into killing him!"
-                         + (wwDied ? " The Village wins too — a Werewolf died." : " The Werewolves lose.")
-                         + (minionSoloWins ? " The Minion also wins — someone other than him died." : "");
-            else if (villageWins && wwDied)
-                result = "The Village wins — " + string.Join(", ",
-                             deaths.Where(x => Cur(x) == WEREWOLF).Select(Name)) + " was a Werewolf!";
-            else if (villageWins)
-                result = "The Village wins — no Werewolves among you, and nobody died.";
-            else if (wwTeamWins)
-                result = deaths.Count == 0 ? "The Werewolves win — nobody died!"
-                                           : "The Werewolves win — an innocent died.";
-            else if (minionSoloWins)
-                result = "The Minion wins — an innocent died, and the Werewolves were all in the center.";
-            else
-                result = "Nobody wins — an innocent died, and there were no Werewolves among you.";
-
+            GameData.Attributes["deaths"] = string.Join(",", occ.Where(deaths.Contains));
             GameData.Attributes["over"] = "1";
             GameData.Attributes["phase"] = "over";
-            GameData.Attributes["result"] = result;
-            GameData.Attributes["winnerIds"] = string.Join(",", winners);
+            var winners = Ending().winners;
+            GameData.Attributes["winnerIds"] = string.Join(",", occ.Where(winners.Contains));
+        }
+
+        /// <summary>How the game ended, read from who died and the cards as they lie.</summary>
+        private sealed record End(HashSet<string> deaths, bool tannerDied, bool wolfDied, bool village, bool wolves, bool minion, HashSet<string> winners);
+
+        // Win conditions (teams = the card in front of you NOW).
+        private End Ending()
+        {
+            var occ = Occupied();
+            var deaths = Csv("deaths").ToHashSet();
+            var wolfSeats = occ.Where(x => Cur(x) == WEREWOLF).ToList();
+            bool wolfDied = deaths.Any(x => Cur(x) == WEREWOLF);
+            bool tannerDied = deaths.Any(x => Cur(x) == TANNER);
+
+            bool village = wolfDied || (wolfSeats.Count == 0 && deaths.Count == 0);
+            bool wolves = wolfSeats.Count > 0 && !wolfDied && !tannerDied;
+            bool minion = wolfSeats.Count == 0 && occ.Any(x => Cur(x) == MINION) && deaths.Any(x => Cur(x) != MINION);
+
+            var winners = new HashSet<string>();
+            if (village) winners.UnionWith(occ.Where(x => VILLAGE_TEAM.Contains(Cur(x))));
+            if (wolves) winners.UnionWith(occ.Where(x => Cur(x) == WEREWOLF || Cur(x) == MINION));
+            if (minion) winners.UnionWith(occ.Where(x => Cur(x) == MINION));
+            winners.UnionWith(deaths.Where(x => Cur(x) == TANNER));   // the Tanner wins by dying
+            return new End(deaths, tannerDied, wolfDied, village, wolves, minion, winners);
+        }
+
+        public override string ResultText(string lang) => Over ? Result(lang).head : "";
+
+        /// <summary>The ending in words: who won, and why.</summary>
+        private (string head, string detail) Result(string lang)
+        {
+            var e = Ending();
+            string L(string en, string ru, string he) => T(lang, en, ru, he);
+            string villageWins = L("The Village wins", "Деревня побеждает", "הכפר מנצח");
+            string dead = string.Join(", ", Occupied().Where(x => e.deaths.Contains(x) && Cur(x) == WEREWOLF).Select(Name));
+
+            if (e.tannerDied)
+                return (L("The Tanner wins", "Кожевник побеждает", "הבורסקי מנצח"),
+                    L("He wanted to die, and the village obliged.", "Он хотел умереть — и деревня ему помогла.", "הוא רצה למות, והכפר נענה.") + " "
+                    + (e.wolfDied ? L("The Village wins too: a Werewolf is dead.", "Деревня тоже побеждает: оборотень убит.", "גם הכפר מנצח: איש זאב מת.")
+                                  : L("The Werewolves lose.", "Оборотни проигрывают.", "אנשי הזאב מפסידים."))
+                    + (e.minion ? " " + L("The Minion wins too.", "Приспешник тоже побеждает.", "גם המשרת מנצח.") : ""));
+            if (e.village && e.wolfDied)
+                return (villageWins, L($"A Werewolf is dead: {dead}.", $"Оборотень убит: {dead}.", $"איש זאב מת: {dead}."));
+            if (e.village)
+                return (villageWins, L("There was no Werewolf among the players, and nobody died.", "Среди игроков не было оборотней, и никто не умер.", "לא היה איש זאב בין השחקנים, ואף אחד לא מת."));
+            if (e.wolves)
+                return (L("The Werewolves win", "Оборотни побеждают", "אנשי הזאב מנצחים"),
+                    e.deaths.Count == 0 ? L("Nobody died.", "Никто не умер.", "אף אחד לא מת.") : L("No Werewolf died.", "Ни один оборотень не умер.", "אף איש זאב לא מת."));
+            if (e.minion)
+                return (L("The Minion wins", "Приспешник побеждает", "המשרת מנצח"),
+                    L("The Werewolves were all in the centre, and somebody else died.", "Все оборотни лежали в центре, а умер кто-то другой.", "כל אנשי הזאב היו במרכז, ומישהו אחר מת."));
+            return (L("Nobody wins", "Никто не побеждает", "אף אחד לא מנצח"),
+                L("There was no Werewolf among the players, and an innocent died.", "Среди игроков не было оборотней, а умер невиновный.", "לא היה איש זאב בין השחקנים, וחף מפשע מת."));
         }
 
         private void SwapCards(string a, string b)
@@ -580,27 +681,30 @@ namespace MG.Server.GameFlows
         }
 
         // ============================ helpers ============================
+        private string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "");
+        private List<string> Csv(string k) => Attr(k).Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
         private string Phase => GameData.Attributes.GetValueOrDefault("phase", "reveal");
-        private string Orig(string pos) => GameData.Attributes.GetValueOrDefault("orig:" + pos, "");
-        private string Cur(string pos) => GameData.Attributes.GetValueOrDefault("cur:" + pos, "");
-        private static bool IsCenter(string pos) => pos == "c1" || pos == "c2" || pos == "c3";
+        private bool Over => GameData.Attributes.ContainsKey("over");
+        private string Orig(string pos) => Attr("orig:" + pos);
+        private string Cur(string pos) => Attr("cur:" + pos);
+        private static bool IsCenter(string pos) => Centers.Contains(pos);
+        private bool HasActed(string id) => GameData.Attributes.ContainsKey("nact:" + id);
 
         private void AddInfo(string id, string line)
         {
-            var cur = GameData.Attributes.GetValueOrDefault("ninfo:" + id, "");
-            GameData.Attributes["ninfo:" + id] = string.IsNullOrEmpty(cur) ? line : cur + "\n" + line;
+            var cur = Attr("ninfo:" + id);
+            GameData.Attributes["ninfo:" + id] = cur == "" ? line : cur + "\n" + line;
         }
+        /// <summary>What this seat was shown at night, one coded line each.</summary>
+        private string[] Info(string id) => Attr("ninfo:" + id).Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-        private void AppendLog(string line)
-        {
-            var cur = GameData.Attributes.GetValueOrDefault("log", "");
-            GameData.Attributes["log"] = string.IsNullOrEmpty(cur) ? line : cur + "\n" + line;
-        }
+        /// <summary>The cards that were dealt: to the players and to the centre. Which cards are in the game is public.</summary>
+        private List<string> Deck() => Csv("order").Concat(Centers).Select(Orig).Where(r => r != "").ToList();
 
         private List<string> Occupied()
         {
-            var stored = GameData.Attributes.GetValueOrDefault("order", "");
-            if (!string.IsNullOrEmpty(stored))
+            var stored = Attr("order");
+            if (stored != "")
                 return stored.Split(',', StringSplitOptions.RemoveEmptyEntries)
                              .Where(id => GameData.Players.Any(p => p.Id == id && p.Type != PlayerTypeEnum.EMPTY_SEAT))
                              .ToList();
@@ -615,348 +719,467 @@ namespace MG.Server.GameFlows
             return p != null ? PlayerDisplayName(p) : "?";
         }
 
-        // ============================ rendering (3D — for spectators) ============================
-        // Face-down cards in front of every seat + 3 in the center; everything flips face-up at the
-        // end. During play the "front" of every table token IS the card back (Durak's hidden-card
-        // trick), so the 3D scene itself never leaks a role.
-        private static string A(string file) => "one_night_werewolf/" + file;
+        // =====================================================================================
+        // THE SCREEN. One viewer's whole screen, in their language. The look is
+        // GameContent/games/one_night_werewolf/ui.css; the client only draws it.
+        // =====================================================================================
+        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
 
-        private AssetData BackAsset() => addAsset(new TokenAssetData(A("back.webp"), A("back.webp")));
-        private AssetData RoleAsset(string role) => addAsset(new TokenAssetData(A(role + ".webp"), A("back.webp")));
-
-        private void Render()
+        private sealed class Ui : TableUi
         {
-            GameData.Table = ItemData.Table();
-            bool over = GameData.Attributes.ContainsKey("over");
-            var deaths = (GameData.Attributes.GetValueOrDefault("deaths", "") ?? "")
-                         .Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            private readonly OneNightWerewolfGameFlow g;
+            private const string Art = "one_night_werewolf/";
 
-            GameData.Attributes["hud"] = Phase switch
+            public Ui(OneNightWerewolfGameFlow flow, string? userId, string lang) : base(flow, userId, lang, flow.Occupied())
             {
-                "reveal" => "Everyone: look at your role…",
-                "night"  => "Night has fallen on the village…",
-                "day"    => "Dawn — discuss!",
-                "vote"   => "The vote is on…",
-                _        => GameData.Attributes.GetValueOrDefault("result", "Game over"),
+                g = flow;
+            }
+
+            protected override string Tx(string key) => key switch
+            {
+                "lobbyTitle" => L("Gather the village", "Соберите деревню", "אספו את הכפר"),
+                "begin"      => L("Start the night", "Начать ночь", "התחל את הלילה"),
+                "eyesOnly"   => L("Eyes only · {0}", "Только для вас · {0}", "לעיניך בלבד · {0}"),
+                "classified" => L("Your card is face down", "Ваша карта закрыта", "הקלף שלך הפוך"),
+                _ => key,
             };
 
-            const double CardR = 5.5, LabelR = 7.2;
-            foreach (var id in Occupied())
+            // ---- the cards: their names, what they do, their pictures ----
+            private string RoleName(string role) => role switch
             {
-                var seat = GameData.Players.Find(p => p.Id == id);
-                if (seat == null) continue;
-                // Seat index from the "type"="p<i+1>" attribute set at Create.
-                int idx = int.TryParse((seat.GetStringAttribute("type") ?? "p1").Substring(1), out var v) ? v - 1 : 0;
-                double deg = idx * (360.0 / MAXSEATS);
-                double t = deg * Math.PI / 180.0;
-                double x = CardR * Math.Sin(t), z = -CardR * Math.Cos(t);
+                WEREWOLF     => L("Werewolf", "Оборотень", "איש זאב"),
+                MINION       => L("Minion", "Приспешник", "משרת"),
+                MASON        => L("Mason", "Масон", "בונה חופשי"),
+                SEER         => L("Seer", "Провидица", "חוזה"),
+                ROBBER       => L("Robber", "Грабитель", "שודד"),
+                TROUBLEMAKER => L("Troublemaker", "Смутьян", "עושה צרות"),
+                DRUNK        => L("Drunk", "Пьяница", "שיכור"),
+                INSOMNIAC    => L("Insomniac", "Бессонница", "נדודי שינה"),
+                HUNTER       => L("Hunter", "Охотник", "צייד"),
+                TANNER       => L("Tanner", "Кожевник", "בורסקי"),
+                VILLAGER     => L("Villager", "Житель", "כפרי"),
+                _ => "?",
+            };
 
-                bool dead = over && deaths.Contains(id);
-                addItem(over ? RoleAsset(Cur(id)) : BackAsset())
-                    .SetPosition(x, 0.05, z)
-                    .SetRotation(0, -deg + (dead ? 90 : 0), 0)   // a dead player's card lies sideways
-                    .SetScale(2.3, 1, 3.15);
+            private string RoleText(string role) => role switch
+            {
+                WEREWOLF     => L("At night the Werewolves see each other. Do not get killed.", "Ночью оборотни видят друг друга. Не дайте себя убить.", "בלילה אנשי הזאב רואים זה את זה. אל תיתן שיהרגו אותך."),
+                MINION       => L("You see the Werewolves; they do not see you. You win with them, even if you die.", "Вы видите оборотней, а они вас — нет. Вы побеждаете вместе с ними, даже если умрёте.", "אתה רואה את אנשי הזאב, והם לא רואים אותך. אתה מנצח איתם, גם אם תמות."),
+                MASON        => L("The two Masons see each other at night.", "Два масона ночью видят друг друга.", "שני הבונים החופשיים רואים זה את זה בלילה."),
+                SEER         => L("At night you may look at one player's card, or at two cards in the centre.", "Ночью можно посмотреть карту одного игрока или две карты в центре.", "בלילה אפשר להציץ בקלף של שחקן אחד, או בשני קלפים במרכז."),
+                ROBBER       => L("At night you may swap cards with a player and look at your new card. You become that card.", "Ночью можно обменяться картой с игроком и посмотреть свою новую карту. Вы становитесь этой картой.", "בלילה אפשר להחליף קלף עם שחקן ולהסתכל בקלף החדש. אתה הופך לקלף הזה."),
+                TROUBLEMAKER => L("At night you may swap the cards of two other players, without looking at them.", "Ночью можно поменять местами карты двух других игроков, не глядя в них.", "בלילה אפשר להחליף בין הקלפים של שני שחקנים אחרים, בלי להסתכל בהם."),
+                DRUNK        => L("At night you swap your card with one from the centre, without looking. You do not know who you become.", "Ночью вы меняете свою карту на одну из центра, не глядя. Кем вы стали — неизвестно.", "בלילה אתה מחליף את הקלף שלך באחד מהמרכז, בלי להסתכל. אינך יודע למי הפכת."),
+                INSOMNIAC    => L("At the end of the night you look at your card again, to see whether it was swapped.", "В конце ночи вы снова смотрите свою карту: не подменили ли её.", "בסוף הלילה אתה מסתכל שוב בקלף שלך, לראות אם הוחלף."),
+                HUNTER       => L("If you die, the player you voted for dies too.", "Если вы умираете, умирает и тот, против кого вы голосовали.", "אם אתה מת, מת גם השחקן שהצבעת נגדו."),
+                TANNER       => L("You win only if you die. Then the Werewolves lose.", "Вы побеждаете, только если умрёте. Тогда оборотни проигрывают.", "אתה מנצח רק אם אתה מת. אז אנשי הזאב מפסידים."),
+                _            => L("Nothing to do at night. Listen and think by day.", "Ночью делать нечего. Днём слушайте и думайте.", "אין מה לעשות בלילה. ביום — להקשיב ולחשוב."),
+            };
 
-                addTextItem(Assets.TEXT).SetText(Name(id))
-                    .SetPosition(LabelR * Math.Sin(t), 0.05, -LabelR * Math.Cos(t))
-                    .SetRotation(-90, 0, 180 - deg)
-                    .SetScale(0.45)
-                    .AddAttribute("textColor", "ffffff");
+            private string TeamName(string role) => role switch
+            {
+                WEREWOLF or MINION => L("Werewolf team", "Команда оборотней", "קבוצת אנשי הזאב"),
+                TANNER             => L("On his own", "Сам по себе", "לבדו"),
+                _                  => L("Village team", "Команда деревни", "קבוצת הכפר"),
+            };
+            private static string Colour(string role) => role switch { WEREWOLF or MINION => "rs-red", TANNER => "rs-amber", _ => "rs-teal" };
+            private static UiNode Card(string role) => UiNode.Img("ww-card", Art + role + ".webp");
+            private static UiNode Token(string role) => UiNode.Img("ww-token", Art + "token_" + role + ".webp");
+
+            /// <summary>The cards of a game, each once, with how many of it there are.</summary>
+            private UiNode Cards(List<string> deck, string label)
+                => B("ww-roles", null, Label(label), B("rs-row", null, WakeOrder.Where(deck.Contains).Select(r =>
+                {
+                    int c = deck.Count(x => x == r);
+                    return (UiNode?)B("ww-role", null, Token(r), UiNode.T("ww-role-n", RoleName(r) + (c > 1 ? " ×" + c : "")));
+                }).ToArray()));
+
+            // ---- what a seat was shown at night ----
+            private UiNode Fact(string line)
+            {
+                var f = line.Split('|');
+                string Who(string csv) => string.Join(", ", csv.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Name));
+                string? role = null; string text;
+                switch (f[0])
+                {
+                    case "pack":
+                        text = f[1] == "" ? L("You are the only Werewolf.", "Вы единственный оборотень.", "אתה איש הזאב היחיד.")
+                                          : L($"The other Werewolf: {Who(f[1])}", $"Второй оборотень: {Who(f[1])}", $"איש הזאב השני: {Who(f[1])}");
+                        break;
+                    case "wolves":
+                        text = f[1] == "" ? L("No player is a Werewolf. You win if anyone else dies.", "Среди игроков нет оборотней. Вы побеждаете, если умрёт кто-то другой.", "אין איש זאב בין השחקנים. אתה מנצח אם מישהו אחר מת.")
+                                          : L($"The Werewolves: {Who(f[1])}", $"Оборотни: {Who(f[1])}", $"אנשי הזאב: {Who(f[1])}");
+                        break;
+                    case "mason":
+                        text = f[1] == "" ? L("You are the only Mason. The other Mason card is in the centre.", "Вы единственный масон. Вторая карта масона лежит в центре.", "אתה הבונה החופשי היחיד. הקלף השני במרכז.")
+                                          : L($"The other Mason: {Who(f[1])}", $"Второй масон: {Who(f[1])}", $"הבונה החופשי השני: {Who(f[1])}");
+                        break;
+                    case "peek":
+                        role = f[2];
+                        text = L($"Centre card {f[1][1..]}: {RoleName(role)}", $"Карта {f[1][1..]} в центре: {RoleName(role)}", $"קלף {f[1][1..]} במרכז: {RoleName(role)}");
+                        break;
+                    case "seerp":
+                        role = f[2];
+                        text = L($"The card of {Name(f[1])}: {RoleName(role)}", $"Карта игрока {Name(f[1])}: {RoleName(role)}", $"הקלף של {Name(f[1])}: {RoleName(role)}");
+                        break;
+                    case "rob":
+                        role = f[2];
+                        text = L($"You robbed {Name(f[1])}. Your card now: {RoleName(role)}", $"Вы ограбили игрока {Name(f[1])}. Теперь ваша карта: {RoleName(role)}", $"שדדת את {Name(f[1])}. הקלף שלך עכשיו: {RoleName(role)}");
+                        break;
+                    case "tm":
+                        text = L($"You swapped the cards of {Name(f[1])} and {Name(f[2])}.", $"Вы поменяли местами карты игроков {Name(f[1])} и {Name(f[2])}.", $"החלפת בין הקלפים של {Name(f[1])} ושל {Name(f[2])}.");
+                        break;
+                    case "drunk":
+                        text = L($"You took centre card {f[1][1..]}. You do not know what it is.", $"Вы взяли карту {f[1][1..]} из центра. Что это за карта — неизвестно.", $"לקחת את קלף {f[1][1..]} מהמרכז. אינך יודע מה הוא.");
+                        break;
+                    default:   // "dawn"
+                        role = f[1];
+                        text = L($"At dawn your card is: {RoleName(role)}", $"На рассвете ваша карта: {RoleName(role)}", $"עם שחר הקלף שלך: {RoleName(role)}");
+                        break;
+                }
+                return B("ww-fact", null, role == null ? null : Token(role), UiNode.T("", text));
             }
 
-            for (int i = 1; i <= 3; i++)
-                addItem(over ? RoleAsset(Cur("c" + i)) : BackAsset())
-                    .SetPosition((i - 2) * 3.0, 0.05, 0)
-                    .SetScale(2.3, 1, 3.15);
-
-            BuildScreens();
-        }
-
-        // =====================================================================================
-        // SERVER-DRIVEN PANEL — the entire per-seat UI as UiNode trees (the client just draws it).
-        // =====================================================================================
-        private void BuildScreens()
-        {
-            GameData.Attributes["panelMode"] = "full";
-            foreach (var seat in GameData.Players)
-                seat.Screen = seat.Type == PlayerTypeEnum.EMPTY_SEAT ? null : BuildSeatScreen(seat.Id);
-        }
-
-        private List<UiNode> BuildSeatScreen(string id)
-        {
-            var s = new List<UiNode> { UiNode.Title("ONE NIGHT WEREWOLF") };
-            var occ = Occupied();
-            int n = occ.Count;
-            string phase = Phase;
-
-            switch (phase)
+            private UiNode? Facts(string id)
             {
-                // ---------- reveal: see your dealt card ----------
-                case "reveal":
+                var lines = g.Info(id);
+                return lines.Length == 0 ? null : B("ww-info", null, lines.Select(l => (UiNode?)Fact(l)).ToArray());
+            }
+
+            /// <summary>The player has looked at their card, and the game is on: from then on it stays one tap away.</summary>
+            private bool RoleSeen => me != null && started && !g.Over && !(g.Phase == "reveal" && g.Attr("ack:" + me) != "1");
+
+            // ---- the whole screen ----
+            public List<UiNode> Build()
+            {
+                string tint = "";
+                List<UiNode?> body;
+                if (!started) body = WaitingRoom();
+                else if (g.Over)
                 {
-                    s.Add(UiNode.Text_("Night is coming — memorise your role", "d9b98a"));
-                    int acks = occ.Count(x => GameData.Attributes.GetValueOrDefault("ack:" + x) == "1");
-                    if (GameData.Attributes.GetValueOrDefault("ack:" + id) == "1")
+                    var e = g.Ending();
+                    body = OverScreen(e);
+                    tint = e.village ? " res-tint" : e.wolves || e.minion ? " spy-tint" : "";
+                }
+                else body = g.Phase switch
+                {
+                    "reveal" => me != null && g.Attr("ack:" + me) != "1" ? Secret() : Dusk(),
+                    "night"  => NightScreen(),
+                    "day"    => DayScreen(),
+                    _        => VoteScreen(),
+                };
+
+                body.Add(Voice());   // the voice controls: at the bottom of every screen
+                var frame = B("rs-frame" + tint, null, body.ToArray());
+                frame.Add(Rules());
+                if (RoleSeen)   // the player's own card again: a sheet only they can open, and it opens locked, like at the start
+                    frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, Close("mine"),
+                        B("rs-secret", null, Locked("mine.role"), B("rs-center rs-role", null, RoleFacts().ToArray())).SetId("mine.role"))).SetId("mine"));
+                bool day = started && !g.Over && g.Phase is "day" or "vote";
+                return new List<UiNode> { B("rs ww" + (day ? " day" : ""), null, frame) };
+            }
+
+            // The line at the top: the time of day, the player's own card, the rules.
+            protected override UiNode Top(bool score = true)
+            {
+                var top = B("rs-top");
+                if (score)
+                {
+                    bool day = g.Phase is "day" or "vote";
+                    top.Add(B("rs-score", null, Ic(day ? "sun" : "moon", day ? "rs-amber" : "ww-moon"), UiNode.T("", g.Phase switch
                     {
-                        s.Add(UiNode.Text_("✓ Role memorised", "5fd08a", 19, "big"));
-                        s.Add(UiNode.Note($"Waiting for the others… ({acks}/{n})"));
-                        s.Add(PokeButton());
-                    }
-                    else
-                    {
-                        string role = Orig(id);
-                        s.Add(UiNode.Row(
-                            UiNode.Image(A(role + ".webp"), 170),
-                            UiNode.Col(
-                                UiNode.Text_("You are the " + RoleName(role), TeamColor(role), 20, "big"),
-                                UiNode.Text_(RoleBlurb(role), "cbb493"),
-                                UiNode.Note("Careful: your card can be swapped away during the night. " +
-                                            "Your team is whatever lies in front of you at dawn."))));
-                        s.Add(UiNode.Button("I know my role", nameof(Ready), null, null, "ok big"));
-                        s.Add(UiNode.Note($"{acks}/{n} ready."));
-                    }
-                    s.Add(RolesInPlayNode());
+                        "reveal" => L("Dusk", "Вечер", "ערב"),
+                        "night"  => L("Night", "Ночь", "לילה"),
+                        "day"    => L("Day", "День", "יום"),
+                        _        => L("The vote", "Голосование", "ההצבעה"),
+                    })));
+                }
+                if (RoleSeen)
+                {
+                    var mine = Btn("rs-ibtn rs-mybtn", "", null).Toggles("mine");
+                    mine.Text = null;
+                    top.Add(mine.Add(Ic("id")));
+                }
+                var info = Btn("rs-ibtn", "", null).Toggles("info");
+                info.Text = null;
+                return top.Add(info.Add(Ic("info")));
+            }
+
+            protected override UiNode? LobbyOptions()
+                => n < g.MinPlayers ? null
+                    : Cards(BuildDeck(n), L($"The cards for {n} players · 3 go to the centre", $"Карты на {n} игроков · 3 уйдут в центр", $"הקלפים ל-{n} שחקנים · 3 הולכים למרכז"));
+
+            // ---- the dealt card: closed until the player opens it ----
+            private List<UiNode?> Secret()
+                => new List<UiNode?>
+                {
+                    Top(false),
+                    B("rs-secret", null, Locked("role"),
+                        B("rs-center rs-role", null, RoleFacts().ToArray())
+                            .Add(Btn("rs-btn primary narrow", L("I know my card", "Я запомнил карту", "זכרתי את הקלף"), nameof(OneNightWerewolfGameFlow.Ready)))).SetId("role"),
+                };
+
+            /// <summary>What the player is told in secret: the card they were dealt and what the night showed them. On the card screen, and on the "my card" sheet.</summary>
+            private List<UiNode?> RoleFacts()
+            {
+                string role = g.Orig(me!);
+                return new List<UiNode?>
+                {
+                    Card(role),
+                    Label(TeamName(role)),
+                    UiNode.T("rs-big " + Colour(role), RoleName(role)),
+                    UiNode.T("rs-p", RoleText(role)),
+                    Facts(me!),
+                    UiNode.T("ww-note", L("This is the card you were dealt. If it is swapped in the night, you are on the side of the card that lies in front of you at dawn.",
+                                          "Это карта, которую вам сдали. Если ночью её подменят, вы на стороне той карты, что лежит перед вами на рассвете.",
+                                          "זה הקלף שחולק לך. אם יוחלף בלילה, אתה בצד של הקלף שמונח לפניך עם שחר.")),
+                };
+            }
+
+            // ---- dusk: the others are still looking at their cards ----
+            private List<UiNode?> Dusk()
+            {
+                int seen = occ.Count(x => g.Attr("ack:" + x) == "1");
+                return new List<UiNode?>
+                {
+                    Top(),
+                    Ring(id => Player(id, "", false, g.Attr("ack:" + id) == "1" ? Mark(true) : null),
+                         B("rs-core", null, Ic("moon", "ww-coreic ww-moon"),
+                             UiNode.T("rs-h2", L("Night is coming", "Близится ночь", "הלילה מתקרב")), UiNode.T("rs-num", $"{seen}/{n}"))),
+                    B("rs-status", L("Waiting for everyone to look at their card.", "Ждём, пока все посмотрят свои карты.", "ממתינים שכולם יסתכלו בקלף שלהם.")),
+                };
+            }
+
+            // ---- the night: one decision each, in secret. Who has decided is not shown, only how many. ----
+            private List<UiNode?> NightScreen()
+            {
+                int asleep = occ.Count(g.HasActed);
+                string progress = L($"Asleep: {asleep}/{n}", $"Уснули: {asleep}/{n}", $"נרדמו: {asleep}/{n}");
+                var s = new List<UiNode?> { Top() };
+                if (me == null || g.HasActed(me))
+                {
+                    s.Add(B("rs-center", null,
+                        Ic("moon", "rs-seal ww-moon"),
+                        UiNode.T("rs-h1", me == null ? L("Night", "Ночь", "לילה") : L("You are asleep", "Вы спите", "אתה ישן")),
+                        UiNode.T("rs-p", L("Everyone acts in secret. Dawn comes when all are asleep.", "Каждый действует втайне. Рассвет наступит, когда все уснут.", "כל אחד פועל בסתר. השחר יעלה כשכולם יירדמו.")),
+                        me == null ? null : Facts(me),
+                        Label(progress)));
                     return s;
                 }
 
-                // ---------- night: one private decision each ----------
-                case "night":
+                string role = g.Orig(me);
+                var others = occ.Where(x => x != me).ToList();
+                const string night = nameof(OneNightWerewolfGameFlow.Night);
+                Dictionary<string, string> Act(string act) => new() { { "act", act } };
+                UiNode Sleep(string text, bool primary = false) => Btn("rs-btn" + (primary ? " primary" : ""), text, night, Act("sleep"));
+                UiNode People(Func<string, string> act)
+                    => B("rs-voters", null, others.Select(x => (UiNode?)Player(x, "", false, null, night, Act(act(x)))).ToArray());
+                UiNode CentreCards(string act)
+                    => B("ww-centers", null, Centers.Select(c => (UiNode?)new UiNode { Type = "button", Class = "ww-back", Text = c[1..], Url = Art + "back.webp", Action = night, Args = Act(act + c) }).ToArray());
+                string nothing = L("Nothing more to do tonight.", "Больше этой ночью делать нечего.", "אין עוד מה לעשות הלילה.");
+
+                string title, text;
+                var choice = new List<UiNode?>();
+                switch (role)
                 {
-                    s.Add(UiNode.Text_("🌙 Night — everyone acts in secret", "8fa8d9"));
-                    int done = occ.Count(x => GameData.Attributes.ContainsKey("nact:" + x));
-                    AddInfoNodes(s, id);
-                    if (GameData.Attributes.ContainsKey("nact:" + id))
-                    {
-                        s.Add(UiNode.Note($"Your night is over. Waiting for dawn… ({done}/{n})"));
-                        s.Add(PokeButton());
-                    }
-                    else
-                    {
-                        AddNightChoices(s, id, occ);
-                        s.Add(UiNode.Note($"{done}/{n} are asleep already."));
-                    }
-                    return s;
+                    case WEREWOLF when occ.Count(x => g.Orig(x) == WEREWOLF) == 1:
+                        title = L("Look at a card in the centre", "Посмотрите карту в центре", "הצץ בקלף במרכז");
+                        text = L("You may look at one of the three.", "Можно посмотреть одну из трёх.", "אפשר להציץ באחד מהשלושה.");
+                        choice.Add(CentreCards("peek:"));
+                        choice.Add(Sleep(L("Look at nothing", "Не смотреть", "לא להציץ")));
+                        break;
+                    case SEER:
+                        title = L("Look at a player's card", "Посмотрите карту игрока", "הצץ בקלף של שחקן");
+                        text = L("Tap a player, or choose two cards in the centre.", "Нажмите на игрока или выберите две карты в центре.", "הקש על שחקן, או בחר שני קלפים במרכז.");
+                        choice.Add(People(x => "seerp:" + x));
+                        choice.Add(B("rs-row ww-pairs", null, new[] { "c1,c2", "c1,c3", "c2,c3" }.Select(p => (UiNode?)Btn("ww-opt",
+                            L($"Centre {p[1]} + {p[4]}", $"Центр {p[1]} + {p[4]}", $"מרכז {p[1]} + {p[4]}"), night, Act("seerc:" + p))).ToArray()));
+                        choice.Add(Sleep(L("Look at nothing", "Не смотреть", "לא להציץ")));
+                        break;
+                    case ROBBER:
+                        title = L("Rob a player", "Ограбьте игрока", "שדוד שחקן");
+                        text = L("Tap a player: you swap cards with them and look at your new card.", "Нажмите на игрока: вы обменяетесь картами и посмотрите свою новую карту.", "הקש על שחקן: תחליפו קלפים ותסתכל בקלף החדש שלך.");
+                        choice.Add(People(x => "rob:" + x));
+                        choice.Add(Sleep(L("Rob nobody", "Никого не грабить", "לא לשדוד")));
+                        break;
+                    case TROUBLEMAKER:
+                        var picks = g.Csv("npick:" + me);
+                        title = L("Swap two players' cards", "Поменяйте карты двух игроков", "החלף קלפים בין שני שחקנים");
+                        text = L("Tap two other players. Nobody looks at the cards.", "Нажмите на двух других игроков. В карты никто не смотрит.", "הקש על שני שחקנים אחרים. אף אחד לא מסתכל בקלפים.");
+                        choice.Add(B("rs-voters", null, others.Select(x => (UiNode?)Player(x, picks.Contains(x) ? "on" : "", false, picks.Contains(x) ? Mark(true) : null,
+                            nameof(OneNightWerewolfGameFlow.Pick))).ToArray()));
+                        choice.Add(picks.Count == 2
+                            ? Btn("rs-btn primary", L("Swap their cards", "Поменять их карты", "החלף את הקלפים שלהם"), night, Act("tm:" + string.Join(",", picks)))
+                            : Btn("rs-btn primary", L($"Still to choose: {2 - picks.Count}", $"Осталось выбрать: {2 - picks.Count}", $"נותרו לבחירה: {2 - picks.Count}"), null, null, true));
+                        choice.Add(Sleep(L("Swap nobody", "Никого не менять", "לא להחליף")));
+                        break;
+                    case DRUNK:
+                        title = L("Take a card from the centre", "Возьмите карту из центра", "קח קלף מהמרכז");
+                        text = L("You must swap your card with one of them. You do not look at it.", "Вы обязаны поменять свою карту на одну из них. Смотреть в неё нельзя.", "עליך להחליף את הקלף שלך באחד מהם. לא מסתכלים בו.");
+                        choice.Add(CentreCards("drunk:"));
+                        break;
+                    default:
+                        (title, text) = role switch
+                        {
+                            WEREWOLF  => (L("The Werewolves know each other", "Оборотни знают друг друга", "אנשי הזאב מכירים זה את זה"), nothing),
+                            MINION    => (L("You know the Werewolves", "Вы знаете оборотней", "אתה מכיר את אנשי הזאב"), L("They do not know you.", "Они вас не знают.", "הם לא מכירים אותך.")),
+                            MASON     => (L("The Masons know each other", "Масоны знают друг друга", "הבונים החופשיים מכירים זה את זה"), nothing),
+                            INSOMNIAC => (L("You will wake at dawn", "Вы проснётесь на рассвете", "תתעורר עם שחר"), L("Then you will see your card again.", "И снова увидите свою карту.", "ואז תראה שוב את הקלף שלך.")),
+                            _         => (L("Nothing to do tonight", "Этой ночью делать нечего", "אין מה לעשות הלילה"), L("Your card sleeps through the night.", "Ваша карта спит всю ночь.", "הקלף שלך ישן כל הלילה.")),
+                        };
+                        choice.Add(Sleep(L("Go to sleep", "Уснуть", "ללכת לישון"), true));
+                        break;
                 }
 
-                // ---------- day: discussion ----------
-                case "day":
-                {
-                    s.Add(UiNode.Text_("☀ Day — find the Werewolf", "ffe0a8"));
-                    s.Add(UiNode.Text_("Discuss! Claim, bluff, accuse. When the village is ready, everyone votes " +
-                                       "at once; the player with the most votes dies (at least 2 votes needed).", "cbb493"));
-                    AddInfoNodes(s, id);
-                    int ready = occ.Count(x => GameData.Attributes.GetValueOrDefault("ready:" + x) == "1");
-                    if (GameData.Attributes.GetValueOrDefault("ready:" + id) == "1")
-                    {
-                        s.Add(UiNode.Note($"Waiting for the rest of the village… ({ready}/{n} ready)"));
-                        s.Add(PokeButton());
-                    }
-                    else
-                    {
-                        s.Add(UiNode.Button("I'm ready to vote", nameof(DayReady), null, null, "ok big"));
-                        s.Add(UiNode.Note($"{ready}/{n} ready to vote."));
-                    }
-                    s.Add(RolesInPlayNode());
-                    return s;
-                }
+                s.Add(B("rs-vote", null,
+                    B("ww-you", null, Token(role), Label(L($"Your card: {RoleName(role)}", $"Ваша карта: {RoleName(role)}", $"הקלף שלך: {RoleName(role)}"))),
+                    UiNode.T("rs-h2", title),
+                    UiNode.T("rs-p", text),
+                    Facts(me)));
+                s.AddRange(choice);
+                s.Add(UiNode.T("rs-foot-note", progress));
+                return s;
+            }
 
-                // ---------- vote ----------
-                case "vote":
+            // ---- the day: talk; then everyone says they are ready ----
+            private List<UiNode?> DayScreen()
+            {
+                int ready = occ.Count(x => g.Attr("ready:" + x) == "1");
+                var s = new List<UiNode?>
                 {
-                    s.Add(UiNode.Text_("⚖ The vote — who dies?", "ff6b6b"));
-                    AddInfoNodes(s, id);
-                    int voted = occ.Count(x => GameData.Attributes.ContainsKey("vote:" + x));
-                    if (GameData.Attributes.ContainsKey("vote:" + id))
-                    {
-                        s.Add(UiNode.Note($"You voted for {Name(GameData.Attributes["vote:" + id])}. " +
-                                          $"Waiting… ({voted}/{n} voted)"));
-                        s.Add(PokeButton());
-                    }
-                    else
-                    {
-                        s.Add(UiNode.Text_("Point at a player:"));
-                        AddPlayerButtons(s, occ.Where(x => x != id),
-                            x => UiNode.Button(Name(x), nameof(Vote), new() { { "target", x } }, null, "no"));
-                        s.Add(UiNode.Note($"{voted}/{n} have voted. Votes are simultaneous and public afterwards."));
-                    }
-                    return s;
+                    Top(),
+                    UiNode.T("rs-h1 ww-title", L("Find the Werewolf", "Найдите оборотня", "מצאו את איש הזאב")),
+                    UiNode.T("rs-p", L("Talk: claim, bluff, accuse. Then everyone votes at once.", "Обсуждайте: заявляйте, блефуйте, обвиняйте. Потом все голосуют одновременно.", "דברו: הצהירו, בלפו, האשימו. אחר כך כולם מצביעים יחד.")),
+                    Ring(id => Player(id, "", false, g.Attr("ready:" + id) == "1" ? Mark(true) : null),
+                         B("rs-core", null,
+                             B("ww-minis", null, Centers.Select(_ => (UiNode?)UiNode.Img("", Art + "back.webp")).ToArray()),
+                             Label(L("The centre", "Центр", "המרכז")))),
+                    Cards(g.Deck(), L("The cards of this game", "Карты этой игры", "הקלפים במשחק הזה")),
+                };
+                if (me == null || g.Attr("ready:" + me) == "1")
+                    s.Add(B("rs-status", L($"Ready to vote: {ready}/{n}", $"Готовы голосовать: {ready}/{n}", $"מוכנים להצביע: {ready}/{n}")));
+                else
+                {
+                    s.Add(UiNode.T("rs-foot-note", L("Your card and what you saw at night: the card button at the top.", "Ваша карта и то, что вы видели ночью, — под кнопкой с карточкой вверху.", "הקלף שלך ומה שראית בלילה: כפתור הכרטיס למעלה.")));
+                    s.Add(Btn("rs-btn primary", L("Ready to vote", "Готов голосовать", "מוכן להצביע"), nameof(OneNightWerewolfGameFlow.DayReady)));
                 }
+                return s;
+            }
 
-                // ---------- over: full reveal ----------
-                default:
+            // ---- the vote: a tap on a player; it can be changed until the last vote is in ----
+            private List<UiNode?> VoteScreen()
+            {
+                int voted = occ.Count(x => g.Attr("vote:" + x) != "");
+                string mine = me == null ? "" : g.Attr("vote:" + me);
+                return new List<UiNode?>
                 {
-                    var winnerIds = (GameData.Attributes.GetValueOrDefault("winnerIds", "") ?? "")
-                                    .Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-                    var deaths = (GameData.Attributes.GetValueOrDefault("deaths", "") ?? "")
-                                 .Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-                    s.Add(UiNode.Banner(GameData.Attributes.GetValueOrDefault("result", "Game over"),
-                                        winnerIds.Contains(id) ? "win" : "lose"));
-                    s.Add(UiNode.Text_(winnerIds.Contains(id) ? "🏆 You win!" : "You lose.",
-                                       winnerIds.Contains(id) ? "5fd08a" : "ff6b6b", 20, "big"));
-                    s.Add(UiNode.Text_("The truth of the night:", "d9b98a"));
-                    foreach (var x in occ)
-                    {
-                        string mark = (deaths.Contains(x) ? " 💀" : "") + (winnerIds.Contains(x) ? " 🏆" : "");
-                        string change = Orig(x) == Cur(x)
-                            ? "stayed the " + RoleName(Cur(x))
-                            : $"was dealt the {RoleName(Orig(x))} — ended as the {RoleName(Cur(x))}";
-                        s.Add(UiNode.Row(
-                            UiNode.Image(A(Cur(x) + ".webp"), 64),
-                            UiNode.Text_($"{Name(x)}{mark} — {change}", x == id ? "ffe0a8" : null)));
-                    }
-                    s.Add(UiNode.Text_("Center cards:", "d9b98a"));
-                    s.Add(UiNode.Row(Enumerable.Range(1, 3)
-                        .Select(i => UiNode.Col(
-                            UiNode.Image(A(Cur("c" + i) + ".webp"), 90),
-                            UiNode.Text_(RoleName(Cur("c" + i)))))
-                        .ToArray()));
-                    string log = GameData.Attributes.GetValueOrDefault("log", "");
-                    if (!string.IsNullOrEmpty(log)) s.Add(UiNode.Log(log));
-                    return s;
+                    Top(),
+                    UiNode.T("rs-h1 ww-title", L("Who dies?", "Кто умрёт?", "מי ימות?")),
+                    UiNode.T("rs-p", L("Whoever gets the most votes dies, if it is at least two. Tied players all die.",
+                                       "Умирает тот, кто набрал больше всех голосов, если их хотя бы два. При равенстве умирают все, кто набрал поровну.",
+                                       "מי שקיבל הכי הרבה קולות מת, אם קיבל לפחות שניים. בתיקו מתים כל המובילים.")),
+                    Ring(id => Player(id, id == mine ? "aim" : "", false, null, me != null && id != me ? nameof(OneNightWerewolfGameFlow.Vote) : null),
+                         B("rs-core", null, UiNode.T("rs-h2", L("Voted", "Голоса", "הצביעו")), UiNode.T("rs-num", $"{voted}/{n}"))),
+                    me == null ? null : UiNode.T("rs-foot-note", mine == ""
+                        ? L("Tap a player. The votes are opened together.", "Нажмите на игрока. Голоса вскрываются одновременно.", "הקש על שחקן. הקולות נחשפים יחד.")
+                        : L("Tap another player to change your vote. The votes are opened together.", "Нажмите на другого игрока, чтобы изменить голос. Голоса вскрываются одновременно.", "הקש על שחקן אחר כדי לשנות את ההצבעה. הקולות נחשפים יחד.")),
+                };
+            }
+
+            // ---- the end: who won, every card as it lies, and every vote ----
+            private List<UiNode?> OverScreen(End e)
+            {
+                var (head, detail) = g.Result(lang);
+                string colour = e.village ? "rs-teal" : e.wolves || e.minion ? "rs-red" : "rs-amber";
+                var killed = occ.Where(e.deaths.Contains).Select(Name).ToList();
+
+                var dossier = B("rs-dossier", null, Rule(L("The truth of the night", "Правда этой ночи", "האמת של הלילה")));
+                foreach (var id in occ)
+                {
+                    string cur = g.Cur(id), orig = g.Orig(id), vote = g.Attr("vote:" + id);
+                    dossier.Add(B("ww-file" + (e.deaths.Contains(id) ? " dead" : ""), null,
+                        Token(cur),
+                        B("ww-file-t", null,
+                            B("ww-file-n", null,
+                                UiNode.T("rs-seat-n", Name(id)),
+                                id == me ? UiNode.T("rs-tag dim", L("You", "Вы", "אתה")) : null,
+                                e.deaths.Contains(id) ? Ic("skull", "rs-red") : null,
+                                e.winners.Contains(id) ? Ic("cup", "rs-amber") : null),
+                            UiNode.T("ww-sub", orig == cur ? RoleName(cur)
+                                : L($"{RoleName(cur)} · was dealt {RoleName(orig)}", $"{RoleName(cur)} · при раздаче: {RoleName(orig)}", $"{RoleName(cur)} · חולק: {RoleName(orig)}")),
+                            vote == "" ? null : UiNode.T("ww-sub dim", L($"voted for {Name(vote)}", $"голос против: {Name(vote)}", $"הצבעה נגד: {Name(vote)}")))));
                 }
+                dossier.Add(Rule(L("In the centre", "В центре", "במרכז")),
+                    B("rs-row", null, Centers.Select(c => (UiNode?)B("ww-role", null, Token(g.Cur(c)), UiNode.T("ww-role-n", RoleName(g.Cur(c))))).ToArray()));
+
+                return new List<UiNode?>
+                {
+                    Top(false),
+                    B("rs-center", null,
+                        Ic(e.tannerDied ? "skull" : e.village ? "sun" : "moon", "rs-seal " + colour),
+                        Label(killed.Count == 0 ? L("Nobody died", "Никто не умер", "אף אחד לא מת")
+                            : (killed.Count == 1 ? L("Killed: ", "Жертва: ", "קורבן: ") : L("Killed: ", "Жертвы: ", "קורבנות: ")) + string.Join(", ", killed)),
+                        UiNode.T("rs-big " + colour, head),
+                        UiNode.T("rs-p", detail),
+                        me == null ? null : UiNode.T("rs-h2 " + (e.winners.Contains(me) ? "rs-amber" : "rs-mute"),
+                            e.winners.Contains(me) ? L("You win", "Вы победили", "ניצחת") : L("You lose", "Вы проиграли", "הפסדת")),
+                        dossier,
+                        B("rs-stack", null,
+                            host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                            Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                };
+            }
+
+            // ---- the rules: a sheet over the screen ----
+            private UiNode Rules()
+            {
+                UiNode Side(string icon, string colour, string name, string text)
+                    => B("rs-side-card " + colour, null, Ic(icon), new UiNode { Type = "text", Text = name, Class = "rs-side-n" }, UiNode.T("rs-t", text));
+                UiNode Step(int i, string name, string text)
+                    => B("rs-step", null, UiNode.T("rs-step-n", i.ToString()), B("", null, UiNode.T("rs-step-h", name), UiNode.T("rs-t", text)));
+                var deck = started ? g.Deck() : BuildDeck(Math.Max(g.MinPlayers, n));
+
+                var sheet = B("rs-sheet", null,
+                    Close("info"),
+                    Label(L("How to play", "Как играть", "איך משחקים")),
+                    UiNode.T("rs-h1", L("One Night Werewolf", "Одна ночь: Оборотень", "לילה אחד: איש זאב")),
+                    UiNode.T("rs-t rs-mute", L(
+                        "A game of bluff for 3 to 10 players that lasts one night and one day. Everyone gets a card in secret, and three more lie face down in the centre. At night some cards look at others or swap them, so by morning you may not be who you were.",
+                        "Игра на блеф для 3–10 игроков: одна ночь и один день. Каждый тайно получает карту, ещё три лежат в центре рубашкой вверх. Ночью одни карты подсматривают, другие меняются местами, и к утру вы можете оказаться не тем, кем были.",
+                        "משחק בלוף ל-3 עד 10 שחקנים, שנמשך לילה אחד ויום אחד. כל אחד מקבל קלף בסתר, ועוד שלושה מונחים הפוכים במרכז. בלילה חלק מהקלפים מציצים באחרים או מחליפים ביניהם, כך שעד הבוקר ייתכן שכבר אינך מי שהיית.")),
+                    B("rs-sides", null,
+                        Side("sun", "rs-teal", L("The Village", "Деревня", "הכפר"), L(
+                            "Wins if at least one Werewolf dies. If no player is a Werewolf, it wins only if nobody dies.",
+                            "Побеждает, если умирает хотя бы один оборотень. Если оборотней среди игроков нет, то только если никто не умер.",
+                            "מנצח אם לפחות איש זאב אחד מת. אם אין איש זאב בין השחקנים, רק אם אף אחד לא מת.")),
+                        Side("moon", "rs-red", L("The Werewolves", "Оборотни", "אנשי הזאב"), L(
+                            "Win if no Werewolf dies. The Minion wins with them, even dead.",
+                            "Побеждают, если ни один оборотень не умер. Приспешник побеждает вместе с ними, даже мёртвый.",
+                            "מנצחים אם אף איש זאב לא מת. המשרת מנצח איתם, גם אם מת."))),
+                    Rule(L("One night, one day, one vote", "Одна ночь, один день, одно голосование", "לילה אחד, יום אחד, הצבעה אחת")),
+                    Step(1, L("The night", "Ночь", "הלילה"), L(
+                        "Everyone looks at their card and does what it allows, all at once and in secret. The cards act in a fixed order: Werewolves, Minion, Masons, Seer, Robber, Troublemaker, Drunk, Insomniac.",
+                        "Каждый смотрит свою карту и делает то, что она позволяет, — все одновременно и втайне. Карты срабатывают в строгом порядке: оборотни, приспешник, масоны, провидица, грабитель, смутьян, пьяница, бессонница.",
+                        "כל אחד מסתכל בקלף שלו ועושה מה שהוא מאפשר, כולם יחד ובסתר. הקלפים פועלים בסדר קבוע: אנשי זאב, משרת, בונים חופשיים, חוזה, שודד, עושה צרות, שיכור, נדודי שינה.")),
+                    Step(2, L("The day", "День", "היום"), L(
+                        "Talk. Say who you are, or lie. Work out who is a Werewolf now: you are on the side of the card that lies in front of you, even if you never saw it.",
+                        "Обсуждайте. Говорите, кто вы, или лгите. Вычислите, кто оборотень сейчас: вы на стороне той карты, что лежит перед вами, даже если вы её не видели.",
+                        "דברו. אמרו מי אתם, או שקרו. גלו מי איש זאב עכשיו: אתה בצד של הקלף שמונח לפניך, גם אם לא ראית אותו.")),
+                    Step(3, L("The vote", "Голосование", "ההצבעה"), L(
+                        "Everyone votes at once. The player with the most votes dies if they have at least two; tied players all die. Then every card is turned over.",
+                        "Все голосуют одновременно. Умирает набравший больше всех голосов, если их хотя бы два; при равенстве умирают все, кто набрал поровну. Затем все карты открываются.",
+                        "כולם מצביעים יחד. מי שקיבל הכי הרבה קולות מת, אם קיבל לפחות שניים; בתיקו מתים כל המובילים. אחר כך כל הקלפים נחשפים.")),
+                    Rule(L("The cards of this game", "Карты этой игры", "הקלפים במשחק הזה")));
+                foreach (var r in WakeOrder.Where(deck.Contains))
+                {
+                    int c = deck.Count(x => x == r);
+                    sheet.Add(B("ww-rolecard", null, Token(r), B("", null,
+                        UiNode.T("rs-step-h", RoleName(r) + (c > 1 ? " ×" + c : "")),
+                        UiNode.T("rs-t", TeamName(r) + ". " + RoleText(r)))));
+                }
+                sheet.Add(Btn("rs-btn", L("Games list", "Список игр", "רשימת המשחקים"), "@back"));
+                return B("rs-pop", null, sheet).SetId("info");
             }
         }
-
-        // The night decision UI for this seat's DEALT role.
-        private void AddNightChoices(List<UiNode> s, string id, List<string> occ)
-        {
-            string role = Orig(id);
-            s.Add(UiNode.Row(
-                UiNode.Image(A(role + ".webp"), 90),
-                UiNode.Text_("Your dealt role: " + RoleName(role), TeamColor(role), 18, "big")));
-
-            var sleep = UiNode.Button("Go back to sleep", nameof(Night), new() { { "act", "sleep" } }, null, "big");
-
-            switch (role)
-            {
-                case WEREWOLF when occ.Count(x => Orig(x) == WEREWOLF) == 1:
-                    s.Add(UiNode.Text_("You may peek at ONE center card:"));
-                    s.Add(UiNode.Row(Enumerable.Range(1, 3)
-                        .Select(i => UiNode.Button("Center " + i, nameof(Night), new() { { "act", "peek:c" + i } }, null, "ok"))
-                        .ToArray()));
-                    s.Add(sleep);
-                    break;
-
-                case SEER:
-                    s.Add(UiNode.Text_("Look at ONE player's card…"));
-                    AddPlayerButtons(s, occ.Where(x => x != id),
-                        x => UiNode.Button(Name(x), nameof(Night), new() { { "act", "seerp:" + x } }, null, "ok"));
-                    s.Add(UiNode.Text_("…or TWO center cards:"));
-                    s.Add(UiNode.Row(
-                        UiNode.Button("Center 1 & 2", nameof(Night), new() { { "act", "seerc:c1,c2" } }, null, "ok"),
-                        UiNode.Button("Center 1 & 3", nameof(Night), new() { { "act", "seerc:c1,c3" } }, null, "ok"),
-                        UiNode.Button("Center 2 & 3", nameof(Night), new() { { "act", "seerc:c2,c3" } }, null, "ok")));
-                    s.Add(sleep);
-                    break;
-
-                case ROBBER:
-                    s.Add(UiNode.Text_("Swap cards with a player and look at your new card:"));
-                    AddPlayerButtons(s, occ.Where(x => x != id),
-                        x => UiNode.Button("Rob " + Name(x), nameof(Night), new() { { "act", "rob:" + x } }, null, "ok"));
-                    s.Add(sleep);
-                    break;
-
-                case TROUBLEMAKER:
-                    s.Add(new UiNode
-                    {
-                        Type = "checks",
-                        Options = occ.Where(x => x != id).Select(x => new UiOption(Name(x), x)).ToList(),
-                        Need = 2,
-                        Action = nameof(Night),
-                        ArgKey = "tm",
-                        Text = "Swap these two players' cards"
-                    });
-                    s.Add(sleep);
-                    break;
-
-                case DRUNK:
-                    s.Add(UiNode.Text_("You MUST exchange your card with a center card (without looking):"));
-                    s.Add(UiNode.Row(Enumerable.Range(1, 3)
-                        .Select(i => UiNode.Button("Center " + i, nameof(Night), new() { { "act", "drunk:c" + i } }, null, "ok"))
-                        .ToArray()));
-                    break;
-
-                default:
-                    s.Add(UiNode.Text_(role == WEREWOLF
-                        ? "You've seen your packmate. Nothing more to do tonight."
-                        : "Your role does nothing more tonight."));
-                    s.Add(sleep);
-                    break;
-            }
-        }
-
-        // This seat's accumulated private knowledge (partners seen, cards peeked, swap receipts).
-        private void AddInfoNodes(List<UiNode> s, string id)
-        {
-            var info = GameData.Attributes.GetValueOrDefault("ninfo:" + id, "");
-            var role = Orig(id);
-            s.Add(UiNode.Text_($"Your dealt role: {RoleName(role)}", TeamColor(role)));
-            if (string.IsNullOrEmpty(info)) return;
-            s.Add(UiNode.Col(info.Split('\n')
-                .Select(line => UiNode.Text_("• " + line, "9fd0ff"))
-                .ToArray()));
-        }
-
-        // Refresh/unstick control for waiting players (a vacated seat can otherwise strand a
-        // phase whose last expected submission will never arrive — see TryAdvancePhase).
-        private UiNode PokeButton() => UiNode.Button("Check again", nameof(Poke));
-
-        // Which roles are in the game is PUBLIC knowledge in One Night Werewolf (the box shows the
-        // cards before dealing) and the discussion depends on it — e.g. "the Drunk isn't even in
-        // play tonight". Built from the roles actually DEALT (order seats + center), not from the
-        // live seat count, so it stays truthful if a seat vacates mid-game.
-        private UiNode RolesInPlayNode()
-        {
-            var order = (GameData.Attributes.GetValueOrDefault("order", "") ?? "")
-                        .Split(',', StringSplitOptions.RemoveEmptyEntries);
-            var dealt = order.Concat(new[] { "c1", "c2", "c3" }).Select(Orig)
-                             .Where(r => r != "").ToList();
-            var counts = new Dictionary<string, int>();
-            var firstSeen = new List<string>();
-            foreach (var r in dealt)
-            {
-                if (!counts.ContainsKey(r)) { counts[r] = 0; firstSeen.Add(r); }
-                counts[r]++;
-            }
-            var tiles = firstSeen.Select(r => UiNode.Col(
-                UiNode.Image(A("token_" + r + ".webp"), 54),
-                UiNode.Text_(RoleName(r) + (counts[r] > 1 ? " ×" + counts[r] : ""), "cbb493", 12)
-            )).ToList();
-
-            var rows = new List<UiNode> { UiNode.Text_("Roles in play — 3 of them lie in the center:", "d9b98a") };
-            for (int i = 0; i < tiles.Count; i += 6)
-                rows.Add(UiNode.Row(tiles.Skip(i).Take(6).ToArray()));
-            return UiNode.Col(rows.ToArray());
-        }
-
-        // Lay button lists out three per row so 9 players don't become one endless column.
-        private static void AddPlayerButtons(List<UiNode> s, IEnumerable<string> ids, Func<string, UiNode> make)
-        {
-            var buttons = ids.Select(make).ToList();
-            for (int i = 0; i < buttons.Count; i += 3)
-                s.Add(UiNode.Row(buttons.Skip(i).Take(3).ToArray()));
-        }
-
-        private static string TeamColor(string role) => role switch
-        {
-            WEREWOLF or MINION => "ff6b6b",
-            TANNER => "d9a45f",
-            _ => "5fd08a",
-        };
-
-        private static string RoleBlurb(string role) => role switch
-        {
-            WEREWOLF => "Werewolf team. Survive the vote — deny everything.",
-            MINION => "Werewolf team. Protect the wolves — even by dying in their place.",
-            MASON => "Village team. You and the other Mason can vouch for each other.",
-            SEER => "Village team. Tonight you may peek at a player's card, or two center cards.",
-            ROBBER => "Village team. Tonight you may steal someone's card — and become it.",
-            TROUBLEMAKER => "Village team. Tonight you may swap two OTHER players' cards.",
-            DRUNK => "Village team. Tonight you swap into a center card. You won't know which role you got.",
-            INSOMNIAC => "Village team. You wake at dawn and check what card you ended up with.",
-            HUNTER => "Village team. If you die, whoever you voted for dies with you.",
-            TANNER => "No team. You HATE your life — you win only if the village kills you.",
-            _ => "Village team. No night power — use your eyes and ears by day.",
-        };
     }
 }

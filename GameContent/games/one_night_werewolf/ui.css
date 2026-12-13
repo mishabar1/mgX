@@ -1,0 +1,79 @@
+/* One Night Werewolf — the look of the 2D table games (../resistance/ui.css) in the colours of a
+   village at night, plus what only this game has: the cards. The server sends the screen
+   (OneNightWerewolfGameFlow.cs); the root node carries "rs ww", and "day" from dawn on. */
+@import url(../resistance/ui.css);
+
+.rs.ww { --amber: #f2c14e; --amber-d: #c9962a; --line: rgba(200, 214, 255, .16); --card: rgba(214, 226, 255, .05); background: #04060b; }
+.rs.ww .rs-frame { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(80% 36% at 50% 0%, rgba(150, 170, 255, .17), transparent 72%),
+    radial-gradient(70% 34% at 50% 100%, rgba(60, 80, 170, .22), transparent 72%),
+    linear-gradient(180deg, #0f1424, #080a12 55%, #0b0f1c); }
+.rs.ww.day .rs-frame { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(80% 36% at 50% 0%, rgba(242, 193, 78, .2), transparent 72%),
+    radial-gradient(70% 34% at 50% 100%, rgba(200, 120, 50, .14), transparent 72%),
+    linear-gradient(180deg, #1d1810, #0d0c0a 55%, #15110b); }
+.rs.ww .rs-frame.spy-tint { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(90% 50% at 50% 30%, rgba(239, 68, 68, .17), transparent 72%),
+    linear-gradient(180deg, #1c0f12, #0c090b 60%, #170a0d); }
+.rs.ww .rs-frame.res-tint { background:
+    radial-gradient(rgba(255, 255, 255, .03) 1px, transparent 1.2px) 0 0 / 14px 14px,
+    radial-gradient(90% 50% at 50% 30%, rgba(28, 200, 212, .14), transparent 72%),
+    linear-gradient(180deg, #0d1520, #090b10 60%, #0b111c); }
+.rs.ww .rs-btn.primary { border-color: #ffe29a !important; background: linear-gradient(180deg, #f1c75a, #b88a1e) !important; box-shadow: 0 8px 26px rgba(230, 184, 74, .32), inset 0 1px 0 rgba(255, 255, 255, .45); }
+.rs.ww .rs-sheet { background: #141826; }
+.rs.ww.day .rs-sheet { background: #1b1714; }
+
+/* ---- this game's signs: the moon, the sun, the dead, the winners ---- */
+.ic-moon { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 14.6A9 9 0 0 1 9.4 3.500 9 9 0 1 0 20.500 14.600z'/%3E%3C/svg%3E"); }
+.ic-sun { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM11 1h2v3.500h-2zM11 19.500h2V23h-2zM1 11h3.500v2H1zM19.500 11H23v2h-3.500zM4.200 5.600l1.400-1.400 2.500 2.500-1.400 1.400zM15.900 17.300l1.400-1.400 2.500 2.500-1.400 1.400zM4.200 18.400l2.500-2.500 1.400 1.400-2.500 2.500zM15.900 6.700l2.500-2.500 1.400 1.400-2.500 2.500z'/%3E%3C/svg%3E"); }
+.ic-skull { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2a8 8 0 0 0-8 8c0 2.600 1.200 4.900 3 6.300V19a1 1 0 0 0 1 1h1v-2h2v2h2v-2h2v2h1a1 1 0 0 0 1-1v-2.700c1.800-1.400 3-3.700 3-6.300a8 8 0 0 0-8-8zM9 9.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm6 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4z'/%3E%3C/svg%3E"); }
+.ic-cup { --i: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M7 3h10v2h3v3a4 4 0 0 1-4 4h-.300A5 5 0 0 1 13 14.900V18h3v2H8v-2h3v-3.100A5 5 0 0 1 8.300 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.700V7zm10 0v2.700A2 2 0 0 0 18 8V7h-1z'/%3E%3C/svg%3E"); }
+.ww-moon { color: #b9c6ff; }
+.ww-coreic { font-size: 30px; }
+.ww-title { margin-top: 14px; }
+
+/* ---- the cards: a card's face, its round token, its back ---- */
+.ww-card { width: 150px; border-radius: 12px; border: 1.5px solid var(--line); box-shadow: 0 12px 34px rgba(0, 0, 0, .6); margin-bottom: 6px; }
+.rs-mine .ww-card { width: 104px; }
+.ww-token { flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
+.ww-note { max-width: 300px; margin: 4px auto 0; font-size: 11.5px; line-height: 1.4; color: var(--faint); text-align: center; }
+.ww-roles { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.ww-roles .rs-row { align-items: flex-start; gap: 8px 4px; }
+.ww-role { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 66px; }
+.ww-role .ww-token { width: 38px; height: 38px; }
+.ww-role-n { font-size: 9.5px; font-weight: 700; letter-spacing: .03em; line-height: 1.2; text-align: center; color: var(--mute); }
+.ww-centers { display: flex; justify-content: center; gap: 12px; margin: 4px 0 12px; }
+.ww-back { position: relative; width: 78px; border-radius: 9px; overflow: hidden; border: 1.5px solid var(--line) !important; box-shadow: 0 8px 20px rgba(0, 0, 0, .5); transition: transform .12s; }
+.ww-back img { display: block; width: 100%; }
+.ww-back span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 800; color: #fff; text-shadow: 0 2px 10px #000, 0 0 3px #000; }
+.ww-back:active { transform: scale(.95); }
+.ww-minis { display: flex; gap: 5px; }
+.ww-minis img { width: 27px; border-radius: 4px; border: 1px solid var(--line); }
+
+/* ---- the night: the player's card, what it showed, the choice ---- */
+.ww-you { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ww-info { display: flex; flex-direction: column; gap: 7px; width: 100%; max-width: 320px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.ww-fact { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 600; text-align: start; }
+.ww-fact .ww-token { width: 28px; height: 28px; }
+.rs.ww .rs-voters { max-width: none; margin: 4px 0 12px; }
+.ww-pairs { margin-bottom: 12px; }
+.ww-opt { padding: 8px 13px !important; border-radius: 999px; border: 1px solid var(--line) !important; background: var(--card) !important; font-size: 12px !important; font-weight: 700 !important; color: var(--mute) !important; }
+.rs.ww .rs-btn + .rs-btn { margin-top: 8px; }
+
+/* ---- the vote: the player this viewer points at ---- */
+.rs-pl.aim .rs-av { border-color: var(--red); box-shadow: 0 0 0 3px rgba(239, 68, 68, .2), 0 0 18px rgba(239, 68, 68, .55); }
+
+/* ---- the end: every card as it lies; the cards in the rules ---- */
+.ww-file { display: flex; align-items: center; gap: 10px; }
+.ww-file.dead .ww-token { filter: grayscale(1) brightness(.75); }
+.ww-file-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ww-file-n { display: flex; align-items: center; gap: 7px; }
+.ww-file-n .ic { font-size: 15px; }
+.ww-sub { font-size: 11.5px; color: var(--mute); text-align: start; }
+.ww-sub.dim { color: var(--faint); }
+.ww-rolecard { display: flex; align-items: flex-start; gap: 12px; }
+.ww-rolecard .ww-token { width: 38px; height: 38px; }
+.ww-rolecard .rs-t { color: var(--mute); font-size: 12.5px; line-height: 1.4; }
