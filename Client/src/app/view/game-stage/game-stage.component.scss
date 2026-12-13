@@ -45,6 +45,10 @@ app-game-stage {
 
 /* letters standing in the item's XY plane */
 .st-text { transform: translate(-50%, -50%) scaleX(var(--sx, 1)); white-space: pre; font: 800 50px/1 'Segoe UI', Arial, sans-serif; text-shadow: 0 .04em 0 rgba(0, 0, 0, .35); }
+/* a die: its picture, and the number it shows over it */
+.st-die img { width: 100%; height: 100%; object-fit: contain; }
+.st-die-n { position: absolute; left: 50%; top: 0; transform: translate(-50%, -100%); padding: 0 .3em; border-radius: .2em;
+  background: rgba(20, 20, 20, .85); color: #ffd166; font-weight: 800; line-height: 1.2; }
 /* a text that is not laid down faces the camera, like a cut-out */
 .st-text.st-stand { transform: translate(-50%, -50%) rotateY(calc(var(--yaw) - var(--py, 0deg))) rotateX(var(--tilt)) scaleX(var(--sx, 1)); }
 

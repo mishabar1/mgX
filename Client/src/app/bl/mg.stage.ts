@@ -20,6 +20,7 @@ import {GAMES_BASE} from './mg.three';
 //   ARROW     a flat arrow along the item's +X ("len" attribute)
 //   OBJECT    a 3D model, as a cardboard cut-out of its picture (tools/model-pictures) that turns
 //             to face the camera; a flat model (a marker) lies on the table instead
+//   DIE       the die's picture (dices/d.glb), facing the camera, with the number it shows ("result") over it
 //   SOUND     is played
 // Each seated player's own table and hand (PlayerData.table / hand: Splendor's gems and cards) are drawn where the
 // 3D view puts them: at the seat's avatar, turned to face the middle of the table, then at the seat's
@@ -218,7 +219,7 @@ export class MgStage {
     const pic = asset?.type === 'OBJECT' ? this.pics[asset.frontURL] : undefined;
     // a cut-out faces the camera, so its own turn is not applied
     const p = it.position, r = it.rotation;
-    const upright = (asset?.type === 'OBJECT' && !pic?.flat) || (asset?.type === 'TEXT3D' && Math.abs(r.x) < 1 && Math.abs(r.z) < 1);
+    const upright = (asset?.type === 'OBJECT' && !pic?.flat) || asset?.type === 'DIE' || (asset?.type === 'TEXT3D' && Math.abs(r.x) < 1 && Math.abs(r.z) < 1);
     n.yaw = (this.nodes.get(n.parent.dataset['id'] || '')?.yaw || 0) + (upright ? 0 : r.y);
     n.el.style.setProperty('--py', n.yaw + 'deg');
     const s = n.scale = {x: around.x * it.scale.x, y: around.y * it.scale.y, z: around.z * it.scale.z};
@@ -229,7 +230,7 @@ export class MgStage {
     const mine = !a['owner'] || a['owner'] === this.seat;
     const marked = !!a['moveMarker'] || a['captureTarget'] == '1';
     const colour = MgStage.colour(a['tint']) || (marked && asset?.type === 'OBJECT' ? '#ffe000' : '');
-    const made = [it.asset || '', asset?.type || '', it.text || '', colour, mine, a['len'] || '', a['textColor'] || '', s.x, s.y, s.z].join('|');
+    const made = [it.asset || '', asset?.type || '', it.text || '', colour, mine, a['len'] || '', a['textColor'] || '', a['result'] || '', s.x, s.y, s.z].join('|');
     if (made !== n.made) {
       n.body?.remove();
       n.body = asset ? this.body(it, asset, pic, colour, mine, s) : null;
@@ -319,6 +320,16 @@ export class MgStage {
           skin.classList.add('st-tinted');
         }
         b.append(skin);
+        return b;
+      }
+
+      case 'DIE': {   // about two units tall, as the 3D view draws it
+        const b = div('st-body st-card st-die'), size = 2 * s.y * U, pic = this.pics['dices/d.glb'];
+        Object.assign(b.style, {width: size + 'px', height: size + 'px', left: -size / 2 + 'px', top: -size / 2 + 'px', fontSize: size * 0.32 + 'px'});
+        if (pic) { const img = new Image(); img.draggable = false; img.src = url(pic.pic); b.append(img); }
+        const n = div('st-die-n');
+        n.textContent = parseInt(a['result'] || '0', 10) > 0 ? a['result'] : '?';
+        b.append(n);
         return b;
       }
 

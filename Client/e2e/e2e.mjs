@@ -710,6 +710,22 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gK2.id }, alice.token);
   }
 
+  section('Small World in the stage view: the map in its own proportions, the score line, "what now"');
+  {
+    const gW2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SMALL_WORLD' }, alice.token)).json;
+    await seatAndStart(gW2.id, alice, 1);
+    const flatW = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gW2.id, 'GET', null, alice.token)).json;
+    const mine = v.players.find(p => p.user?.id === alice.user.id);
+    const board = flatW(v.table).find(i => i.attributes?.board === '1');
+    ok('Small World: the stage view draws it; the map\'s scale lets its picture keep its proportions (it came out half its height)',
+       v.stage === true && board?.scale.x === board?.scale.z && /^Round 1\/\d+   ·   .+ 5c   ·   .+ 5c$/.test(v.attributes['score'] || ''),
+       `${JSON.stringify(board?.scale)} | ${v.attributes['score']}`);
+    ok('Small World: the first player is told to choose a race and a power, in the panel',
+       v.attributes['now:' + mine.id] === 'Your turn: choose a race and a special power.' && (mine.screen || []).length > 0, v.attributes['now:' + mine.id]);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gW2.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

@@ -555,7 +555,7 @@ namespace MG.Server.GameFlows
 
             // the real scoreboard art from the box, flat on the mat behind the score row (decor)
             addItem(addAsset(new TokenAssetData("carcassonne/scoreboard.webp")))
-                .SetPosition(0, 0.02, hudTopZ - 8.5).SetScale(11, 0.1, 7.6).AddAttribute("decor", "1");
+                .SetPosition(0, 0.02, hudTopZ - 8.5).SetScale(11, 0.1, 11).AddAttribute("decor", "1");   // 11 x 7.6: the picture keeps its proportions
 
             // the scores and the tiles left: a line at the top of the page (the stage view), words on the table (VR)
             var order0 = ListAttr("order");

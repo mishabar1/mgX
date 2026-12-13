@@ -69,7 +69,7 @@ The server decides everything in both.
   HTML elements in 3D space (`view/game-stage`, `bl/mg.stage.ts`), for a phone or a computer screen. The
   server names the games it can draw (`BaseGameFlow.GamesWithStage`, sent as `GameData.Stage`); such a game
   opens there, and the three.js view stays one button away, for VR (`game-play/:id?view=3d`). The stage
-  knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, SOUND)
+  knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, DIE, SOUND)
   and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`; an item
   with `vrText`, the words a game writes on the table for VR (whose turn, scores, hints), is not drawn: the
   page has its own lines for them, "what now" and the score; an item with `decor` (a felt or mat bigger than the
@@ -83,7 +83,7 @@ The server decides everything in both.
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
-  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan.
+  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World.
   A seat's panel (`PlayerData.Screen`, the UiNode tree the 3D view draws in its scene) is HTML here
   (`comps/stage-panel`): docked by the edge the server named on a wide screen, a sheet across the bottom on a
   narrow one; the scene keeps clear of it. The "what now" line is green while the server's `act:<seat>` says
@@ -239,13 +239,14 @@ table under the mouse or finger, in a headset the head and both hands.
 ### Asset formats
 Players download every asset a game uses - on a phone too - so game art ships in web formats only:
 - **Images** (cards, tiles, boards, maps): `.webp`. From a PNG: quality 90, or lossless when that
-  comes out smaller (flat art). From a JPEG: quality 82. Vector art stays `.svg`.
+  comes out smaller (flat art). From a JPEG: quality 82. Vector art stays `.svg`. A TOKEN's picture keeps
+  its own proportions inside the item's scale (the longer side fills it): a 2.3 x 3.2 card is scale (3.2, 1, 3.2).
 - **3D models**: one meshopt-compressed `.glb` per model, textures inside it as WebP. The client's
   GLTF loaders carry the meshopt decoder (`mg.three.ts`, `thumb.service.ts`). Convert with:
   `npx @gltf-transform/cli optimize in.gltf out.glb --compress meshopt --texture-compress webp
   --flatten false --join false --instance false --palette false --simplify false
   --prune-solid-textures false` (the `false` flags keep node names and the scene tree as they are).
-- **Pictures of 3D models**, for the stage view: `node tools/model-pictures/make.mjs chess/king_w.glb ...` writes,
+- **Pictures of 3D models** (glb, or stl), for the stage view: `node tools/model-pictures/make.mjs chess/king_w.glb ...` writes,
   next to each model, `<name>.pic.webp` (its own colours) and `<name>.clay.webp` (painted white, for the
   item's tint), and lists them in `GameContent/games/model-pictures.json` with the picture's size and where
   the model's origin is in it.

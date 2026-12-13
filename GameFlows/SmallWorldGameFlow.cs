@@ -806,8 +806,9 @@ namespace MG.Server.GameFlows
 
             // felt + the board itself (ONE token item; regions are server data)
             addItem(Assets.MAT).SetPosition(0, -0.4, 0).SetScale(MAPW + 10, 0.3, mh + 10)
-                .AddAttribute("tint", "0x14281c");
-            addItem(Img($"map_{MapPlayers}.webp")).SetPosition(0, 0, 0).SetScale(MAPW, 1, mh)
+                .AddAttribute("tint", "0x14281c").AddAttribute("decor", "1");
+            // a token's picture keeps its own proportions inside its scale (the longer side fills it): MAPW wide, mh deep
+            addItem(Img($"map_{MapPlayers}.webp")).SetPosition(0, 0, 0).SetScale(MAPW, 1, MAPW)
                 .AddAttribute("board", "1");
 
             // Camera pulls back far enough to frame the whole board for every seat.
@@ -874,7 +875,7 @@ namespace MG.Server.GameFlows
                 _ => "SMALL WORLD"
             };
             addTextItem(Assets.TEXT).SetText(head).SetPosition(0, 6, headZ).SetScale(1.0)
-                .SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166");
+                .SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166").AddAttribute("vrText", "1");
 
             var order = Order;
             for (int i = 0; i < order.Count; i++)
@@ -883,8 +884,10 @@ namespace MG.Server.GameFlows
                 string combo = HasActive(s) ? $"{R(RaceOf(s)).Name} {P(PowerOf(s)).Name}" : "(in decline)";
                 addTextItem(Assets.TEXT).SetText($"{Name(s)} {Num("coins:" + s)}c · {combo}")
                     .SetPosition(-((order.Count - 1) * 9.5) / 2 + i * 9.5, 6, headZ + 2.6).SetScale(0.55)
-                    .SetRotation(-90, 0, 0).AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1");
+                    .SetRotation(-90, 0, 0).AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1").AddAttribute("vrText", "1");
             }
+            // the same as one line at the top of the page (the stage view): the round and everyone's coins
+            GameData.Attributes["score"] = $"Round {Num("round")}/{MaxRounds}   ·   " + string.Join("   ·   ", order.Select(s => $"{Name(s)} {Num("coins:" + s)}c"));
 
             // the reinforcement die, shown once it has been rolled this turn
             if (cur != "" && Attr("died:" + cur) == "1")
@@ -900,6 +903,24 @@ namespace MG.Server.GameFlows
                     addTextItem(Assets.TEXT).SetText(n.ToString()).SetPosition(x, 1.5, z)
                         .SetScale(0.5).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffffff");
             }
+        }
+
+        // "What now": what the player whose turn it is can do this moment; the others, whose turn it is.
+        public override string? Now(PlayerData? seat)
+        {
+            var cur = GameData.Players.FirstOrDefault(p => p.Id == GameData.CurrentTurnId);
+            if (cur == null || Over) return null;
+            string name = PlayerDisplayName(cur);
+            if (seat == cur)
+                return Phase switch
+                {
+                    "pick" => "Your turn: choose a race and a special power.",
+                    "conquer" => Num("hand:" + cur.Id) > 0 ? "Tap a green marker to conquer a region, or Done conquering." : "Done conquering.",
+                    "redeploy" => Num("hand:" + cur.Id) > 0 ? "Tap your regions to place the tokens you have left." : "Move tokens if you like, then End turn.",
+                    _ => "Your turn.",
+                };
+            if (seat == null) return $"{name}'s turn.";
+            return cur.Type == PlayerTypeEnum.AI ? $"{name} is thinking…" : $"Waiting for {name}.";
         }
 
         // ============================== the 2D panel ==============================

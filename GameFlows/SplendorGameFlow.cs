@@ -378,7 +378,7 @@ namespace MG.Server.GameFlows
                 {
                     var deckIds = ListAttr("deck" + tier);
                     addItem(CardArt(Attr("cardart:" + deckIds[0]), tier)).SetPosition(-8.3, 0.05, tierZ[tier])
-                        .SetRotation(0, 0, 180).SetScale(2.3, 1, 3.2);   // flipped = back showing
+                        .SetRotation(0, 0, 180).SetScale(3.2, 1, 3.2);   // flipped = back showing; 2.3 x 3.2: the picture keeps its proportions
                     addTextItem(Assets.TEXT).SetText(left.ToString()).SetPosition(-8.3, 0.35, tierZ[tier]).SetScale(0.45).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffffff");
                 }
             }
@@ -413,7 +413,7 @@ namespace MG.Server.GameFlows
             // the REAL card face (points/bonus/cost are printed on the art — no overlays needed)
             var def = Card(id)!;
             bool selected = Sel(clickSeat) == id;
-            var card = addItem(CardArt(Attr("cardart:" + id), def.tier)).SetPosition(x, 0.05, z).SetScale(2.3, 1, 3.2).AddAttribute("card", "1");
+            var card = addItem(CardArt(Attr("cardart:" + id), def.tier)).SetPosition(x, 0.05, z).SetScale(3.2, 1, 3.2).AddAttribute("card", "1");   // 2.3 x 3.2
             if (!string.IsNullOrEmpty(clickSeat)) { card.ClickActions[clickSeat] = nameof(SelectCard); card.AddAttribute("cardid", id); }
             if (selected) card.AddAttribute("selected", "1");
         }
@@ -439,7 +439,7 @@ namespace MG.Server.GameFlows
             for (int i = 0; i < resv.Count; i++)
             {
                 var def = Card(resv[i])!;
-                var card = addItemToPlayerHand(seat, CardArt(Attr("cardart:" + resv[i]), def.tier)).SetPosition(-1.6 + i * 1.6, 0, 0).SetScale(1.3, 1, 1.8).AddAttribute("card", "1");
+                var card = addItemToPlayerHand(seat, CardArt(Attr("cardart:" + resv[i]), def.tier)).SetPosition(-1.6 + i * 1.6, 0, 0).SetScale(1.8, 1, 1.8).AddAttribute("card", "1");   // 1.3 x 1.8
                 if (seat.Id == cur) { card.ClickActions[cur] = nameof(SelectCard); card.AddAttribute("cardid", resv[i]); if (Sel(cur) == resv[i]) card.AddAttribute("selected", "1"); }
             }
         }

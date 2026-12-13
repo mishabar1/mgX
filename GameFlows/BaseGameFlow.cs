@@ -57,7 +57,7 @@ namespace MG.Server.GameFlows
         // The 3D games that the HTML stage view can draw as well (Client/src/app/bl/mg.stage.ts): the
         // same scene, as HTML elements in 3D space, for a phone or a computer screen. A game goes in
         // here once every kind of item it uses is drawn there.
-        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.DURAK, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CARCASSONNE, GameTypeEnum.CATAN };
+        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.DURAK, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CARCASSONNE, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD };
         public static bool HasStage(string? gameType) => gameType != null && GamesWithStage.Contains(gameType);
 
         /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>

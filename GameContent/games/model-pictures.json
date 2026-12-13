@@ -116,6 +116,15 @@
   "ay": 0.932,
   "flat": false
  },
+ "dices/d.glb": {
+  "pic": "dices/d.pic.webp",
+  "clay": "dices/d.clay.webp",
+  "w": 1,
+  "h": 1.053,
+  "ax": 0.5,
+  "ay": 0.469,
+  "flat": false
+ },
  "ticktacktoe/board.glb": {
   "pic": "ticktacktoe/board.pic.webp",
   "clay": "ticktacktoe/board.clay.webp",
