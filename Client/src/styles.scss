@@ -34,6 +34,16 @@ html, body {
   background: rgba(15, 23, 42, .78); color: #e2e8f0; font: 600 15px system-ui, sans-serif; text-align: center;
   box-shadow: 0 6px 20px rgba(0, 0, 0, .3); pointer-events: none;
 }
+/* a TV: no magnifier in the 3D view (mg.three.ts) */
+.tv .mg-loupe { display: none !important; }
+
+/* a TV: the result of a game that has ended, at the top, over nothing that matters */
+.mg-result {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
+  display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); padding: 12px 26px; border-radius: 16px;
+  background: rgba(15, 23, 42, .85); color: #fff; font: 800 28px system-ui, sans-serif; text-align: center; box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
+}
+.mg-result .pi { font-size: 26px; color: #fbbf24; }
 .mg-now.mine { background: rgba(16, 120, 70, .9); color: #fff; box-shadow: 0 0 0 2px rgba(74, 222, 128, .55), 0 6px 20px rgba(0, 0, 0, .3); }
 
 /* the 3D canvas must own touch gestures (orbit/zoom), not the page */

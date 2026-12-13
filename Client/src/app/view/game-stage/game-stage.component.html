@@ -11,8 +11,11 @@
     </div>
     <button class="ui-ibtn st-gear" title="Settings" (click)="settings = true"><i class="pi pi-cog"></i></button>
   </div>
-  @if (hud) {
+  @if (hud && !(tv.on && endMessage)) {
     <div class="st-hud">{{ hud }}</div>
+  }
+  @if (endMessage && tv.on) {   <!-- a TV: the result in a line at the top, the table stays in view -->
+    <div class="mg-result"><i class="pi pi-flag"></i>{{ endMessage }}</div>
   }
   <div class="ui-voice st-voice"><app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel></div>
 
@@ -57,7 +60,7 @@
     </div>
   </div>
 
-  @if (endMessage) {
+  @if (endMessage && !tv.on) {
     <div class="ui-pop open st-end">
       <div class="ui-sheet">
         <div class="ui-label">Game over</div>

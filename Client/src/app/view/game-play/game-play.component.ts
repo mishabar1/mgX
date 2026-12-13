@@ -50,6 +50,7 @@ import {MgThree} from '../../bl/mg.three';
 import {MgGame} from '../../bl/mg.game';
 import {VoiceService} from '../../bl/voice.service';
 import {TurnAlertService} from '../../bl/turn-alert.service';
+import {TvService} from '../../bl/tv.service';
 
 @Component({
     selector: 'app-game-play',
@@ -81,6 +82,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
               private unsubscriberService: UnsubscriberService,
               public voice: VoiceService,
               private alerts: TurnAlertService,
+              public tv: TvService,
               private dalService: DALService) {
   }
 

@@ -90,7 +90,8 @@ The server decides everything in both.
   the table and follows it (the waiting room, the game, the next game) until the host takes it off. The server keeps
   the TVs that are on and the table each shows (`NotificationHub.BeTv`, `GameController.Tvs / ShowOnTv`; the TV
   is told by "TvShow"). On a TV (until it signs out; `bl/tv.service.ts`) the page has the class `tv`: no buttons,
-  no scrolling, the screens drawn larger and to the edges.
+  no scrolling, the screens drawn larger and to the edges; the end of a 3D game is a line at the top (`.mg-result`)
+  instead of a box over the table.
 - **Turn alerts.** Before every update the server marks each person who has to act now: `act:<seat>` = "1",
   by the same rule that makes a bot move (`IsAITurn`); a viewer is sent only their own (`RedactView`). When it
   becomes true and the user is elsewhere (another tab or app), the page chimes, blinks "Your turn" in the tab's

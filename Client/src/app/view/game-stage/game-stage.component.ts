@@ -9,6 +9,7 @@ import {GameData} from '../../entities/game.data';
 import {RouteNames} from '../../app-routing.module';
 import {MgStage} from '../../bl/mg.stage';
 import {TurnAlertService} from '../../bl/turn-alert.service';
+import {TvService} from '../../bl/tv.service';
 
 // =====================================================================================
 // THE STAGE VIEW. A 3D game drawn as HTML in 3D space (bl/mg.stage.ts) instead of with three.js:
@@ -56,6 +57,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
               private general: GeneralService,
               private voice: VoiceService,
               public alerts: TurnAlertService,
+              public tv: TvService,
               private dal: DALService) {
   }
 

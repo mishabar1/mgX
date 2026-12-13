@@ -10,6 +10,7 @@
      around three corners of the screen for controls that belong together.
      `align-items:flex-start` keeps the buttons on one line while letting the voice panel (which is
      taller) hang below them. On a phone the buttons show their icon only (see the .toolbar rule). -->
+@if (!tv.on) {   <!-- a TV has nothing to press -->
 <div class="toolbar" style="position:absolute;top:10px;left:10px;display:flex;gap:8px;align-items:flex-start;
             flex-wrap:wrap;max-width:calc(100% - 20px);z-index:10;">
   <p-button label="Games list" icon="pi pi-list" severity="secondary" title="Games list" (onClick)="backToList()"></p-button>
@@ -31,8 +32,9 @@
   }
   <app-voice-panel [game]="mgGame?.gameData" [isPlayer]="isPlayer" lang="en"></app-voice-panel>
 </div>
+}
 
-@if (hud) {
+@if (hud && !(tv.on && endMessage)) {
   <div class="hud" style="position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:10;
               background:rgba(15,23,42,.6);color:#fff;padding:6px 14px;border-radius:10px;
               font:600 14px sans-serif;white-space:nowrap;">{{ hud }}</div>
@@ -44,7 +46,11 @@
 
 
 
-@if (endMessage) {
+<!-- the end of the game: on a TV a line at the top, the table stays in view; elsewhere a box with what to do next -->
+@if (endMessage && tv.on) {
+  <div class="mg-result"><i class="pi pi-flag"></i>{{ endMessage }}</div>
+}
+@if (endMessage && !tv.on) {
   <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.45);z-index:50;">
     <div style="background:#fff;border-radius:16px;padding:30px 40px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:18px;align-items:center;min-width:280px;">
       <i class="pi pi-flag" style="font-size:34px;color:var(--mg-accent, #6366f1);"></i>

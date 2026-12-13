@@ -635,6 +635,7 @@ export class MgThree{
   private initMagnifier() {
     const size = this.magSize;
     const canvas = document.createElement('canvas');
+    canvas.className = 'mg-loupe';   // every part of the magnifier: a TV does not show it (styles.scss)
     canvas.width = size; canvas.height = size;
     Object.assign(canvas.style, {
       position: 'absolute', top: this.magTop + 'px', left: '12px',
@@ -662,6 +663,7 @@ export class MgThree{
 
     // ✕ button to hide the loupe (sits in its top-right corner).
     const closeBtn = document.createElement('div');
+    closeBtn.className = 'mg-loupe';
     closeBtn.textContent = '✕';
     closeBtn.title = 'Hide magnifier';
     Object.assign(closeBtn.style, {
@@ -676,6 +678,7 @@ export class MgThree{
 
     // 🔍 button shown once hidden, to bring the loupe back.
     const showBtn = document.createElement('div');
+    showBtn.className = 'mg-loupe';
     showBtn.textContent = '🔍';
     showBtn.title = 'Show magnifier';
     Object.assign(showBtn.style, {
@@ -690,6 +693,7 @@ export class MgThree{
 
     // Zoom-level bar (x2 / x4 / x6 / x8 / x10) under the loupe.
     const zoomBar = document.createElement('div');
+    zoomBar.className = 'mg-loupe';
     Object.assign(zoomBar.style, {
       position: 'absolute', top: (this.magTop + size + 6) + 'px', left: '12px',
       width: size + 'px', display: 'flex', gap: '4px', justifyContent: 'center',
