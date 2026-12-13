@@ -139,7 +139,9 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
   .ui-side { grid-area: side; }
   .ui-main { grid-area: main; align-self: stretch; justify-content: center; }
   .ui-act { grid-area: act; }
-  .ui-side, .ui-act { max-height: calc(100dvh - 120px); overflow-y: auto; }   /* a column taller than the screen scrolls by itself */
+  .ui-side, .ui-act { max-height: calc(100dvh - 120px); overflow-y: auto; padding: 16px 12px; margin: -16px -12px; }   /* a column taller than the screen scrolls by itself; the padding keeps a button's glow */
+  .ui-act .ui-tools { grid-auto-flow: row; }   /* the host's tools one under another, each the column's width */
+  .ui-act .ui-tools .ui-tool { justify-content: flex-end; }
   .ui-side .ui-label, .ui-side .ui-h1, .ui-side .ui-p, .ui-side .ui-hint { text-align: start; margin-inline: 0; }
   .ui-main > .ui-ring { min-height: min(70vh, 760px); }
   .ui-cols .ui-ring { --av: clamp(40px, 8vh, 74px); }
@@ -238,7 +240,8 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui-tag { font-size: 9.5px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--teal); }
 .ui-tag.dim { color: var(--faint); }
 .ui-x { width: 28px; height: 28px; display: grid; place-items: center; font-size: 15px !important; color: var(--faint) !important; }
-.ui-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.ui-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 10px; }   /* equal shares of the width: they always fit */
+.ui-tools .ui-tool { justify-content: center; min-width: 0; padding: 9px 8px !important; text-align: center; }
 .ui-tool { display: inline-flex !important; flex-direction: row-reverse; align-items: center; gap: 8px; padding: 9px 13px !important; border-radius: 12px; border: 1px solid var(--line) !important; background: var(--card) !important;
   font-size: 12px !important; font-weight: 700 !important; letter-spacing: .06em; color: var(--mute) !important; }
 .ui-tool .ic { font-size: 17px; }
