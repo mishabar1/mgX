@@ -5,10 +5,14 @@
       <div class="ui-top">
         <button class="ui-ibtn ui-backbtn back" (click)="backClick()" [title]="'room.toList' | t"><i class="ic ic-back"></i></button>
       </div>
+      <div class="ui-cols">
+      <div class="ui-side">
       <div class="ui-label">{{ (isStarted ? 'room.on' : 'room.wait') | t }}</div>
       <div class="ui-h1">{{ title }}</div>
       <div class="ui-p">{{ statusLine }}</div>
+      </div>
 
+      <div class="ui-main">
       <div class="ui-list">
         @for (player of gameData.players; track player.id) {
           @if (!isStarted || !seatEmpty(player)) {
@@ -56,6 +60,9 @@
         }
         <button class="ui-invite" (click)="inviting = true">{{ (isStarted ? 'room.inviteWatch' : 'inv.title') | t }}<i class="ic ic-invite"></i></button>
       </div>
+      </div>
+
+      <div class="ui-act">
 
       <div class="ui-section"><span class="ui-label">{{ 'room.settings' | t }}</span></div>
       <div class="ui-settings">
@@ -111,6 +118,8 @@
         } @else {
           <div class="ui-status">{{ hostName ? ('room.waitHost' | t:hostName) : ('room.waitHost0' | t) }}</div>
         }
+      </div>
+      </div>
       </div>
     </div>
 

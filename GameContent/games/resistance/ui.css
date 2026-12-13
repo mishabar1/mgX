@@ -20,6 +20,12 @@
 .ui-m.ok, .ui-m.bad { cursor: pointer; }
 .ui-hint { margin-top: 8px; font-size: 9px; letter-spacing: .18em; text-transform: uppercase; color: var(--faint); text-align: center; }
 
+/* three columns: the track stands down the side column, one mission a row */
+@media (min-width: 1100px) {
+  .ui-side .ui-track { flex-direction: column; gap: 12px; padding: 14px 16px; }
+  .ui-side .ui-m { flex-direction: row; gap: 14px; }
+  .ui-side .ui-m-l { font-size: 11px; }
+}
 .ui-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 .ui-meta .ui-label { text-align: start; }
 .ui-dots { display: flex; gap: 7px; }

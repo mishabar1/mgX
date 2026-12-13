@@ -124,6 +124,33 @@ button.ui-pl:active .ui-av { transform: scale(.94); }
 .ui-ring.n7, .ui-ring.n8 { --av: 48px; }
 .ui-ring.n9, .ui-ring.n10 { --av: 42px; }
 .ui-ring.n9 .ui-pl, .ui-ring.n10 .ui-pl { width: 62px; }
+
+/* ---- the columns (TableUi.Columns, the 3D waiting room): one on a narrow screen; on a middle-sized one (from 900px, or
+   a phone turned sideways) two, the lead-up above the middle and what the player does beside them; three side by side
+   from 1100px. A screen wider than a phone is used to its edges ---- */
+.ui-cols, .ui-side, .ui-main, .ui-act { display: contents; }
+.ui-side > .ui-lobbyopts { order: 1; }   /* one column: the waiting room's options after the seats, */
+.ui-act > * { order: 2; }             /* and before what the player does */
+@media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
+  .ui-frame:has(> .ui-cols), .ui-page .ui-frame.wide { max-width: none; }
+  .ui-cols { flex: 1; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); grid-template-rows: auto 1fr;
+    grid-template-areas: "side act" "main act"; gap: 14px 28px; align-items: center; padding: 6px 12px 0; }
+  .ui-side, .ui-main, .ui-act { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .ui-side { grid-area: side; }
+  .ui-main { grid-area: main; align-self: stretch; justify-content: center; }
+  .ui-act { grid-area: act; }
+  .ui-side, .ui-act { max-height: calc(100dvh - 120px); overflow-y: auto; }   /* a column taller than the screen scrolls by itself */
+  .ui-side .ui-label, .ui-side .ui-h1, .ui-side .ui-p, .ui-side .ui-hint { text-align: start; margin-inline: 0; }
+  .ui-main > .ui-ring { min-height: min(70vh, 760px); }
+  .ui-cols .ui-ring { --av: clamp(40px, 8vh, 74px); }
+  .ui-cols .ui-ring.n7, .ui-cols .ui-ring.n8 { --av: clamp(38px, 7vh, 64px); }
+  .ui-cols .ui-ring.n9, .ui-cols .ui-ring.n10 { --av: clamp(36px, 6vh, 56px); }
+  .ui-cols .ui-ring .ui-pl { width: clamp(70px, 12vh, 110px); }
+  .ui-cols .ui-ring .ui-pl-n { font-size: 12px; }
+}
+@media (min-width: 1100px) {
+  .ui-cols { grid-template-columns: minmax(250px, 1fr) minmax(0, 1.8fr) minmax(280px, 1fr); grid-template-rows: auto; grid-template-areas: "side main act"; gap: 32px; }
+}
 .ui-core { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 47%; aspect-ratio: 1; border-radius: 50%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px;
   border: 1px solid var(--line); background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, .07), rgba(0, 0, 0, .35));

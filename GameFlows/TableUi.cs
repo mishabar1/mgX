@@ -161,7 +161,8 @@ namespace MG.Server.GameFlows
                 UiNode.T("ui-p", L($"Players: {seated.Count} · {flow.MinPlayers}–{flow.GameData.Players.Count} to start",
                                    $"Игроков: {seated.Count} · для начала нужно {flow.MinPlayers}–{flow.GameData.Players.Count}",
                                    $"שחקנים: {seated.Count} · צריך {flow.MinPlayers} עד {flow.GameData.Players.Count} כדי להתחיל")),
-                list, LobbyOptions(), B("ui-grow"),
+                LobbyOptions() is { } options ? B("ui-lobbyopts", null, options) : null,   // the side column, under the title; a narrow screen shows it after the seats (ui.css)
+                list, B("ui-grow"),
             };
 
             if (host)
@@ -229,6 +230,26 @@ namespace MG.Server.GameFlows
             var x = Btn("ui-close", "", null).Toggles(id);
             x.Text = null;
             return x.Add(Ic("close"));
+        }
+
+        // ---- the layout: the whole width of any screen ----
+        static readonly string[] MainParts = { "ui-ring", "ui-center", "ui-secret", "ui-vote", "ui-list" };
+        static bool Has(UiNode n, string cls) => (" " + n.Class + " ").Contains(" " + cls + " ");
+
+        /// <summary>A screen's parts in three columns: the top line above them; then what leads up to the middle (the track,
+        /// a title), the middle itself (the table, a result, the vote, the seats) and what the player does or waits on.
+        /// A wide screen shows them side by side; a narrow one as one column, in the same order (ui.css, .ui-cols).</summary>
+        protected static List<UiNode?> Columns(List<UiNode?> body)
+        {
+            var parts = body.Where(x => x != null).Select(x => x!).ToList();
+            var head = parts.Count > 0 && Has(parts[0], "ui-top") ? parts[0] : null;
+            if (head != null) parts.RemoveAt(0);
+            int main = parts.FindIndex(x => MainParts.Any(c => Has(x, c)));
+            var side = main < 0 ? new List<UiNode>() : parts.Take(main).ToList();
+            var middle = main < 0 ? parts : new List<UiNode> { parts[main] };
+            var act = main < 0 ? new List<UiNode>() : parts.Skip(main + 1).ToList();
+            UiNode Col(string cls, List<UiNode> kids) => B(cls, null, kids.Select(k => (UiNode?)k).ToArray());
+            return new List<UiNode?> { head, B("ui-cols", null, Col("ui-side", side), Col("ui-main", middle), Col("ui-act", act)) };
         }
 
         protected UiNode Line(string id, bool crown = false, UiNode? mark = null, UiNode? side = null)

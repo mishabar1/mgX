@@ -870,7 +870,7 @@ namespace MG.Server.GameFlows
                 };
 
                 body.Add(Voice());   // the voice controls: at the bottom of every screen
-                var frame = B("ui-frame" + tint, null, body.ToArray());
+                var frame = B("ui-frame" + tint, null, Columns(body).ToArray());
                 frame.Add(Rules());
                 if (RoleSeen)   // the player's own card again: a sheet only they can open, and it opens locked, like at the start
                     frame.Add(B("ui-pop", null, B("ui-sheet ui-mine", null, Close("mine"),
@@ -1129,10 +1129,11 @@ namespace MG.Server.GameFlows
                         UiNode.T("ui-p", detail),
                         me == null ? null : UiNode.T("ui-h2 " + (e.winners.Contains(me) ? "ui-amber" : "ui-mute"),
                             e.winners.Contains(me) ? L("You win", "Вы победили", "ניצחת") : L("You lose", "Вы проиграли", "הפסדת")),
-                        dossier,
-                        B("ui-stack", null,
-                            host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
-                            Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                        null),
+                    dossier,   // beside the result on a wide screen (TableUi.Columns), after it on a narrow one
+                    B("ui-stack", null,
+                        host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                        Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back")),
                 };
             }
 

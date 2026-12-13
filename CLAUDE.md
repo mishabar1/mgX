@@ -92,6 +92,12 @@ The server decides everything in both.
   becomes true and the user is elsewhere (another tab or app), the page chimes, blinks "Your turn" in the tab's
   title and shows a system notification if allowed (`bl/turn-alert.service.ts`); a phone vibrates. The bell on the
   games list (and the stage view's settings) turns it off and on, per device.
+- **The whole width of any screen.** A 2D game's screen and the waiting rooms are three columns
+  (`TableUi.Columns`): above them the top line; then what leads up to the middle (the track, a title), the middle (the
+  table, a result, the vote, the seats) and what the player does or waits on. From 1100px wide they stand side by side;
+  from 900px (or a phone turned sideways) the lead-up stands above the middle and the player's part beside them; a screen
+  wider than a phone is used to its edges; narrower, they are one column in the same order (`.ui-cols` in the kit).
+  The games list fills the width with as many columns as fit.
 - **Bots look like their names.** A bot is "<Colour> <Animal>" (`RandomNamesUtil`), and its seat keeps
   `look` = "<animal>|<hex of that colour>": every screen draws its avatar as that animal (`GameContent/heads/animals/<animal>.face.webp`,
   made with `tools/model-pictures/make.mjs --face`) filled with that colour (`.ui-av.animal` in the kit).

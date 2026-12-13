@@ -698,7 +698,7 @@ namespace MG.Server.GameFlows
                 }
 
                 body.Add(Voice());   // the voice controls: at the bottom of every screen
-                var frame = B("ui-frame" + tint, null, body.ToArray());
+                var frame = B("ui-frame" + tint, null, Columns(body).ToArray());
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
                 if (HasRecord) frame.Add(VoteLog());
@@ -997,11 +997,12 @@ namespace MG.Server.GameFlows
                         Ic(spies ? "spy" : "res", "ui-seal " + colour),
                         Label(reason),
                         UiNode.T("ui-big " + colour, spies ? L("Spies win", "Шпионы побеждают", "המרגלים מנצחים") : L("The Resistance wins", "Сопротивление побеждает", "המחתרת מנצחת")),
-                        dossier,
-                        B("ui-stack", null,
-                            HasRecord ? Btn("ui-btn narrow", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות"), null).Toggles("log") : null,
-                            host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
-                            Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                        null),
+                    dossier,   // beside the result on a wide screen (TableUi.Columns), after it on a narrow one
+                    B("ui-stack", null,
+                        HasRecord ? Btn("ui-btn narrow", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות"), null).Toggles("log") : null,
+                        host ? Btn("ui-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                        Btn("ui-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back")),
                 };
             }
 
