@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 
 const LONG_SIDE = 384;          // pixels of the picture's longer side
 const ELEVATION = 15;           // a standing model is looked at from this many degrees above the horizon
@@ -21,6 +22,7 @@ try {
   const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(3, 6, 5); scene.add(sun);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const drawn = {};
+  let stl;
   const face = (await (await fetch('/mode')).text()) === 'face';
   // painted white and matt, as the 3D view does before it tints a model
   const paintWhite = (holder, plain) => holder.traverse(o => {
@@ -44,7 +46,11 @@ try {
   };
 
   for (const model of await (await fetch('/list')).json()) {
-    const root = (await loader.loadAsync('/games/' + model)).scene;
+    // an STL has no colours and lies on its side: the 3D view (mg.game.ts) turns it -90 degrees about x
+    const root = model.toLowerCase().endsWith('.stl')
+      ? (() => { const g = new THREE.Group(), m = new THREE.Mesh(stl, new THREE.MeshStandardMaterial({ color: 0xffffff }));
+          m.rotation.x = -Math.PI / 2; g.add(m); return g; })(stl = await new STLLoader().loadAsync('/games/' + model))
+      : (await loader.loadAsync('/games/' + model)).scene;
     // the size the 3D view gives a model: its footprint (the longer of x and z) is one unit
     const raw = new THREE.Box3().setFromObject(root);
     const footprint = Math.max(Math.abs(raw.min.x) + Math.abs(raw.max.x), Math.abs(raw.min.z) + Math.abs(raw.max.z));

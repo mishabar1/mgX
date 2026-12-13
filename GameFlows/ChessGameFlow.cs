@@ -149,7 +149,7 @@ namespace MG.Server.GameFlows
         // ROLL about Z (using Y tilted them upright — the "standing" labels bug).
         private void SetBoardText(string label, string tint)
         {
-            foreach (var t in getItemsByAttribute("turnText")) removeItem(t.Id);
+            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
 
             // (x, z, rollZ°) for the south, north, west and east edges. On the wooden frame
             // (grid ends at ±4, frame centre ≈ ±4.5).
@@ -167,7 +167,7 @@ namespace MG.Server.GameFlows
                     .SetPosition(s.x, 0.12, s.z)   // just above the board surface
                     .SetScale(0.5)
                     .SetRotation(-90, 0, s.roll)   // lay flat (X), then face its edge (Z)
-                    .AddAttribute("turnText", "1")
+                    .AddAttribute("vrText", "1")
                     .AddAttribute("tint", tint);
             }
         }

@@ -46,11 +46,12 @@ html, body {
 .mg-result .pi { font-size: 26px; color: #fbbf24; }
 /* a game's score (attribute "score", e.g. Reversi's discs), at the top of the table, under the buttons */
 .mg-score {
-  position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 10; width: max-content;
+  position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 10; width: max-content; max-width: calc(100% - 24px); text-align: center;
   padding: 6px 18px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .14);
   background: rgba(15, 23, 42, .78); color: #fff; font: 800 20px system-ui, sans-serif; letter-spacing: .04em; pointer-events: none;
 }
 .tv .mg-score { top: 18px; font-size: 30px; }
+@media (max-width: 640px) { .mg-score { font-size: 15px; padding: 5px 14px; } }
 .mg-now.mine { background: rgba(16, 120, 70, .9); color: #fff; box-shadow: 0 0 0 2px rgba(74, 222, 128, .55), 0 6px 20px rgba(0, 0, 0, .3); }
 
 /* the 3D canvas must own touch gestures (orbit/zoom), not the page */

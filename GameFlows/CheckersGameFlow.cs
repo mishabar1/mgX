@@ -303,7 +303,7 @@ namespace MG.Server.GameFlows
 
         private void SetBoardText(string label, string tint)
         {
-            foreach (var t in getItemsByAttribute("turnText")) removeItem(t.Id);
+            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
             // Positioned on the wooden frame (grid ends at ±4, frame centre ≈ ±4.5).
             (double x, double z, double roll)[] sides =
             {
@@ -312,7 +312,7 @@ namespace MG.Server.GameFlows
             foreach (var s in sides)
                 addTextItem(Assets.TURN_TEXT).SetText(label)
                     .SetPosition(s.x, 0.12, s.z).SetScale(0.5).SetRotation(-90, 0, s.roll)
-                    .AddAttribute("turnText", "1").AddAttribute("tint", tint);
+                    .AddAttribute("vrText", "1").AddAttribute("tint", tint);
         }
     }
 }

@@ -453,6 +453,19 @@ namespace MG.Server.GameFlows
             return res;
         }
 
+        // "What now": what the player whose turn it is can do this moment; the others, whose turn it is.
+        public override string? Now(PlayerData? seat)
+        {
+            var cur = GameData.Players.FirstOrDefault(p => p.Id == GameData.CurrentTurnId);
+            if (cur == null || GameData.Attributes.ContainsKey("over") || Cur() < 0) return null;
+            string name = PlayerDisplayName(cur);
+            if (seat == cur)
+                return Phase() == "meeple" ? "Put a follower on the tile you placed, or Skip."
+                                           : "Your turn: Rotate the tile until it fits, then tap a green spot.";
+            if (seat == null) return $"{name}'s turn.";
+            return cur.Type == PlayerTypeEnum.AI ? $"{name} is thinking…" : $"Waiting for {name}.";
+        }
+
         // ============================ AI ============================
         public override bool IsAITurn(PlayerData player) => MyTurn(player.Id);
         public override async Task<bool> PlayAI(PlayerData player, Random rnd)
@@ -518,7 +531,7 @@ namespace MG.Server.GameFlows
             // a big neutral mat under the map, for contrast/framing against the skybox — growing
             // with the board (always comfortably larger than map + HUD).
             double matSize = Math.Max(60, Math.Max(maxX - minX, maxZ - minZ) + 30);
-            addItem(Assets.MAT).SetPosition(0, -0.15, 0).SetScale(matSize, 0.2, matSize).AddAttribute("tint", "0x123021");
+            addItem(Assets.MAT).SetPosition(0, -0.15, 0).SetScale(matSize, 0.2, matSize).AddAttribute("tint", "0x123021").AddAttribute("decor", "1");
 
             foreach (var key in b.Keys)
             {
@@ -542,11 +555,15 @@ namespace MG.Server.GameFlows
 
             // the real scoreboard art from the box, flat on the mat behind the score row (decor)
             addItem(addAsset(new TokenAssetData("carcassonne/scoreboard.webp")))
-                .SetPosition(0, 0.02, hudTopZ - 8.5).SetScale(11, 0.1, 7.6);
+                .SetPosition(0, 0.02, hudTopZ - 8.5).SetScale(11, 0.1, 7.6).AddAttribute("decor", "1");
+
+            // the scores and the tiles left: a line at the top of the page (the stage view), words on the table (VR)
+            var order0 = ListAttr("order");
+            GameData.Attributes["score"] = string.Join("   ·   ", order0.Select(s => $"{Name(s)} {Pts(s)}")) + $"   ·   {Bag().Count} tiles left";
 
             addTextItem(Assets.TEXT).SetText(over ? GameData.Attributes.GetValueOrDefault("result", "Game over")
                 : $"CARCASSONNE   ·   {Name(cur)}'s turn   ·   {Bag().Count} tiles left")
-                .SetPosition(0, 6, hudTopZ - 3).SetScale(1.3).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166");
+                .SetPosition(0, 6, hudTopZ - 3).SetScale(1.3).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166").AddAttribute("vrText", "1");
 
             for (int i = 0; i < order.Count; i++)
             {
@@ -554,7 +571,7 @@ namespace MG.Server.GameFlows
                 addTextItem(Assets.TEXT)
                     .SetText($"{Name(s)}  {Pts(s)}  ({GameData.Attributes.GetValueOrDefault("meeplesLeft:" + s, "0")}m)")
                     .SetPosition(-((order.Count - 1) * 8.0) / 2 + i * 8.0, 6, hudTopZ).SetScale(0.8).SetRotation(-90, 0, 0)
-                    .AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1");
+                    .AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1").AddAttribute("vrText", "1");
             }
 
             if (over || Cur() < 0) return;
@@ -572,9 +589,9 @@ namespace MG.Server.GameFlows
                 // the current tile floats just below the board's near edge — click it to rotate,
                 // then a green square. Tracks the board as it grows.
                 addItem(TileAsset(Cur())).SetPosition(-6, 4, hudBotZ).SetRotation(0, -90 * Rot(), 0).SetScale(SZ, 1, SZ)
-                    .AddAttribute("tile", "1").ClickActions[cur] = nameof(RotateTile);
+                    .AddAttribute("tile", "1").AddAttribute("label", "Rotate tile").ClickActions[cur] = nameof(RotateTile);
                 addTextItem(Assets.TEXT).SetText("click tile = rotate  ·  click a green square")
-                    .SetPosition(1.5, 4, hudBotZ).SetScale(0.5).SetRotation(-90, 0, 0).AddAttribute("textColor", "cbd5e1");
+                    .SetPosition(1.5, 4, hudBotZ).SetScale(0.5).SetRotation(-90, 0, 0).AddAttribute("textColor", "cbd5e1").AddAttribute("vrText", "1");
             }
             else if (Phase() == "meeple")
             {
@@ -587,7 +604,7 @@ namespace MG.Server.GameFlows
                 for (int i = 0; i < buttons.Count; i++)
                 {
                     double bx = -((buttons.Count - 1) * 5.0) / 2 + i * 5.0;
-                    var bt = addItem(Assets.MARKER).SetPosition(bx, 4, hudBotZ).SetScale(4.6, 0.4, 1.8).AddAttribute("tint", buttons[i].col).AddAttribute("button", "1");
+                    var bt = addItem(Assets.MARKER).SetPosition(bx, 4, hudBotZ).SetScale(4.6, 0.4, 1.8).AddAttribute("tint", buttons[i].col).AddAttribute("button", "1").AddAttribute("label", buttons[i].label);
                     bt.ClickActions[cur] = buttons[i].action;
                     if (buttons[i].args != null) foreach (var kv in buttons[i].args!) bt.AddAttribute(kv.Key, kv.Value);
                     addTextItem(Assets.TEXT).SetText(buttons[i].label).SetPosition(bx, 4.3, hudBotZ).SetScale(0.34).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffffff");

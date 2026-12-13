@@ -135,7 +135,7 @@ namespace MG.Server.GameFlows
         // Laid flat with a -90° X tilt; in-plane facing is a ROLL about Z.
         private void SetBoardText(string label, string tint)
         {
-            foreach (var t in getItemsByAttribute("turnText")) removeItem(t.Id);
+            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
 
             (double x, double z, double roll)[] sides =
             {
@@ -151,7 +151,7 @@ namespace MG.Server.GameFlows
                     .SetPosition(s.x, 0.1, s.z)
                     .SetScale(0.4)
                     .SetRotation(-90, 0, s.roll)
-                    .AddAttribute("turnText", "1")
+                    .AddAttribute("vrText", "1")
                     .AddAttribute("tint", tint);
             }
         }

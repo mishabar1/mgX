@@ -237,8 +237,9 @@ export class MgStage {
     }
 
     const action = this.seat ? (it.clickActions?.[this.seat] || it.clickActions?.['']) : null;
-    // the board's own "whose turn" words (attribute "turnText") are not drawn: the "what now" line says it
-    const shown = (Object.keys(it.visible || {}).length === 0 || (!!this.seat && it.visible[this.seat] === true)) && a['turnText'] != '1';
+    // the words a game writes on the table for VR (attribute "vrText": whose turn, scores, hints) are not drawn:
+    // the page has its own lines for them ("what now", the score)
+    const shown = (Object.keys(it.visible || {}).length === 0 || (!!this.seat && it.visible[this.seat] === true)) && a['vrText'] != '1';
     const turn = this.game!.attributes?.['turn'];
     const c = n.el.classList;
     c.toggle('st-hidden', !shown);
@@ -519,7 +520,7 @@ export class MgStage {
   private reach(): number {
     let far = 1;
     const walk = (it: ItemData, x0: number, z0: number, around: Size) => {
-      if (MgStage.onScreen(it)) return;   // not on the table
+      if (MgStage.onScreen(it) || it.attributes?.['decor'] === '1') return;   // not on the table, or background bigger than the play (a felt, a mat)
       const n = this.nodes.get(it.id);
       const x = x0 + it.position.x * around.x, z = z0 + it.position.z * around.z;
       if (n?.body) far = Math.max(far, Math.hypot(x, z) + Math.max(n.scale.x, n.scale.z) / 2);

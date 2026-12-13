@@ -71,7 +71,9 @@ The server decides everything in both.
   opens there, and the three.js view stays one button away, for VR (`game-play/:id?view=3d`). The stage
   knows no game either: an item is drawn by its asset's type (TOKEN, CYLINDER, TEXT3D, ARROW, OBJECT, SOUND)
   and its attributes (`tint`, `selected`, `check`, `moveMarker`, `captureTarget`, `playable`, `owner`; an item
-  with `turnText`, the board's own "whose turn" words for VR, is not drawn: the "what now" line says it). A 3D
+  with `vrText`, the words a game writes on the table for VR (whose turn, scores, hints), is not drawn: the
+  page has its own lines for them, "what now" and the score; an item with `decor` (a felt or mat bigger than the
+  play) is drawn but not framed: the camera fits what is played on). A 3D
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", Durak's hand of
   cards) is drawn for its owner only, as a row across the bottom of the screen (the scene then keeps above it);
@@ -81,7 +83,7 @@ The server decides everything in both.
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
-  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor.
+  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne.
   Each seat's own table and hand (`PlayerData.Table` / `Hand`) stand where the 3D view puts them (the seat's
   avatar turned to the middle, then "tableAnchor" / "handAnchor"); a standing TEXT3D faces the camera. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
   on a move target only marks it, and a second tap or the Confirm button makes the move.

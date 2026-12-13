@@ -1,4 +1,13 @@
 {
+ "carcassonne/meeple.stl": {
+  "pic": "carcassonne/meeple.pic.webp",
+  "clay": "carcassonne/meeple.clay.webp",
+  "w": 1,
+  "h": 0.564,
+  "ax": 0.5,
+  "ay": 0.73,
+  "flat": false
+ },
  "chess/bishop_b.glb": {
   "pic": "chess/bishop_b.pic.webp",
   "clay": "chess/bishop_b.clay.webp",

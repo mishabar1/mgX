@@ -278,7 +278,7 @@ namespace MG.Server.GameFlows
 
         private void SetBoardText(string label, string tint)
         {
-            foreach (var t in getItemsByAttribute("turnText")) removeItem(t.Id);
+            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
 
             int ext = INIT;
             foreach (var it in getItemsByAttribute("cell").Concat(getItemsByAttribute("stone")))
@@ -296,7 +296,7 @@ namespace MG.Server.GameFlows
                     .SetPosition(s.x, 0.1, s.z)
                     .SetScale(0.7)
                     .SetRotation(-90, 0, s.roll)
-                    .AddAttribute("turnText", "1")
+                    .AddAttribute("vrText", "1")
                     .AddAttribute("tint", tint);
             }
         }

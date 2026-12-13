@@ -674,6 +674,25 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gS2.id }, alice.token);
   }
 
+  section('Carcassonne in the stage view: the score line, labelled buttons, VR\'s words kept off the stage, "what now"');
+  {
+    const gC2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CARCASSONNE' }, alice.token)).json;
+    await seatAndStart(gC2.id, alice, 1);
+    const flatC = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gC2.id, 'GET', null, alice.token)).json;
+    const mine = v.players.find(p => p.user?.id === alice.user.id);
+    const items = flatC(v.table);
+    const texts = items.filter(i => i.text);
+    ok('Carcassonne: the stage view draws it; the scores and the tiles left are the score line; the words on the table are for VR only',
+       v.stage === true && /^.+ 0   ·   .+ 0   ·   \d+ tiles left$/.test(v.attributes['score'] || '') && texts.length > 0 && texts.every(t => t.attributes?.vrText === '1'),
+       `${v.attributes['score']} | ${texts.filter(t => t.attributes?.vrText !== '1').map(t => t.text)}`);
+    const rotate = items.find(i => i.attributes?.label === 'Rotate tile' && (i.clickActions || {})[mine.id]);
+    ok('Carcassonne: the tile to place is a "Rotate tile" button, the mat is decor, and the player is told what to do',
+       !!rotate && items.some(i => i.attributes?.decor === '1') && v.attributes['now:' + mine.id] === 'Your turn: Rotate the tile until it fits, then tap a green spot.',
+       v.attributes['now:' + mine.id]);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gC2.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

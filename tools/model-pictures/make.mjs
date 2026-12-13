@@ -1,4 +1,4 @@
-// Pictures of 3D models, for the HTML stage view (Client/src/app/bl/mg.stage.ts), which shows a
+// Pictures of 3D models (glb, or stl), for the HTML stage view (Client/src/app/bl/mg.stage.ts), which shows a
 // model as a cardboard cut-out: a standing model as seen from the front and a little above, a flat
 // one (a marker lying on the table) as seen from straight above.
 //
@@ -32,7 +32,7 @@ const chrome = process.env.CHROME || ['C:/Program Files/Google/Chrome/Applicatio
   .find(p => fs.existsSync(p));
 if (!chrome) { console.log('set CHROME to the path of a Chrome or Chromium'); process.exit(1); }
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.wasm': 'application/wasm' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.stl': 'model/stl', '.webp': 'image/webp', '.wasm': 'application/wasm' };
 const inside = (root, rel) => { const f = path.resolve(root, '.' + path.posix.normalize('/' + rel)); return f.startsWith(root) ? f : null; };
 const body = req => new Promise(r => { const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => r(Buffer.concat(parts))); });
 let finish;

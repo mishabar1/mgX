@@ -356,14 +356,14 @@ namespace MG.Server.GameFlows
             GameData.Table = ItemData.Table();
             foreach (var p in GameData.Players) { p.Hand = new ItemData("", null) { Name = "HAND" }; p.Table = new ItemData("", null) { Name = "TABLE" }; }
 
-            addItem(Assets.TABLE).SetPosition(0, -0.2, 0).SetScale(28, 0.3, 28).AddAttribute("tint", "0x0f3d2e"); // round felt
+            addItem(Assets.TABLE).SetPosition(0, -0.2, 0).SetScale(28, 0.3, 28).AddAttribute("tint", "0x0f3d2e").AddAttribute("decor", "1"); // round felt
 
             string cur = GameData.CurrentTurnId ?? "";
             bool over = GameData.Attributes.ContainsKey("over");
 
             // title floats above the centre of the table: whose turn, for VR (the stage view has its "what now" line)
             addTextItem(Assets.TEXT).SetText(over ? GameData.Attributes.GetValueOrDefault("result", "Game over")
-                : $"SPLENDOR   ·   {Name(cur)}'s turn").SetPosition(0, 6, 0).SetScale(0.9).AddAttribute("textColor", "ffd166").AddAttribute("turnText", "1");
+                : $"SPLENDOR   ·   {Name(cur)}'s turn").SetPosition(0, 6, 0).SetScale(0.9).AddAttribute("textColor", "ffd166").AddAttribute("vrText", "1");
 
             // Card grid CENTRED on the table (3 rows). Gem bank as a column on the LEFT, nobles as a
             // column on the RIGHT — so the play area is symmetric and clear of every seat.
