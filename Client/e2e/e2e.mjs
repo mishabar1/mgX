@@ -619,6 +619,17 @@ async function main() {
       ok('and leaves with him', keysOf(await view(alice), 'opt:').length === 0);
     }
     for (let i = 1; i < 5; i++) await post('JoinGame', { gameId: g.id, playerId: seats[i], user: five[i].user, type: 'HUMAN' }, five[i]);
+    if (lobbyChecks) {
+      const opts = async () => keysOf(await view(alice), 'opt:').map(k => k.slice(4)).sort().join();
+      await opt(alice, 'preset', 'lancelots');
+      const set = await opts(), mode = (await view(alice)).attributes['opt:lancelot'];
+      await opt(bob, 'preset', 'court');
+      await opt(alice, 'preset', 'no-such-set');
+      const kept = await opts();
+      await opt(alice, 'preset', 'classic');
+      ok('a ready set replaces every option at once; only the host picks one, and only one that exists',
+         set === 'lancelot,morgana,percival' && mode === 'v2' && kept === set && await opts() === '', `${set} / ${mode} / ${kept}`);
+    }
     await opt(alice, 'morgana', '1');
     await opt(alice, 'lady', '1');
     if (lobbyChecks) {

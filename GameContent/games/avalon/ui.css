@@ -77,3 +77,4 @@
 .rs-card-n { font-weight: 800; font-size: 13px; color: var(--amber); }
 .rs-card .rs-t { font-size: 11px; color: var(--mute); }
 .rs-pick .rs-row { flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 8px; }
+.rs-opt.set.on { color: var(--amber) !important; border-color: rgba(230, 184, 74, .6) !important; background: rgba(230, 184, 74, .12) !important; }

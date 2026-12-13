@@ -20,7 +20,8 @@ namespace MG.Server.GameFlows
     //   opt:<name>    what the host switched on in the waiting room: a character ("1"), the two
     //                 Lancelots (opt:lancelot = "1" they know each other, "v1" / "v2" the two
     //                 variants where they change sides), the Lady of the Lake (opt:lady).
-    //                 Merlin and the Assassin are always in.
+    //                 Merlin and the Assassin are always in. The option "preset" is not kept: it
+    //                 replaces all the others with a ready set (Presets).
     //   cleric:<seat> what the Cleric was shown about the first leader ("<seat>=1" Evil / "=0" Good).
     //   know:<seat>   the loyalty cards that seat was passed (same form, comma separated): by the Lady of the
     //                 Lake or by a Plot card.
@@ -71,6 +72,25 @@ namespace MG.Server.GameFlows
         // Modules: rules that are switched on whole. "sorcerers" brings two characters, "messengers" three;
         // "msgAssassin" lets the Assassin name both Good Messengers instead of Merlin.
         protected static readonly string[] Modules = { "lady", "excalibur", "trapper", "plot", "sorcerers", "messengers", "msgAssassin" };
+        // Ready sets, so that a host need not put a game together switch by switch:
+        // (name, the number of players it suits from, its options - "name" or "name=value").
+        protected static readonly (string id, int from, string[] opts)[] Presets =
+        {
+            ("classic", 5, Array.Empty<string>()),
+            ("percival", 5, new[] { "percival", "morgana" }),
+            ("rogues", 5, new[] { "rogueG", "rogueE" }),
+            ("plots", 5, new[] { "plot" }),
+            ("court", 7, new[] { "percival", "morgana", "mordred", "lady" }),
+            ("loyalty", 7, new[] { "cleric", "troublemaker", "trickster", "lady" }),
+            ("lancelots", 7, new[] { "percival", "morgana", "lancelot=v2" }),
+            ("sorcery", 7, new[] { "sorcerers", "excalibur" }),
+            ("messengers", 7, new[] { "messengers", "msgAssassin" }),
+            ("bigTable", 8, new[] { "percival", "morgana", "mordred", "lady", "trapper", "plot" }),
+        };
+        /// <summary>The options as they stand are exactly this set.</summary>
+        protected bool IsPreset(string[] opts)
+            => GameData.Attributes.Where(kv => kv.Key.StartsWith("opt:")).Select(kv => kv.Key[4..] + (kv.Value == "1" ? "" : "=" + kv.Value)).OrderBy(x => x)
+                .SequenceEqual(opts.OrderBy(x => x));
         protected bool Opt(string name) => Attr("opt:" + name) != "";
         /// <summary>"" no Lancelots; "1" they know each other; "v1" / "v2" they change sides.</summary>
         protected string Lancelot => Attr("opt:lancelot");
@@ -83,6 +103,14 @@ namespace MG.Server.GameFlows
         {
             if (userId == null || userId != GameData.CreatorId) return false;
             if (GameData.GameStatus == GameStatusEnum.PLAY) return false;
+            if (name == "preset")
+            {
+                var set = Presets.FirstOrDefault(p => p.id == value);
+                if (set.id == null) return false;
+                foreach (var key in GameData.Attributes.Keys.Where(k => k.StartsWith("opt:")).ToList()) GameData.Attributes.Remove(key);
+                foreach (var o in set.opts) GameData.Attributes["opt:" + o.Split('=')[0]] = o.Contains('=') ? o.Split('=')[1] : "1";
+                return true;
+            }
             if (name == "lancelot")
             {
                 if (LancelotModes.Contains(value)) GameData.Attributes["opt:lancelot"] = value; else GameData.Attributes.Remove("opt:lancelot");
@@ -1337,6 +1365,9 @@ namespace MG.Server.GameFlows
                 }
 
                 var box = B("rs-optbox", null,
+                    host ? Label(L("Ready sets", "Готовые наборы", "ערכות מוכנות")) : null,
+                    host ? B("rs-opts", null, Presets.Select(p => (UiNode?)Btn("rs-opt set" + (a.IsPreset(p.opts) ? " on" : ""),
+                        PresetName(p.id) + (p.from > 5 ? $" · {p.from}+" : ""), "@option", new() { { "name", "preset" }, { "value", p.id } })).ToArray()) : null,
                     Label(Side(false) + " · " + Of(a.GoodChosen, players - SpyCount(players))), good,
                     Label(Side(true) + " · " + Of(a.EvilChosen, SpyCount(players))), evil);
                 if (a.Lancelot != "")
@@ -1349,6 +1380,20 @@ namespace MG.Server.GameFlows
                 if (host || Modules.Any(a.Opt)) box.Add(Label(L("Modules", "Модули", "הרחבות")), modules);
                 return box;
             }
+
+            private string PresetName(string id) => id switch
+            {
+                "classic" => L("Classic", "Классика", "קלאסי"),
+                "percival" => L("Percival & Morgana", "Персиваль и Моргана", "פרסיבל ומורגנה"),
+                "rogues" => L("Rogues", "Разбойники", "נוכלים"),
+                "plots" => CharName("plot"),
+                "court" => L("The full court", "Весь двор", "החצר המלאה"),
+                "loyalty" => L("Whom to trust", "Кому верить", "במי לבטוח"),
+                "lancelots" => L("Lancelots", "Ланселоты", "לנסלוטים"),
+                "sorcery" => L("Sorcery and steel", "Магия и сталь", "כישוף ופלדה"),
+                "messengers" => CharName("messengers"),
+                _ => L("The big table", "Большой стол", "השולחן הגדול"),
+            };
 
             protected override string? StartBlocker(int players)
                 => a.EvilChosen > SpyCount(players)

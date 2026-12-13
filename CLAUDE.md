@@ -93,7 +93,8 @@ of the Lady of the Lake ask the model whom to choose.
    for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
-votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`), the
+votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
+by one or as a ready set from `Presets`), the
 Assassin's last word, the Lady of the Lake, and characters that bend the rules (who must fail, who lies when
 checked, who changes sides) and modules that change the quest itself (more kinds of quest card, Excalibur,
 the Trapper, the Watch token, the Plot cards). The flow overrides the rule hooks: `AfterRolesDealt`, `QuestBegins`
