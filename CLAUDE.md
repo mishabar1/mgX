@@ -123,10 +123,12 @@ and one clear button for the next step.
 - **Login** (`view/home-view`): a name and the language. A page opened by somebody not signed in (an
   invitation link) comes here as `?next=<page>` (`AuthGuard`) and goes on to it after the login.
 - **Games list** (`view/games-list`): every game on the server in groups: mine (I sit there or made it),
-  the open tables of others, what others are playing now, finished (folded). A card says where the game
+  the open tables of others, what others are playing now, finished (folded, with "Delete finished"). A card says where the game
   stands in words, shows who sits there (`GameSummary`: seats with a bot's name, `MinPlayers`) and offers
   one thing to do. Below, the new-game shelf; a cover opens a sheet that says what the game is, and its
-  button makes the table.
+  button makes the table. One waiting table of a kind per person: if mine of that kind has not started yet,
+  the server hands it back instead of a new one (`GameBL.CreateGame`); a game that runs or has finished
+  does not count.
 - **Waiting rooms**: a 2D game's is in its screen (`TableUi.WaitingRoom`); a 3D game's is `view/game-setup`.
   Both offer "Invite friends": `comps/invite-sheet`, the page's link and its QR code, Copy and Send.
 

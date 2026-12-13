@@ -44,11 +44,16 @@ namespace MG.Server.BL
         /// </summary>
         internal GameData ViewFor(GameData game, string? userId) => _dataRepository.ViewFor(game, userId);
 
+        // One waiting table of a kind per person: if you already opened a table of this kind that has not
+        // started, that table is the answer. A game that runs or has finished does not count.
         internal async Task<GameData> CreateGame(CreateGameData data)
         {
+            var waiting = _dataRepository.Games.FirstOrDefault(g => g.GameType == data.gameType && g.CreatorId == data.userId
+                && (g.GameStatus == GameStatusEnum.CREATED || g.GameStatus == GameStatusEnum.SETUP));
+            if (waiting != null) return waiting;
+
             var game = BaseGameFlow.CreateGame(data.gameType, data.userId);
             _dataRepository.AddGame(game);
-
 
             await _dataRepository.SaveGame(game);
 

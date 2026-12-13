@@ -600,6 +600,24 @@ async function main() {
   await api('/api/User/SetLang', 'POST', { lang: 'en' }, bob.token);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gL.id }, alice.token);
 
+  // ------------------------------------------------------------------ one waiting table of a kind
+  section('one waiting table of a kind per person');
+  {
+    const mk = async (u, type) => (await api('/api/Game/CreateGame', 'POST', { userId: u.user.id, gameType: type }, u.token)).json.id;
+    const t1 = await mk(alice, 'TIK_TAK_TOE'), t2 = await mk(alice, 'TIK_TAK_TOE');
+    const other = await mk(alice, 'GOMOKU'), bobs = await mk(bob, 'TIK_TAK_TOE');
+    ok('a second table of a kind I already have waiting is that same table', t1 === t2, t1 + ' / ' + t2);
+    ok('another kind, or another person, gets a table of its own', new Set([t1, other, bobs]).size === 3);
+    const seats = (await api('/api/Game/GetGameByID?GameId=' + t1, 'GET', null, alice.token)).json.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: t1, playerId: seats[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: t1, playerId: seats[1].id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: t1 }, alice.token);
+    const started = (await api('/api/Game/GetGameByID?GameId=' + t1, 'GET', null, alice.token)).json.gameStatus;
+    const t3 = await mk(alice, 'TIK_TAK_TOE');
+    ok('once it has started, a new table of the kind is a new table', String(started) === 'PLAY' && t3 !== t1, started);
+    for (const [id, u] of [[t1, alice], [t3, alice], [other, alice], [bobs, bob]]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, u.token);
+  }
+
   // ------------------------------------------------------------------ seats
   section('seats: two people who press Join on the same free seat both get one');
   const joinRoom = async () => {
@@ -698,9 +716,15 @@ async function main() {
     return out;
   };
 
+  // One waiting table of a kind per person: while alice's Avalon table waits, CreateGame hands that one back.
+  // So games still run at once, but each one's waiting room comes after the previous one has started (or gone).
+  let lobbyFree = Promise.resolve();
+  const lobbyTurn = async () => { const before = lobbyFree; let release; lobbyFree = new Promise(r => release = r); await before; return release; };
+
   async function avalon(tag, { failFirst, hitMerlin, lobbyChecks }) {
     const five = people.map(u => ({ ...u }));
     const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const release = await lobbyTurn();
     const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'AVALON' }, alice)).json;
     const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
     const opt = (who, name, value) => post('SetOption', { gameId: g.id, name, value }, who);
@@ -741,6 +765,7 @@ async function main() {
       await opt(alice, 'mordred', '0');
     }
     await post('StartGame', { gameId: g.id }, alice);
+    release();
     await sleep(400);
 
     // who is who: every player's own view carries their own character, and only theirs
@@ -863,6 +888,7 @@ async function main() {
   async function room(count, options) {
     const seated = ten.slice(0, count).map(u => ({ ...u }));
     const post = (path, body, who) => api('/api/Game/' + path, 'POST', body, who.token);
+    const release = await lobbyTurn();
     const g = (await post('CreateGame', { userId: alice.user.id, gameType: 'AVALON' }, alice)).json;
     const view = async who => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, who.token)).json;
     const seats = (await view(alice)).players.map(p => p.id);
@@ -876,9 +902,10 @@ async function main() {
     r.side = async u => (await view(u)).attributes['role:' + u.seat];
     r.known = u => [...new Set(under(r.first[u.name], 'ui-know').filter(t => t.startsWith('E2E_')))].sort().join();
     r.names = (...cs) => cs.map(c => r.who(c).name).sort().join();
-    r.end = () => post('DeleteGame', { gameId: g.id }, alice);
+    r.end = () => { release(); return post('DeleteGame', { gameId: g.id }, alice); };
     r.start = async () => {
       await post('StartGame', { gameId: g.id }, alice);
+      release();
       await sleep(400);
       for (const u of seated) {
         const v = r.first[u.name] = await view(u);
