@@ -693,6 +693,23 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gC2.id }, alice.token);
   }
 
+  section('Catan in the stage view: the score line, a "what now" line for the setup, VR\'s words kept off the stage');
+  {
+    const gK2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CATAN' }, alice.token)).json;
+    await seatAndStart(gK2.id, alice, 2);
+    const flatK = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gK2.id, 'GET', null, alice.token)).json;
+    const mine = v.players.find(p => p.user?.id === alice.user.id);
+    const items = flatK(v.table), line = v.attributes['now:' + mine.id] || '';
+    ok('Catan: the stage view draws it; the points are the score line; the headline and the scores on the table are for VR only',
+       v.stage === true && /^.+ 0   ·   .+ 0   ·   .+ 0$/.test(v.attributes['score'] || '') && items.some(i => i.attributes?.decor === '1')
+       && items.filter(i => /^(SETUP|CATAN)/.test(i.text || '')).every(i => i.attributes?.vrText === '1'),
+       v.attributes['score']);
+    ok('Catan: the first player is told to place a settlement, the others who is placing',
+       v.currentTurnId === mine.id ? line === 'Place a settlement: tap a marked corner.' && v.attributes['act:' + mine.id] === '1' : / is thinking…$/.test(line), line);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gK2.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

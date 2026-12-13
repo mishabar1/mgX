@@ -241,13 +241,13 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
   // "What now" for this seat (or a watcher): the server's line, under the scene.
   now = '';
   score = '';   // the game's score, if it keeps one (attribute "score")
-  myTurn = false;   // this seat's "type" is the game's "turn"
+  myTurn = false;   // this seat has to act now (the server's "act:<seat>")
   private computeNow(data: any) {
     this.score = String(data?.attributes?.['score'] || '');
     const me = this.generalService.User?.id;
     const seat = (data?.players || []).find((p: any) => !!me && p.user?.id === me);
     this.now = String((seat && data?.attributes?.['now:' + seat.id]) || data?.attributes?.['now'] || '');
-    this.myTurn = !!seat && !!data?.attributes?.['turn'] && seat.attributes?.['type'] === data.attributes['turn'];
+    this.myTurn = !!seat && data?.attributes?.['act:' + seat.id] === '1';
   }
 
   backToList() {

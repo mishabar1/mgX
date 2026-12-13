@@ -368,8 +368,8 @@ interface ItemSlot {
 /** How much of its slot an item fills, leaving a little air around it. */
 const ITEM_FILL = 0.86;
 
-/** One panel's placement instruction, as read off the server tree. */
-interface PanelSpec {
+/** One panel's placement instruction, as read off the server tree. (The stage view's HTML panel reads it too.) */
+export interface PanelSpec {
   dock: Dock;
   nodes: UiNode[];
   anchor: Anchor;
@@ -448,7 +448,7 @@ function specOf(nd: UiNode, nodes: UiNode[]): PanelSpec {
   };
 }
 
-function splitPanels(screen: UiNode[]): PanelSpec[] {
+export function splitPanels(screen: UiNode[]): PanelSpec[] {
   const out: PanelSpec[] = [];
   let loose: UiNode[] | null = null;
 

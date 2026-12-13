@@ -85,6 +85,8 @@ export class MgStage {
   confirmMoves = false;
 
   private static pictures: Promise<{[model: string]: ModelPicture}> | null = null;
+  /** The models' pictures (GameContent/games/model-pictures.json), loaded once: the stage's HTML panel shows them too. */
+  static pictureList() { return MgStage.pictures ??= fetch(GAMES_BASE + 'model-pictures.json').then(r => r.json()).catch(() => ({})); }
   private static aspects = new Map<string, number>();   // a token picture's width / height, by URL
 
   private world = div('st-world');
@@ -124,8 +126,7 @@ export class MgStage {
   async load(game: GameData, seat: string) {
     this.waiting = game;
     this.seat = seat;
-    MgStage.pictures ??= fetch(GAMES_BASE + 'model-pictures.json').then(r => r.json()).catch(() => ({}));
-    this.pics = await MgStage.pictures;
+    this.pics = await MgStage.pictureList();
     if (this.gone) return;
     this.game = this.waiting;
     this.waiting = undefined;

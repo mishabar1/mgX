@@ -1,4 +1,4 @@
-<div #scene class="st-scene"></div>
+<div #scene class="st-scene" [style.left.px]="room.left" [style.right.px]="room.right" [style.bottom.px]="room.bottom"></div>
 
 <!-- Round the scene, on the UI kit: the top line, the status, the move to confirm, "what now", the sheets. -->
 <div class="ui ui-layer st-ui">
@@ -23,6 +23,10 @@
   <div class="ui-voice st-voice"><app-voice-panel [game]="game" [isPlayer]="!!mySeat" lang="en"></app-voice-panel></div>
 
   <div class="st-bottom">
+    @if (panel?.length && !tv.on) {
+      <app-stage-panel [screen]="panel" [pictures]="pictures" [assets]="$any(game?.assets)" [seat]="mySeat"
+                       (act)="panelAct($event)" (room)="room = $event"></app-stage-panel>
+    }
     <div #hand class="st-hand"></div>
     @if (pending) {
       <div class="st-confirm">

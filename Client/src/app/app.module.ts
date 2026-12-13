@@ -28,6 +28,7 @@ import { InviteSheetComponent } from './comps/invite-sheet/invite-sheet.componen
 import { Game2dComponent } from './view/game-2d/game-2d.component';
 import { TvComponent } from './view/tv/tv.component';
 import { TvSheetComponent } from './comps/tv-sheet/tv-sheet.component';
+import { StagePanelComponent } from './comps/stage-panel/stage-panel.component';
 import { GameStageComponent } from './view/game-stage/game-stage.component';
 import { VoicePanelComponent } from './comps/voice-panel/voice-panel.component';
 
@@ -57,6 +58,7 @@ function restoreLogin(): Promise<void> {
         Game2dComponent,
         TvComponent,
         TvSheetComponent,
+        StagePanelComponent,
     GameStageComponent,
         VoicePanelComponent,
         InviteSheetComponent,

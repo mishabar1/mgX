@@ -40,7 +40,10 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   stage?: MgStage;
   now = '';             // "what now" for this seat (or for a watcher): the server's line
   score = '';           // the game's score, if it keeps one (attribute "score")
-  myTurn = false;       // it is this seat's move (the seat's "type" is the game's "turn")
+  panel: any[] | null = null;   // this seat's panel (PlayerData.screen), drawn by comps/stage-panel
+  pictures: {[model: string]: {pic: string}} = {};
+  room = {left: 0, right: 0, bottom: 0};   // what the panels take of the screen: the scene keeps clear of it
+  myTurn = false;       // this seat has to act now (the server's "act:<seat>")
   endMessage = '';
   view: 'seat' | 'above' = 'seat';
   settings = false;     // the settings sheet is open
@@ -112,9 +115,12 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
     }
     this.now = String(game.attributes?.['now:' + this.mySeat] || game.attributes?.['now'] || '');
     this.score = String(game.attributes?.['score'] || '');
+    this.panel = game.players?.find(p => p.id === this.mySeat)?.screen || null;
+    if (this.panel?.length && !Object.keys(this.pictures).length) MgStage.pictureList().then(p => this.pictures = p);
+    if (!this.panel?.length || this.tv.on) this.room = {left: 0, right: 0, bottom: 0};
     const seat = game.players?.find(p => p.id === this.mySeat);
     // this seat's move: its colour is the one to move, or (a game without a "turn", Durak) the line asks it to act
-    this.myTurn = !!seat && (!!game.attributes?.['turn'] && seat.attributes?.['type'] === game.attributes['turn'] || this.now.startsWith('Your'));
+    this.myTurn = !!seat && game.attributes?.['act:' + seat.id] === '1';
     // The end is announced when the game first ends, and taken back if it goes on (an undo).
     const status = String(game.gameStatus);
     if (status === 'ENDED' && this.lastStatus !== 'ENDED') this.endMessage = game.attributes?.['result'] || 'Game over';
@@ -135,6 +141,11 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   // Undo is for the player who made the last move, and only for that move.
+  /** A press on the seat's panel: its action, sent as this seat. */
+  panelAct(e: {action: string, args: {[k: string]: string}}) {
+    if (this.mySeat) this.signalR.executeActionArgs(this.gameId, this.mySeat, e.action, e.args);
+  }
+
   get canUndo(): boolean {
     const last = this.game?.attributes?.['lastHumanActor'];
     return !!this.mySeat && !!last && this.mySeat === last;

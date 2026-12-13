@@ -730,7 +730,7 @@ namespace MG.Server.GameFlows
             bool over = GameData.Attributes.ContainsKey("over");
 
             // sea mat + decorative sea ring
-            addItem(Assets.MAT).SetPosition(0, -0.3, 0).SetScale(46, 0.3, 46).AddAttribute("tint", "0x1d3f63");
+            addItem(Assets.MAT).SetPosition(0, -0.3, 0).SetScale(46, 0.3, 46).AddAttribute("tint", "0x1d3f63").AddAttribute("decor", "1");
             foreach (var (x, z) in SEA) addItem(Img("hex_sea.webp")).SetPosition(x, -0.09, z).SetScale(SZ * 2.03, 1, SZ * 2.03);
 
             // land hexes + chips + robber
@@ -775,7 +775,7 @@ namespace MG.Server.GameFlows
             var lr = Attr("lastRoll").Split(',', StringSplitOptions.RemoveEmptyEntries);
             if (lr.Length == 2)
                 addTextItem(Assets.TEXT).SetText($"🎲 {lr[0]} + {lr[1]} = {int.Parse(lr[0]) + int.Parse(lr[1])}")
-                    .SetPosition(13, 0.1, 11).SetScale(0.7).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffe9b0");
+                    .SetPosition(13, 0.1, 11).SetScale(0.7).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffe9b0").AddAttribute("vrText", "1");
 
             // bank column (right): click to RECEIVE in a bank trade
             addTextItem(Assets.TEXT).SetText("BANK").SetPosition(15.5, 0.1, -7.9).SetScale(0.4).SetRotation(-90, 0, 0).AddAttribute("textColor", "cbd5e1");
@@ -806,7 +806,7 @@ namespace MG.Server.GameFlows
                     "yop" or "mono" => $"{Name(cur)} resolves a development card",
                     _ => $"CATAN · {Name(cur)}'s turn" + (Attr("lastRoll") != "" ? $" · rolled {Attr("lastRoll").Split(',').Select(int.Parse).Sum()}" : "")
                 };
-            addTextItem(Assets.TEXT).SetText(head).SetPosition(0, 7, -17).SetScale(1.1).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166");
+            addTextItem(Assets.TEXT).SetText(head).SetPosition(0, 7, -17).SetScale(1.1).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffd166").AddAttribute("vrText", "1");
 
             // scores row
             var ord = Order;
@@ -816,8 +816,12 @@ namespace MG.Server.GameFlows
                 string extra = (Attr("lroadOwner") == s ? " ·LR" : "") + (Attr("larmyOwner") == s ? " ·LA" : "");
                 addTextItem(Assets.TEXT).SetText($"{Name(s)}  {VP(s)}vp{extra}")
                     .SetPosition(-((ord.Count - 1) * 9.0) / 2 + i * 9.0, 7, -14.5).SetScale(0.7).SetRotation(-90, 0, 0)
-                    .AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1");
+                    .AddAttribute("textColor", s == cur ? "ffd166" : "cbd5e1").AddAttribute("vrText", "1");
             }
+            // the same as one line at the top of the page (the stage view): the points, and the last roll
+            GameData.Attributes["score"] = string.Join("   ·   ", ord.Select(s => $"{Name(s)} {VP(s)}"
+                + (Attr("lroadOwner") == s ? " LR" : "") + (Attr("larmyOwner") == s ? " LA" : "")))
+                + (lr.Length == 2 ? $"   ·   🎲 {int.Parse(lr[0]) + int.Parse(lr[1])}" : "");
         }
 
         private void PlayerZone(PlayerData seat, string cur)
@@ -896,6 +900,30 @@ namespace MG.Server.GameFlows
             }
         }
 
+        // "What now": what the player whose turn it is can do this moment (a discard: everyone who must); the others, who is on.
+        public override string? Now(PlayerData? seat)
+        {
+            var cur = GameData.Players.FirstOrDefault(p => p.Id == GameData.CurrentTurnId);
+            if (cur == null || GameData.Attributes.ContainsKey("over")) return null;
+            if (Phase == "discard")
+                return seat != null && ListAttr("discardq").Contains(seat.Id) ? "A 7! Choose the cards to discard." : "A 7! Waiting for the discards.";
+            string name = PlayerDisplayName(cur);
+            if (seat == cur)
+                return Phase switch
+                {
+                    "setup" => Attr("setupstep") == "s" ? "Place a settlement: tap a marked corner." : "Place a road next to it: tap a marked side.",
+                    "roll" => "Your turn: ROLL the dice.",
+                    "robber" => "Move the robber: tap a hex.",
+                    "steal" => "Choose whom to rob.",
+                    "freeroad" => "Place a free road: tap a marked side.",
+                    "yop" => "Choose 2 resources to take.",
+                    "mono" => "Choose a resource: everyone gives you theirs.",
+                    _ => "Build on a marked spot, trade (one of yours, then the bank's), play a card, or END TURN.",
+                };
+            if (seat == null) return $"{name}'s turn.";
+            return cur.Type == PlayerTypeEnum.AI ? $"{name} is thinking…" : $"Waiting for {name}.";
+        }
+
         private void ActionButtons(string cur)
         {
             var buttons = new List<(string label, string action, Dictionary<string, string>? args, string col)>();
@@ -926,7 +954,7 @@ namespace MG.Server.GameFlows
                 double off = -((buttons.Count - 1) * 4.2) / 2 + i * 4.2;
                 double bx = baseX + tx * off, bz = baseZ + tz * off;
                 var bt = addItem(Assets.MARKER).SetPosition(bx, 0.15, bz).SetRotation(0, yaw, 0).SetScale(3.8, 0.3, 1.2)
-                    .AddAttribute("tint", buttons[i].col).AddAttribute("button", "1");
+                    .AddAttribute("tint", buttons[i].col).AddAttribute("button", "1").AddAttribute("label", buttons[i].label);
                 bt.ClickActions[cur] = buttons[i].action;
                 if (buttons[i].args != null) foreach (var kv in buttons[i].args!) bt.AddAttribute(kv.Key, kv.Value);
                 addTextItem(Assets.TEXT).SetText(buttons[i].label).SetPosition(bx, 0.4, bz).SetScale(0.36).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffffff");
