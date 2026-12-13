@@ -15,8 +15,8 @@ import {TvService} from '../../bl/tv.service';
 // THE STAGE VIEW. A 3D game drawn as HTML in 3D space (bl/mg.stage.ts) instead of with three.js:
 // for a phone or a computer screen. The server names the games it can draw (GameData.stage), and
 // such a game opens here; the three.js view (game-play) stays one button away, for VR.
-// Around the scene (on the UI kit) this view has what the 3D view has: the way back, undo, the status
-// line the server wrote ("hud"), the voice controls and the end of the game; and two things of its own:
+// Around the scene (on the UI kit) this view has what the 3D view has: the way back, undo, the "what now"
+// line the server wrote, the voice controls and the end of the game; and two things of its own:
 // where the camera stands (at the seat, or above the table), and "confirm moves": a tap marks the move,
 // a second tap or Confirm makes it (on by default on a touch screen, where a finger can miss).
 // =====================================================================================
@@ -38,7 +38,6 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   gameId = '';
   game?: GameData;
   stage?: MgStage;
-  hud = '';             // the status line: the server's text, shown as it is
   now = '';             // "what now" for this seat (or for a watcher): the server's line
   myTurn = false;       // it is this seat's move (the seat's "type" is the game's "turn")
   endMessage = '';
@@ -110,7 +109,6 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
     } else {
       this.stage.update(game, this.mySeat);
     }
-    this.hud = String(game.attributes?.['hud'] || '');
     this.now = String(game.attributes?.['now:' + this.mySeat] || game.attributes?.['now'] || '');
     const seat = game.players?.find(p => p.id === this.mySeat);
     // this seat's move: its colour is the one to move, or (a game without a "turn", Durak) the line asks it to act

@@ -186,7 +186,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
         this.endMessage = '';
       }
       this.lastStatus = status;
-      this.computeHud(data);
+      this.computeNow(data);
       this.updateServerPanel(data);   // generic server-driven panel (any game)
     });
   }
@@ -238,13 +238,10 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.panel3d?.setAnchorOverride(this.panelPlacement === 'default' ? null : this.panelPlacement);
   }
 
-  // Top-centre HUD. The TEXT is decided by the server (attribute "hud"); the client only shows it.
-  hud = '';
   // "What now" for this seat (or a watcher): the server's line, under the scene.
   now = '';
   myTurn = false;   // this seat's "type" is the game's "turn"
-  private computeHud(data: any) {
-    this.hud = String(data?.attributes?.['hud'] || '');
+  private computeNow(data: any) {
     const me = this.generalService.User?.id;
     const seat = (data?.players || []).find((p: any) => !!me && p.user?.id === me);
     this.now = String((seat && data?.attributes?.['now:' + seat.id]) || data?.attributes?.['now'] || '');
@@ -323,7 +320,7 @@ export class GamePlayComponent implements OnInit, OnDestroy, AfterViewInit {
       this.endMessage = this.lastStatus === 'ENDED'
         ? ((game.attributes?.result) || 'Game over')
         : '';
-      this.computeHud(game);
+      this.computeNow(game);
 
       this.mgThree=new MgThree();
       this.mgThree.initThree(this.rendererContainer.nativeElement,()=>{

@@ -14,9 +14,6 @@
     }
     <button class="ui-ibtn st-gear" title="Settings" (click)="settings = true"><i class="pi pi-cog"></i></button>
   </div>
-  @if (hud && !(tv.on && endMessage)) {
-    <div class="st-hud">{{ hud }}</div>
-  }
   @if (endMessage && tv.on) {   <!-- a TV: the result in a line at the top, the table stays in view -->
     <div class="mg-result"><i class="pi pi-flag"></i>{{ endMessage }}</div>
   }

@@ -101,8 +101,6 @@ app-game-stage {
 .st-views { display: flex; gap: 6px; margin-inline-start: auto; }
 .st-views .ui-opt { background: rgba(13, 11, 9, .72) !important; }
 .st-views .ui-opt.on { background: rgba(10, 40, 44, .85) !important; }
-.st-hud { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 6px 14px; border-radius: 10px;
-  border: 1px solid var(--line); background: rgba(13, 11, 9, .72); color: var(--ink); font-size: 13px; font-weight: 600; text-align: center; }
 .st-voice { position: absolute; top: 94px; left: 10px; margin: 0; justify-content: flex-start; }
 .st-bottom { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; }
 .st-bottom .mg-now { position: static; transform: none; }

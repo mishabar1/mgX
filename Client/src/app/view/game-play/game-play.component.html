@@ -34,11 +34,6 @@
 </div>
 }
 
-@if (hud && !(tv.on && endMessage)) {
-  <div class="hud" style="position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:10;
-              background:rgba(15,23,42,.6);color:#fff;padding:6px 14px;border-radius:10px;
-              font:600 14px sans-serif;white-space:nowrap;">{{ hud }}</div>
-}
 @if (now) {
   <div class="mg-now" [class.mine]="myTurn">{{ now }}</div>
 }

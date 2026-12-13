@@ -33,12 +33,4 @@
    magnifier button under it - so the buttons show their icons alone. */
 @media (max-width: 640px) {
   .toolbar ::ng-deep .p-button-label { display: none; }
-  /* The status line shares the top row with the toolbar on a wide screen. Here it goes under it,
-     beside the magnifier button, and may wrap. (!important: the base values are inline.) */
-  .hud {
-    top: 52px !important;
-    max-width: calc(100% - 120px);
-    white-space: normal !important;
-    text-align: center;
-  }
 }

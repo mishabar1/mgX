@@ -36,7 +36,7 @@ generic renderer would be rewritten — no game would change.
   (game-level in `GameData.Attributes`, or per-seat in `PlayerData.Attributes` — per-seat wins). An absent
   attribute is identity on the client (it decides nothing). E.g. Splendor computes per-seat anchors so each
   player's tokens/cards rest ON the felt, in front of them, facing centre.
-- **HUD / labels / any derived UI text** → server sets an attribute (e.g. `hud`); the client displays it.
+- **Labels / any derived UI text** → server sets an attribute (e.g. `now`, `result`); the client displays it.
 - **"What now"** → one line for each player: what they can do this moment. 3D games: `BaseGameFlow.Now(seat)`
   (by default from the `turn` attribute and the game's `MoveHelp`), written by `RefreshNow()` before every
   update as `now:<seat>` (and `now` for watchers); the stage view and the 3D view show it at the bottom. 2D games
@@ -161,7 +161,7 @@ card and what that card showed it, and hears nothing of the day's talk.
    a 2D game also goes into `Games2D`.
 3. `DataRepository.cs`: add an `AttachGameFlow()` case (so saved games reload).
 4. New `GameFlows/<Name>GameFlow.cs : BaseGameFlow`. 3D: build the scene + `RefreshScreens()` panel +
-   any generic flags (`noAvatars` / `usesCardBack` / `hud` / `panelMode`). 2D: `Screen2D()` and,
+   any generic flags (`noAvatars` / `usesCardBack` / `panelMode`). 2D: `Screen2D()` and,
    for a look of its own, `Css` (`ResistanceGameFlow.cs` is the reference).
    The screens of the 2D table games are built on `GameFlows/TableUi.cs` (the node builders, a player's
    tile, the ring of players, the waiting room, the locked side of a secret, the sheets over the screen, the

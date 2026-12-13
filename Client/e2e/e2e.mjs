@@ -564,7 +564,7 @@ async function main() {
   ok('chess is not mirrored: from White\'s chair the queen (d1) stands left of the king (e1), and the same files hold for Black',
      wSeat?.camera?.position?.z < 0 && at('queen', 'white')?.x > at('king', 'white')?.x && at('queen', 'black')?.x === at('queen', 'white')?.x,
      `camera z ${wSeat?.camera?.position?.z}, queen x ${at('queen', 'white')?.x}, king x ${at('king', 'white')?.x}`);
-  ok('chess hands out no material count', !nowG.attributes['hud'], nowG.attributes['hud']);
+  ok('chess hands out no top line besides "what now" (no material count)', !nowG.attributes['hud'], nowG.attributes['hud']);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gStage.id }, alice.token);
 
   const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
