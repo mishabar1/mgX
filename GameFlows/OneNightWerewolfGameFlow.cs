@@ -1111,6 +1111,12 @@ namespace MG.Server.GameFlows
                 }
                 dossier.Add(Rule(L("In the centre", "В центре", "במרכז")),
                     B("rs-row", null, Centers.Select(c => (UiNode?)B("ww-role", null, Token(g.Cur(c)), UiNode.T("ww-role-n", RoleName(g.Cur(c))))).ToArray()));
+                var night = NightLog();
+                if (night.Count > 0)
+                {
+                    dossier.Add(Rule(L("The night, step by step", "Ночь по шагам", "הלילה, צעד אחר צעד")));
+                    foreach (var x in night) dossier.Add(x);
+                }
 
                 return new List<UiNode?>
                 {
@@ -1127,6 +1133,39 @@ namespace MG.Server.GameFlows
                         B("rs-stack", null,
                             host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
                             Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
+                };
+            }
+
+            // ---- the end: what every card did at night, in the order they woke ----
+            private List<UiNode> NightLog()
+            {
+                var list = new List<UiNode>();
+                foreach (var id in occ.OrderBy(x => Array.IndexOf(WakeOrder, g.Orig(x))))
+                    foreach (var line in g.Info(id))
+                        list.Add(B("ww-fact", null, Token(g.Orig(id)),
+                            B("", null, UiNode.T("rs-seat-n", Name(id) + " · " + RoleName(g.Orig(id))), UiNode.T("ww-sub", NightText(line)))));
+                return list;
+            }
+
+            // One line of what a seat was shown at night, told about that seat to everyone.
+            private string NightText(string line)
+            {
+                var f = line.Split('|');
+                string Who(string csv) => string.Join(", ", csv.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Name));
+                return f[0] switch
+                {
+                    "pack" => f[1] == "" ? L("Was the only Werewolf.", "Единственный оборотень.", "איש הזאב היחיד.")
+                                         : L($"Saw the other Werewolf: {Who(f[1])}.", $"Увидел второго оборотня: {Who(f[1])}.", $"ראה את איש הזאב השני: {Who(f[1])}."),
+                    "wolves" => f[1] == "" ? L("Saw that no player is a Werewolf.", "Увидел, что среди игроков нет оборотней.", "ראה שאין איש זאב בין השחקנים.")
+                                           : L($"Saw the Werewolves: {Who(f[1])}.", $"Увидел оборотней: {Who(f[1])}.", $"ראה את אנשי הזאב: {Who(f[1])}."),
+                    "mason" => f[1] == "" ? L("Was the only Mason.", "Единственный масон.", "הבונה החופשי היחיד.")
+                                          : L($"Saw the other Mason: {Who(f[1])}.", $"Увидел второго масона: {Who(f[1])}.", $"ראה את הבונה החופשי השני: {Who(f[1])}."),
+                    "peek" => L($"Looked at centre card {f[1][1..]}: {RoleName(f[2])}.", $"Посмотрел карту {f[1][1..]} в центре: {RoleName(f[2])}.", $"הציץ בקלף {f[1][1..]} במרכז: {RoleName(f[2])}."),
+                    "seerp" => L($"Looked at the card of {Name(f[1])}: {RoleName(f[2])}.", $"Посмотрел карту игрока {Name(f[1])}: {RoleName(f[2])}.", $"הציץ בקלף של {Name(f[1])}: {RoleName(f[2])}."),
+                    "rob" => L($"Robbed {Name(f[1])} and got {RoleName(f[2])}.", $"Ограбил игрока {Name(f[1])} и получил: {RoleName(f[2])}.", $"שדד את {Name(f[1])} וקיבל: {RoleName(f[2])}."),
+                    "tm" => L($"Swapped the cards of {Name(f[1])} and {Name(f[2])}.", $"Поменял местами карты игроков {Name(f[1])} и {Name(f[2])}.", $"החליף בין הקלפים של {Name(f[1])} ושל {Name(f[2])}."),
+                    "drunk" => L($"Took centre card {f[1][1..]} without looking at it.", $"Взял карту {f[1][1..]} из центра, не глядя.", $"לקח את קלף {f[1][1..]} מהמרכז בלי להסתכל."),
+                    _ => L($"Woke at dawn as {RoleName(f[1])}.", $"На рассвете его карта: {RoleName(f[1])}.", $"עם שחר הקלף שלו: {RoleName(f[1])}."),
                 };
             }
 

@@ -504,6 +504,13 @@ async function main() {
   await sleep(500);
   rv = await viewR();
   ok('the last confirmation moves the game on', ['mission', 'team'].includes(rv.attributes.phase), `phase ${rv.attributes.phase}`);
+  const findClass = (ns, cls) => { for (const n of ns || []) { if (n.class === cls) return n; const r = findClass(n.children, cls); if (r) return r; } };
+  const rec = JSON.stringify(findClass(rv.screen, 'rs-log') || {});
+  const count = re => (rec.match(re) || []).length;
+  ok('the record: the team that was voted on is a column, with a row for each player and every vote in it',
+     texts(rv).includes('"toggle":"log"') && count(/"class":"rs-log-row"/g) === 6 && count(/"class":"rs-log-c[^"]* (yes|no)"/g) === 5
+     && count(/"class":"rs-log-c lead/g) === 1 && count(/"class":"rs-log-c[^"]* on/g) === 2,
+     `rows ${count(/"class":"rs-log-row"/g)}, votes ${count(/"class":"rs-log-c[^"]* (yes|no)"/g)}, leader ${count(/"class":"rs-log-c lead/g)}, team ${count(/"class":"rs-log-c[^"]* on/g)}`);
 
   const redactedPush = A2.inbox.gameUpdated.filter(g => g.id === gR.id).pop();
   if (redactedPush) {
@@ -1582,6 +1589,8 @@ async function main() {
         chk('who dies is what the votes say: the most votes if at least two, tied players together, the Hunter\'s target with him', end.gameStatus === 'ENDED' && (a.deaths || '') === r.dead, `${a.deaths} / ${r.dead} / ${told}`);
         chk('the winners are those the rules name, whatever the cards and the votes', (a.winnerIds || '') === r.win, `${a.winnerIds} / ${r.win} / ${told}`);
         chk('the end screen names the side that won', texts(end).includes(r.head), r.head + ' / ' + told);
+        chk('the end screen tells what the cards did at night, in the order they woke', texts(end).includes('The night, step by step')
+            && (!seats.some(s => a['orig:' + s] === 'drunk') || texts(end).includes('Took centre card 1 without looking at it.')), told);
         return r;
       };
       return { g, view, seated, deal, sleepThrough, voteAndJudge, games: () => games, end: () => post('DeleteGame', { gameId: g.id }, alice) };

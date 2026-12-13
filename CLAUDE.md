@@ -72,6 +72,9 @@ The server decides everything in both.
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
+- **The record.** The Resistance and Avalon keep every team proposed and every vote (`hist`); a button on the top
+  line, and the end screen, open all of it (`VoteLog`: a row for each player, a column for each team). One Night
+  Werewolf's end tells the night step by step (`NightLog`).
 - **A screen with nothing to do on it** (a result: the opened vote, a mission's outcome) is a phase of its
   own that ends when every player has confirmed it (`Show(phase)`, the `Seen` action, `seen:<seat>` in
   `ResistanceGameFlow`); bots confirm by themselves. Nothing in a game moves on a timer: a player who looked

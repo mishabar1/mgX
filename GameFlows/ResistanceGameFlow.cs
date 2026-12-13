@@ -701,6 +701,7 @@ namespace MG.Server.GameFlows
                 var frame = B("rs-frame" + tint, null, body.ToArray());
                 if (started)
                     for (int m = 1; m <= g.Results.Count; m++) frame.Add(MissionRecord(m));
+                if (HasRecord) frame.Add(VoteLog());
                 frame.Add(Rules());
                 if (RoleSeen)   // the player's own role again: a sheet only they can open, and it opens locked, like at the start
                     frame.Add(B("rs-pop", null, B("rs-sheet rs-mine", null, Close("mine"),
@@ -723,6 +724,12 @@ namespace MG.Server.GameFlows
                     var mine = Btn("rs-ibtn rs-mybtn", "", null).Toggles("mine");
                     mine.Text = null;
                     top.Add(mine.Add(Ic("id")));
+                }
+                if (HasRecord)
+                {
+                    var log = Btn("rs-ibtn rs-logbtn", "", null).Toggles("log");
+                    log.Text = null;
+                    top.Add(log.Add(Ic("log")));
                 }
                 var info = Btn("rs-ibtn", "", null).Toggles("info");
                 info.Text = null;
@@ -992,9 +999,52 @@ namespace MG.Server.GameFlows
                         UiNode.T("rs-big " + colour, spies ? L("Spies win", "Шпионы побеждают", "המרגלים מנצחים") : L("The Resistance wins", "Сопротивление побеждает", "המחתרת מנצחת")),
                         dossier,
                         B("rs-stack", null,
+                            HasRecord ? Btn("rs-btn narrow", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות"), null).Toggles("log") : null,
                             host ? Btn("rs-btn primary narrow", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
                             Btn("rs-btn narrow", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back"))),
                 };
+            }
+
+            // ---- the record: every team proposed and every vote, a column each; a row for each player ----
+            protected bool HasRecord => started && g.Attr("hist").Contains("P|");
+            protected virtual UiNode VoteLog()
+            {
+                var cols = new List<(int m, int k, Proposal p, string state)>();
+                for (int m = 1; m <= g.MissionNum; m++)
+                {
+                    var rec = g.MissionRec(m);
+                    int k = 0;
+                    foreach (var p in rec.proposals)
+                        cols.Add((m, ++k, p, !p.approved ? "rej" : m <= g.Results.Count ? (rec.success ? "ok" : "bad") : "go"));
+                }
+                var head = B("rs-log-row", null, B("rs-log-n"));
+                foreach (var c in cols) head.Add(UiNode.T("rs-log-h " + c.state, $"{Tx("trackLetter")}{c.m}.{c.k}"));
+                var grid = B("rs-log", null, head);
+                foreach (var id in occ)
+                {
+                    var row = B("rs-log-row", null, UiNode.T("rs-log-n", g.Name(id)));
+                    foreach (var c in cols)
+                    {
+                        var v = c.p.votes.FirstOrDefault(x => x.id == id);
+                        row.Add(B("rs-log-c" + (c.p.leader == id ? " lead" : "") + (c.p.team.Contains(id) ? " on" : "") + (v.id == null ? "" : v.yes ? " yes" : " no"),
+                            null, v.id == null ? null : Ic(v.yes ? "check" : "x")));
+                    }
+                    grid.Add(row);
+                }
+                UiNode Key(UiNode swatch, string text) => B("rs-log-k", null, swatch, UiNode.T("", text));
+                return B("rs-pop", null, B("rs-sheet", null,
+                    Close("log"),
+                    Label(L("The record", "Протокол", "הפרוטוקול")),
+                    UiNode.T("rs-h1", L("Every team, every vote", "Все команды, все голоса", "כל הצוותים, כל ההצבעות")),
+                    B("rs-log-wrap", null, grid),
+                    B("rs-log-key", null,
+                        Key(B("rs-log-c lead"), L("led the team", "лидер", "הוביל את הצוות")),
+                        Key(B("rs-log-c on"), L("on the team", "в команде", "בצוות")),
+                        Key(B("rs-log-c yes", null, Ic("check")), L("approved", "за", "בעד")),
+                        Key(B("rs-log-c no", null, Ic("x")), L("rejected", "против", "נגד")),
+                        Key(UiNode.T("rs-log-h ok", "1.2"), L("succeeded", "успех", "הצליחה")),
+                        Key(UiNode.T("rs-log-h bad", "1.2"), L("failed", "провал", "נכשלה")),
+                        Key(UiNode.T("rs-log-h rej", "1.2"), L("team turned down", "команда отклонена", "הצוות נדחה"))))).SetId("log");
             }
 
             // One finished mission: who led, who went, how everyone voted, and the teams that
