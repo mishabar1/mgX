@@ -44,7 +44,9 @@ app-game-stage {
 .st-marked > .st-disc > .st-disc-top { box-shadow: 0 0 10px 3px #ffe000; }
 
 /* letters standing in the item's XY plane */
-.st-text { transform: translate(-50%, -50%); white-space: pre; font: 800 50px/1 'Segoe UI', Arial, sans-serif; text-shadow: 0 .04em 0 rgba(0, 0, 0, .35); }
+.st-text { transform: translate(-50%, -50%) scaleX(var(--sx, 1)); white-space: pre; font: 800 50px/1 'Segoe UI', Arial, sans-serif; text-shadow: 0 .04em 0 rgba(0, 0, 0, .35); }
+/* a text that is not laid down faces the camera, like a cut-out */
+.st-text.st-stand { transform: translate(-50%, -50%) rotateY(calc(var(--yaw) - var(--py, 0deg))) rotateX(var(--tilt)) scaleX(var(--sx, 1)); }
 
 /* a flat arrow from the item's origin along +X */
 .st-arrow { transform-origin: 0 0; transform: rotateX(90deg); opacity: .9; }
@@ -53,11 +55,14 @@ app-game-stage {
 .st-arrow-head { left: calc(var(--len) - var(--head)); top: calc(var(--wide) * -.17); width: var(--head); height: calc(var(--wide) * .34); clip-path: polygon(0 0, 100% 50%, 0 100%); }
 
 /* a model: a cardboard cut-out that faces the camera, or (a flat one) lies on the table */
-.st-card { transform: rotateY(var(--yaw)) rotateX(var(--tilt)); }
+/* what faces the camera: the world's turn undone, and the turn of the group it is in (--py: a seat's zone) */
+.st-card { transform: rotateY(calc(var(--yaw) - var(--py, 0deg))) rotateX(var(--tilt)); }
 .st-flat { transform: rotateX(90deg); }
 .st-skin { width: 100%; height: 100%; }
 .st-skin img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .st-tinted img { mix-blend-mode: multiply; }
+.st-selected > .st-token { filter: drop-shadow(0 0 4px #4dff7a) drop-shadow(0 0 10px #4dff7a); }
+.st-selected > .st-disc > .st-disc-top { box-shadow: 0 0 10px 3px #4dff7a; }
 .st-selected > .st-card, .st-selected > .st-flat { filter: drop-shadow(0 0 3px #4dff7a) drop-shadow(0 0 9px #4dff7a); }
 .st-check > .st-card { filter: drop-shadow(0 0 3px #ff3b3b) drop-shadow(0 0 10px #ff3b3b); }
 .st-marked > .st-flat { opacity: .8; filter: drop-shadow(0 0 6px #ffe000); }

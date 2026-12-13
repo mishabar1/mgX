@@ -81,7 +81,9 @@ The server decides everything in both.
   and its models have pictures (see Asset formats).
   Round the scene, on the UI kit: the way back, two camera spots (Seat: where the server put this seat's
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
-  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
+  keeps one), "what now", and a settings sheet. Its games: Chess, Reversi, Durak, Tic-Tac-Toe, Gomoku, Checkers, Splendor.
+  Each seat's own table and hand (`PlayerData.Table` / `Hand`) stand where the 3D view puts them (the seat's
+  avatar turned to the middle, then "tableAnchor" / "handAnchor"); a standing TEXT3D faces the camera. Its "Confirm moves" (on by default on a touch screen, kept per device): a tap
   on a move target only marks it, and a second tap or the Confirm button makes the move.
 - **Learn by playing.** The new-game sheet's "Practice with bots" opens a table of your own, fills the seats a
   game needs with bots and starts it at once (`games-list.practice`); the "what now" line guides every step.

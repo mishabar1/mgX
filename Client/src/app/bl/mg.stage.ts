@@ -1,4 +1,5 @@
 import {GameData} from '../entities/game.data';
+import {PlayerData} from '../entities/player.data';
 import {ItemData} from '../entities/item.data';
 import {AssetData} from '../entities/asset.data';
 import {GAMES_BASE} from './mg.three';
@@ -15,11 +16,14 @@ import {GAMES_BASE} from './mg.three';
 // and into the places of its children. What the item looks like is its "body", by asset type:
 //   TOKEN     a flat picture lying on the item's XZ plane, with a back
 //   CYLINDER  a round disc
-//   TEXT3D    letters standing in the item's XY plane
+//   TEXT3D    letters in the item's XY plane; a text that is not laid down (no turn about x or z) faces the camera
 //   ARROW     a flat arrow along the item's +X ("len" attribute)
 //   OBJECT    a 3D model, as a cardboard cut-out of its picture (tools/model-pictures) that turns
 //             to face the camera; a flat model (a marker) lies on the table instead
 //   SOUND     is played
+// Each seated player's own table and hand (PlayerData.table / hand: Splendor's gems and cards) are drawn where the
+// 3D view puts them: at the seat's avatar, turned to face the middle of the table, then at the seat's
+// "tableAnchor" / "handAnchor" ("x,y,z") turned by "tableRot" / "handRot" (degrees; the seat's attribute, else the game's).
 // A holder on the viewer's own camera or hand (anchor "camera" / "hand": what a seat holds, a hand of
 // cards) is not in the world: its items are drawn flat in a row across the bottom of the screen, in the
 // order the server gave them, and only for the holder's owner. Other anchors are not drawn here yet.
@@ -57,6 +61,7 @@ interface StageNode {
   body: HTMLElement | null;
   made: string;     // what the body was made from; it is made again when this changes
   scale: Size;      // the item's scale times its parents'
+  yaw: number;      // the turn about y of the item's frame, its parents' included (degrees): what faces the camera undoes it
 }
 
 interface Size { x: number; y: number; z: number; }
@@ -125,7 +130,7 @@ export class MgStage {
     this.game = this.waiting;
     this.waiting = undefined;
     this.held = undefined;
-    this.build(this.game.table, this.world, ONE, new Set<string>());
+    this.build(this.scene(this.game), this.world, ONE, new Set<string>());
     if (!this.held) this.hand.style.height = '0';
     this.seatTags();
     this.offerButtons();
@@ -141,11 +146,11 @@ export class MgStage {
     const seen = new Set<string>();
     const held = !!this.held;
     this.held = undefined;
-    this.sync(game.table, this.world, ONE, seen);
+    this.sync(this.scene(game), this.world, ONE, seen);
     if (!this.held) this.hand.style.height = '0';
     if (held !== !!this.held) this.place();   // a hand came or went: the scene's part of the screen changed
-    this.offerButtons();
     for (const [id, n] of this.nodes) if (!seen.has(id)) { n.el.remove(); this.nodes.delete(id); }
+    this.offerButtons();   // after the gone items went: a game that makes its items anew must not leave old buttons
     this.seatTags();
     if (this.serverCamKey() !== this.serverCam) this.home(true);   // the server moved this seat's camera
     const p = this.pending;
@@ -160,13 +165,34 @@ export class MgStage {
     this.world.remove();
   }
 
+  /** The table, and each seated player's own table and hand (see the top). */
+  private scene(game: GameData): ItemData {
+    const zero = {x: 0, y: 0, z: 0};
+    const group = (id: string, position: object, rotation: object, items: ItemData[]) =>
+      ({id, asset: '', position, rotation, scale: ONE, attributes: {}, items, visible: {}, clickActions: {}} as unknown as ItemData);
+    const vec = (p: PlayerData, key: string) => {
+      const v = String(p.attributes?.[key] ?? game.attributes?.[key] ?? '').split(',').map(Number);
+      return v.length >= 3 && v.every(n => !isNaN(n)) ? {x: v[0], y: v[1], z: v[2]} : zero;
+    };
+    const seats = (game.players || [])
+      .filter(p => String(p.type) !== 'EMPTY_SEAT' && (p.table?.items?.length || p.hand?.items?.length))
+      .map(p => {
+        const a = p.avatar?.position || zero;
+        const zone = (key: 'table' | 'hand') => group(p.id + ':' + key, vec(p, key + 'Anchor'), vec(p, key + 'Rot'), p[key] ? [p[key]] : []);
+        // as three.js's lookAt: the seat's +z towards the middle, a turn about y, then a tilt about x
+        const turn = group(p.id + ':face', zero, {x: Math.atan2(a.y, Math.hypot(a.x, a.z)) / DEG, y: 0, z: 0}, [zone('table'), zone('hand')]);
+        return group(p.id + ':seat', a, {x: 0, y: Math.atan2(-a.x, -a.z) / DEG, z: 0}, [turn]);
+      });
+    return seats.length ? {...game.table, items: [...(game.table.items || []), ...seats]} as ItemData : game.table;
+  }
+
   // ---- the items ----
   private build(item: ItemData, parent: HTMLElement, around: Size, seen: Set<string>) {
     if (MgStage.onScreen(item)) { this.hold(item, seen); return; }
     const el = div('st-item');
     el.dataset['id'] = item.id;
     parent.appendChild(el);
-    const n: StageNode = {item, el, parent, body: null, made: '', scale: ONE};
+    const n: StageNode = {item, el, parent, body: null, made: '', scale: ONE, yaw: 0};
     this.nodes.set(item.id, n);
     seen.add(item.id);
     this.dress(n, around);
@@ -190,8 +216,10 @@ export class MgStage {
     const asset = it.asset ? this.game!.assets?.[it.asset] : undefined;
     const pic = asset?.type === 'OBJECT' ? this.pics[asset.frontURL] : undefined;
     // a cut-out faces the camera, so its own turn is not applied
-    const upright = asset?.type === 'OBJECT' && !pic?.flat;
     const p = it.position, r = it.rotation;
+    const upright = (asset?.type === 'OBJECT' && !pic?.flat) || (asset?.type === 'TEXT3D' && Math.abs(r.x) < 1 && Math.abs(r.z) < 1);
+    n.yaw = (this.nodes.get(n.parent.dataset['id'] || '')?.yaw || 0) + (upright ? 0 : r.y);
+    n.el.style.setProperty('--py', n.yaw + 'deg');
     const s = n.scale = {x: around.x * it.scale.x, y: around.y * it.scale.y, z: around.z * it.scale.z};
     n.el.style.transform = `translate3d(${p.x * around.x * U}px,${-p.y * around.y * U}px,${p.z * around.z * U}px)`
       + (upright ? '' : ` rotateX(${-r.x}deg) rotateY(${r.y}deg) rotateZ(${-r.z}deg)`);
@@ -248,10 +276,11 @@ export class MgStage {
       }
 
       case 'TEXT3D': {
-        const b = div('st-body st-text');
+        const r = it.rotation, stand = Math.abs(r.x) < 1 && Math.abs(r.z) < 1;
+        const b = div('st-body st-text' + (stand ? ' st-stand' : ''));
         b.textContent = it.text || '';
         b.style.fontSize = 0.5 * s.y * U + 'px';
-        if (s.x !== s.y) b.style.transform = `translate(-50%, -50%) scaleX(${s.x / s.y})`;
+        if (s.x !== s.y) b.style.setProperty('--sx', String(s.x / s.y));
         b.style.color = colour || (a['textColor'] ? '#' + a['textColor'] : '#ff0000');
         return b;
       }
@@ -340,7 +369,7 @@ export class MgStage {
     items.forEach((it, i) => {
       let n = this.nodes.get(it.id);
       if (!n) {
-        n = {item: it, el: div('st-hcard'), parent: this.hand, body: null, made: '', scale: ONE};
+        n = {item: it, el: div('st-hcard'), parent: this.hand, body: null, made: '', scale: ONE, yaw: 0};
         n.el.dataset['id'] = it.id;
         this.nodes.set(it.id, n);
       }
@@ -496,7 +525,7 @@ export class MgStage {
       if (n?.body) far = Math.max(far, Math.hypot(x, z) + Math.max(n.scale.x, n.scale.z) / 2);
       for (const child of it.items || []) walk(child, x, z, n?.scale || around);
     };
-    if (this.game) walk(this.game.table, 0, 0, ONE);
+    if (this.game) walk(this.scene(this.game), 0, 0, ONE);
     return far;
   }
 

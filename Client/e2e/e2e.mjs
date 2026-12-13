@@ -651,6 +651,29 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gB.id }, alice.token);
   }
 
+  section('Splendor in the stage view: choosing a card, its buttons, "what now"');
+  {
+    const gS2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SPLENDOR' }, alice.token)).json;
+    await seatAndStart(gS2.id, alice, 1);
+    const flatS = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
+    const v = (await api('/api/Game/GetGameByID?GameId=' + gS2.id, 'GET', null, alice.token)).json;
+    const mine = v.players.find(p => p.user?.id === alice.user.id);
+    ok('Splendor: the stage view draws it, and the player whose turn it is is told what to do',
+       v.stage === true && v.currentTurnId === mine.id && v.attributes['now:' + mine.id] === 'Your turn: tap gems to take them, or a card to buy or reserve.', v.attributes['now:' + mine.id]);
+    const card = flatS(v.table).find(i => i.attributes?.card === '1' && (i.clickActions || {})[mine.id]);
+    const S = connect('alice-splendor', alice.token);
+    await S.c.start(); await S.c.invoke('SetConnectionIDUser', null);
+    await S.c.invoke('ExecuteAction', { gameId: gS2.id, playerId: mine.id, itemId: card.id, actionId: card.clickActions[mine.id], dragTargetItemId: null, point: null });
+    await sleep(500);
+    await S.c.stop();
+    const v2 = (await api('/api/Game/GetGameByID?GameId=' + gS2.id, 'GET', null, alice.token)).json;
+    const labels = flatS(v2.table).filter(i => i.attributes?.button === '1').map(i => i.attributes.label);
+    ok('Splendor: a click on a card chooses it (it read the card\'s id from the wrong attribute), and its buttons are labelled for the stage',
+       v2.attributes['selcard:' + mine.id] === card.attributes.cardid && labels.includes('RESERVE') && /the card, or choose another\.$/.test(v2.attributes['now:' + mine.id] || ''),
+       `${v2.attributes['selcard:' + mine.id]} / ${card.attributes.cardid} | ${labels} | ${v2.attributes['now:' + mine.id]}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gS2.id }, alice.token);
+  }
+
   section('Reversi keeps its score at the top of the table');
   {
     const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;

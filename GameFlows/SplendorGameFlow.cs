@@ -88,13 +88,13 @@ namespace MG.Server.GameFlows
             foreach (var nb in NOBLES) NobleArt(nb.Split(':')[1]);
             foreach (var c in GEM.Append("g")) TokArt(c);
             GameData.Observer.Position.Set(0, 30, 18);
-            // four seats evenly around the round table (near/far/right/left). A fairly steep 3/4
-            // view (high + not too far back) shows the whole round table with every seat around it.
+            // four seats evenly around the round table (near/far/right/left). A steep 3/4 view from behind
+            // the seat: the whole round table, every seat around it, and this seat's own gems in front of it.
             var pos = new (int x, int z)[] { (0, 13), (0, -13), (13, 0), (-13, 0) };
             for (int i = 0; i < 4; i++)
                 new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
                     .AddAttribute("type", "p" + (i + 1))
-                    .SetCameraPosition((int)Math.Round(pos[i].x * 1.2), 24, (int)Math.Round(pos[i].z * 1.2))
+                    .SetCameraPosition((int)Math.Round(pos[i].x * 1.3), 20, (int)Math.Round(pos[i].z * 1.3))
                     .SetAvatarPosition(pos[i].x, 0, pos[i].z);
             return Task.CompletedTask;
         }
@@ -167,9 +167,30 @@ namespace MG.Server.GameFlows
         [GameAction] public async Task PickGem(ExecuteActionData d) { DoPick(d.Player!.Id, Arg(d, "color")); await Task.CompletedTask; }
         [GameAction] public async Task ClearPick(ExecuteActionData d) { if (MyTurn(d.Player!.Id)) GameData.Attributes.Remove("pending:" + d.Player!.Id); await Task.CompletedTask; }
         [GameAction] public async Task TakeGems(ExecuteActionData d) { DoTake(d.Player!.Id); await Task.CompletedTask; }
-        [GameAction] public async Task SelectCard(ExecuteActionData d) { DoSelect(d.Player!.Id, Arg(d, "card")); await Task.CompletedTask; }
+        [GameAction] public async Task SelectCard(ExecuteActionData d) { DoSelect(d.Player!.Id, Arg(d, "cardid")); await Task.CompletedTask; }   // a card item carries its id in "cardid" ("card" is "1" on every card)
         [GameAction] public async Task Buy(ExecuteActionData d) { var id = Arg(d, "card"); DoBuy(d.Player!.Id, string.IsNullOrEmpty(id) ? Sel(d.Player!.Id) : id); await Task.CompletedTask; }
         [GameAction] public async Task Reserve(ExecuteActionData d) { var id = Arg(d, "card"); DoReserve(d.Player!.Id, string.IsNullOrEmpty(id) ? Sel(d.Player!.Id) : id); await Task.CompletedTask; }
+
+        // "What now": what the player whose turn it is can do this moment; the others, whose turn it is.
+        public override string? Now(PlayerData? seat)
+        {
+            var cur = GameData.Players.FirstOrDefault(p => p.Id == GameData.CurrentTurnId);
+            if (cur == null || GameData.Attributes.ContainsKey("over")) return null;
+            string name = PlayerDisplayName(cur);
+            if (seat == cur)
+            {
+                if (Pending(cur.Id).Count > 0) return "Pick more gems, or TAKE them.";
+                var sel = Sel(cur.Id);
+                if (sel != "")
+                {
+                    bool buy = CanAfford(cur.Id, sel), reserve = CardRowIndex(sel) >= 0 && ResvList(cur.Id).Count < 3;
+                    return (buy && reserve ? "BUY or RESERVE the card" : buy ? "BUY the card" : reserve ? "RESERVE the card" : "You cannot take this card") + ", or choose another.";
+                }
+                return "Your turn: tap gems to take them, or a card to buy or reserve.";
+            }
+            if (seat == null) return $"{name}'s turn.";
+            return cur.Type == PlayerTypeEnum.AI ? $"{name} is thinking…" : $"Waiting for {name}.";
+        }
 
         private bool MyTurn(string seat) => seat == GameData.CurrentTurnId && !GameData.Attributes.ContainsKey("over");
         private string Sel(string seat) => GameData.Attributes.GetValueOrDefault("selcard:" + seat, "");
@@ -340,9 +361,9 @@ namespace MG.Server.GameFlows
             string cur = GameData.CurrentTurnId ?? "";
             bool over = GameData.Attributes.ContainsKey("over");
 
-            // title floats above the centre of the table
+            // title floats above the centre of the table: whose turn, for VR (the stage view has its "what now" line)
             addTextItem(Assets.TEXT).SetText(over ? GameData.Attributes.GetValueOrDefault("result", "Game over")
-                : $"SPLENDOR   ·   {Name(cur)}'s turn").SetPosition(0, 6, 0).SetScale(0.9).AddAttribute("textColor", "ffd166");
+                : $"SPLENDOR   ·   {Name(cur)}'s turn").SetPosition(0, 6, 0).SetScale(0.9).AddAttribute("textColor", "ffd166").AddAttribute("turnText", "1");
 
             // Card grid CENTRED on the table (3 rows). Gem bank as a column on the LEFT, nobles as a
             // column on the RIGHT — so the play area is symmetric and clear of every seat.
@@ -401,7 +422,7 @@ namespace MG.Server.GameFlows
         {
             var bon = Ints("bon:" + seat.Id); var tok = Ints("tok:" + seat.Id);
             // The table anchor is already ON the felt (server-set per seat), so items go at local y≈0.
-            addItemToPlayerTable(seat, Assets.TEXT).SetText($"{Name(seat.Id)}  {Pts(seat.Id)}pts").SetPosition(0, 1.3, 0).SetScale(0.55).AddAttribute("textColor", seat.Id == cur ? "ffd166" : "cbd5e1");
+            addItemToPlayerTable(seat, Assets.TEXT).SetText($"{Name(seat.Id)}  {Pts(seat.Id)}pts").SetPosition(0, 0.6, 1.6).SetScale(0.55).AddAttribute("textColor", seat.Id == cur ? "ffd166" : "cbd5e1");
             for (int c = 0; c < 5; c++)
             {
                 double x = -2.4 + c * 1.2;
@@ -446,7 +467,7 @@ namespace MG.Server.GameFlows
                 double off = -((buttons.Count - 1) * 3.4) / 2 + i * 3.4;
                 double bx = baseX + tx * off, bz = baseZ + tz * off;
                 addItem(Assets.BTN).SetPosition(bx, 0.15, bz).SetRotation(0, yaw, 0).SetScale(3, 1, 1.1)
-                    .AddAttribute("tint", buttons[i].color).AddAttribute("button", "1").ClickActions[cur] = buttons[i].action;
+                    .AddAttribute("tint", buttons[i].color).AddAttribute("button", "1").AddAttribute("label", buttons[i].label).ClickActions[cur] = buttons[i].action;
                 addTextItem(Assets.TEXT).SetText(buttons[i].label).SetPosition(bx, 0.25, bz).SetScale(0.4).SetRotation(-90, 0, 0).AddAttribute("textColor", "ffffff");
             }
         }
