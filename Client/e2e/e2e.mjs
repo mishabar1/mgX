@@ -565,7 +565,7 @@ async function main() {
   section('two modes: a 2D game is one screen per viewer, in the viewer\'s language');
   const typeList = (await api('/api/Game/GameTypes')).json;
   ok('the catalog names each game\'s mode',
-     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'CHECKERS')?.mode === '2D' && typeList.find(t => t.type === 'REVERSI')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
+     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'CHECKERS')?.mode === '2D' && typeList.find(t => t.type === 'REVERSI')?.mode === '2D' && typeList.find(t => t.type === 'GOMOKU')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
   ok('the catalog says how many play each game, read from the game itself',
@@ -635,36 +635,14 @@ async function main() {
     for (const [id, u] of [[t1, alice], [t3, alice], [other, alice], [bobs, bob]]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, u.token);
   }
 
-  section('Tic-Tac-Toe and Gomoku open in the stage view, with a "what now" line');
-  for (const [type, help] of [['TIK_TAK_TOE', 'Tap an empty square.'], ['GOMOKU', 'Tap an empty point to place your mark.']]) {
+  section('Tic-Tac-Toe opens in the stage view, with a "what now" line');
+  for (const [type, help] of [['TIK_TAK_TOE', 'Tap an empty square.']]) {
     const gB = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: type }, alice.token)).json;
     await seatAndStart(gB.id, alice, 1);
     const v = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
     const mine = v.players.find(p => p.user?.id === alice.user.id), line = v.attributes['now:' + mine.id] || '';
     ok(`${type}: the stage view draws it, and my line says what to do or who is thinking`,
        v.stage === true && (line === `Your move, ${mine.attributes.type.toUpperCase() === 'X' || mine.attributes.type.toUpperCase() === 'O' ? mine.attributes.type.toUpperCase() : mine.attributes.type[0].toUpperCase() + mine.attributes.type.slice(1)}. ${help}` || / is thinking…$/.test(line)), `${v.stage} | ${line}`);
-    if (type === 'GOMOKU') {
-      // the grid grows as a rectangle: every cell inside the box the cells cover is there
-      const cells = [], walkG = l => { for (const it of l || []) { if (it.attributes?.cell === '1') cells.push([+it.attributes.gx, +it.attributes.gy]); walkG(it.items); } };
-      for (let i = 0; i < 20; i++) {
-        const g2 = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
-        if (String(g2.currentTurnId) === mine.id || g2.attributes.turn === mine.attributes.type) break;
-        await sleep(300);
-      }
-      const A = connect('alice-gomoku', alice.token);
-      await A.c.start(); await A.c.invoke('SetConnectionIDUser', null);
-      const g3 = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
-      let far = null;
-      const walkF = l => { for (const it of l || []) { if (it.attributes?.cell === '1' && (it.clickActions || {})[mine.id] && (!far || (+it.attributes.gx + +it.attributes.gy) < (+far.attributes.gx + +far.attributes.gy))) far = it; walkF(it.items); } };
-      walkF(g3.table?.items);
-      if (far) await A.c.invoke('ExecuteAction', { gameId: gB.id, playerId: mine.id, itemId: far.id, actionId: far.clickActions[mine.id], dragTargetItemId: null, point: null });
-      await sleep(2500);
-      await A.c.stop();
-      walkG((await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json.table?.items);
-      const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
-      const box = (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1);
-      ok('GOMOKU: after a move in a corner the grid has grown, and it is still a rectangle', cells.length > 49 && cells.length === box, `${cells.length} cells, box ${box}`);
-    }
     await api('/api/Game/DeleteGame', 'POST', { gameId: gB.id }, alice.token);
   }
 
@@ -849,6 +827,65 @@ async function main() {
     ok('a whole game against the bot ends when nobody can place; the more discs win, and the end screen says the count',
        va.attributes.over === '1' && va.attributes.end === 'count' && (va.attributes.winnerColor || 'draw') === (nb > nw ? 'black' : nw > nb ? 'white' : 'draw')
        && clsR(va, 'rv-result').some(n => n.text.includes(`${Math.max(nb, nw)}–${Math.min(nb, nw)}`)), `${nb}-${nw}, ${placed} discs of mine, ${passes} looks at a pass`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gA.id }, alice.token);
+  }
+
+  section('Gomoku: a 2D game for two on paper that grows; a tap on an empty point; five in a row wins; Undo; a whole game against the bot');
+  {
+    const gG = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'GOMOKU' }, alice.token)).json;
+    const X = gG.players.find(p => p.attributes.type === 'X'), O = gG.players.find(p => p.attributes.type === 'O');
+    ok('gomoku is a 2D game with an X and an O seat', gG.mode === '2D' && !!X && !!O);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gG.id, playerId: X.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gG.id, playerId: O.id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gG.id }, alice.token);
+    const seatG = { [alice.user.id]: X.id, [bob.user.id]: O.id };
+    const connG = who => who === alice ? A2 : B;
+    const viewG = async who => (await api(`/api/Game/GetGameByID?GameId=${gG.id}`, 'GET', null, who.token)).json;
+    const put = async (who, x, y) => { await connG(who).c.invoke('ExecuteAction', { gameId: gG.id, playerId: seatG[who.user.id], itemId: '', actionId: 'Place', args: { x: String(x), y: String(y) } }); await sleep(150); };
+    const nodesG = v => flat2d(v.screen);
+    const clsG = (v, c) => nodesG(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    let va = await viewG(alice), vb = await viewG(bob);
+    ok('a 7 x 7 paper; X may tap any of its 49 points, O none', clsG(va, 'gm-pt').length === 49 && nodesG(va).filter(n => n.action === 'Place').length === 49
+       && !nodesG(vb).some(n => n.action === 'Place'));
+    await put(bob, 0, 0);
+    await put(alice, 0, 0); await put(alice, 1, 0);
+    va = await viewG(alice); vb = await viewG(bob);
+    ok('O cannot place on X\'s turn, nor X twice; X\'s mark stands and O may tap the other 48', va.attributes.marks === '0,0,X' && nodesG(vb).filter(n => n.action === 'Place').length === 48
+       && clsG(vb, 'gm-m').filter(n => n.class.includes('last')).length === 1);
+    await put(bob, 3, -3);
+    va = await viewG(alice);
+    ok('a mark near the edge: the paper grows two rows past it - 9 x 9 now', va.attributes.box === '-3,-5,5,3' && clsG(va, 'gm-pt').length === 81, va.attributes.box);
+    await put(alice, 1, 0);
+    ok('Undo is X\'s after its mark', nodesG(await viewG(alice)).some(n => n.action === '@undo') && !nodesG(await viewG(bob)).some(n => n.action === '@undo'));
+    await api('/api/Game/UndoGame', 'POST', { gameId: gG.id }, alice.token); await sleep(200);
+    va = await viewG(alice);
+    ok('undone: the mark gone, X to move', va.attributes.turn === 'X' && va.attributes.marks === '0,0,X;3,-3,O');
+    for (const [who, x, y] of [[alice, 1, 0], [bob, 0, 1], [alice, 2, 0], [bob, 1, 1], [alice, 3, 0], [bob, 2, 1], [alice, 4, 0]]) await put(who, x, y);
+    va = await viewG(alice); vb = await viewG(bob);
+    ok('five across: X wins, the five marked, both are told', va.attributes.over === '1' && va.attributes.winnerColor === 'X' && va.attributes.win === '0,0,4,0'
+       && clsG(vb, 'win').length === 5 && clsG(vb, 'gm-result').some(n => /Five in a row/.test(n.text)), va.attributes.win);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gG.id }, alice.token);
+    // a whole game against the bot: X taps any empty point near the middle until the end
+    const gA = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'GOMOKU' }, alice.token)).json;
+    const xA = gA.players.find(p => p.attributes.type === 'X'), oA = gA.players.find(p => p.attributes.type === 'O');
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: xA.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: oA.id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gA.id }, alice.token); await sleep(200);
+    const viewA = async () => (await api(`/api/Game/GetGameByID?GameId=${gA.id}`, 'GET', null, alice.token)).json;
+    let placed = 0;
+    for (let t = 0; t < 1500 && placed < 150; t++) {
+      va = await viewA();
+      if (va.attributes.over) break;
+      const pts = va.attributes.turn === 'X' ? nodesG(va).filter(n => n.action === 'Place' && Math.abs(+n.args.x) <= 4 && Math.abs(+n.args.y) <= 4) : [];
+      if (!pts.length) { await sleep(60); continue; }
+      const p = pts[Math.floor(Math.random() * pts.length)];
+      await connG(alice).c.invoke('ExecuteAction', { gameId: gA.id, playerId: xA.id, itemId: '', actionId: 'Place', args: p.args }); placed++;
+      await sleep(30);
+    }
+    va = await viewA();
+    ok('a whole game against the bot ends with five in a row; the end screen names the winner',
+       va.attributes.over === '1' && va.attributes.end === 'five' && clsG(va, 'win').length >= 5 && clsG(va, 'gm-result').some(n => /wins/.test(n.text)),
+       `${va.attributes.winnerColor} won, ${placed} marks of mine, paper ${va.attributes.box}`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gA.id }, alice.token);
   }
 

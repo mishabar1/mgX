@@ -1,61 +1,31 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using MG.Server.Controllers;
 using MG.Server.Entities;
 
 namespace MG.Server.GameFlows
 {
-    // Gomoku / five-in-a-row on an effectively UNLIMITED board, in the classic
-    // paper-and-pencil style: a white graph-paper grid with X (red) and O (blue) marks.
-    // The grid is built from white tiles that abut into a continuous grid and auto-expand
-    // around the played area, so you can always keep playing outward in any direction.
-    // Freestyle rules: five OR MORE in a row wins. X moves first.
+    // =====================================================================================
+    // GOMOKU (five in a row, freestyle; GomokuRules): X against O on squared paper that has no edge, X first. A mark goes on
+    // any empty point; five or more of one mark in a line - across, down or on a slant - wins. A 2D game made for a phone
+    // held upright: the opponent at the top, the paper (a map that moves: it fits itself, a drag or a pinch moves it), the
+    // player and what to do at the bottom. The paper is the box round the marks with two free rows on every side (7 x 7
+    // to start), and it only grows. The look is GameContent/games/gomoku/ui.css.
+    //
+    // State, in GameData.Attributes: marks ("x,y,X;x,y,O;..." in the order played; x and y any whole numbers, (0,0) the
+    // middle of the first paper), box ("minx,miny,maxx,maxy": the paper), turn (X | O), last ("x,y"), moves (marks
+    // played), win ("x1,y1,x2,y2": the ends of the winning line), end (five | resign), over, winnerColor.
+    // =====================================================================================
     public class GomokuGameFlow : BoardGameFlow
     {
-        protected override string MoveHelp => "Tap an empty point to place your mark.";
+        public override string? Css => "gomoku/ui.css";
+        public GomokuGameFlow(GameData gameData) : base(gameData) { gameData.GameType = GameTypeEnum.GOMOKU; }
 
-        internal class Assets
-        {
-            // White grid tile (thin border) — tiles abut into a seamless graph-paper grid.
-            internal static AssetData CELL = new TokenAssetData("gomoku/cell.webp");
-            // The marks, reusing the tic-tac-toe X / O models (tinted red / blue).
-            internal static AssetData MARK_X = new ObjectAssetData("ticktacktoe/x.glb");
-            internal static AssetData MARK_O = new ObjectAssetData("ticktacktoe/o.glb");
-            internal static AssetData TURN_TEXT = new Text3dAssetData("turn");
-        }
-
-        private const double SPACING = 1.0; // one world unit per cell (tiles are 1×1, so they tile)
-        private const int INIT = 3;         // initial half-size → 7x7 starting grid
-        private const int MARGIN = 2;       // empty ring kept around the played area
-
-        private const string X_COLOR = "0xD83A34"; // red
-        private const string O_COLOR = "0x2E6FD6"; // blue
-
-        public GomokuGameFlow(GameData gameData) : base(gameData)
-        {
-            gameData.GameType = GameTypeEnum.GOMOKU;
-        }
+        private const int INIT = 3;     // the first paper: -3..3 each way (7 x 7)
+        private const int MARGIN = 2;   // free rows kept round the marks
 
         protected override Task Create()
         {
-            addAsset(Assets.CELL);
-            addAsset(Assets.MARK_X);
-            addAsset(Assets.MARK_O);
-            addAsset(Assets.TURN_TEXT);
-
-            GameData.Observer.Position.Set(0, 16, 0);
-
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "X")
-                .SetCameraPosition(0, 12, -12)
-                .SetAvatarPosition(0, 2, -11);
-
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "O")
-                .SetCameraPosition(0, 12, 12)
-                .SetAvatarPosition(0, 2, 11);
-
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "X");
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "O");
             return Task.CompletedTask;
         }
 
@@ -63,241 +33,237 @@ namespace MG.Server.GameFlows
 
         protected override Task StartGame()
         {
-            GameData.Attributes["turn"] = "X"; // X moves first
-            EnsureCells();
-            RebindCellActions();
-            UpdateTurnText();
+            foreach (var k in new[] { "marks", "last", "win", "end", "over", "winnerColor", "result" }) Del(k);
+            Set("turn", "X"); Set("moves", "0"); Set("box", $"{-INIT},{-INIT},{INIT},{INIT}");
             return Task.CompletedTask;
         }
 
         protected override Task EndGame() => Task.CompletedTask;
 
-        // ------------------------------------------------------------------
-        // Placing a mark (human clicks an empty intersection tile).
-        // ------------------------------------------------------------------
-        [GameAction]
-        public async Task PlaceStone(ExecuteActionData data)
+        public override string ResultText(string lang)
         {
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return; }
+            string w = Attr("winnerColor"), l = w == "X" ? "O" : "X";
+            string Who(string side) { var p = getPlayerByAttribute("type", side); return p != null ? PlayerDisplayName(p) : side; }
+            return Attr("end") == "resign"
+                ? T(lang, $"{Who(l)} resigns: {Who(w)} wins!", $"{Who(l)} сдаётся: {Who(w)} побеждает!", $"{Who(l)} נכנע: {Who(w)} ניצח!")
+                : T(lang, $"Five in a row: {Who(w)} wins!", $"Пять в ряд: {Who(w)} побеждает!", $"חמש בשורה: {Who(w)} ניצח!");
+        }
 
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "X";
-            var current = getPlayerByAttribute("type", turn);
-            if (current == null || data.Player == null) { await Task.CompletedTask; return; }
-            if (!CallerToMove(data)) { await Task.CompletedTask; return; } // not your turn (AI turns included)
-            if (data.Item == null || !data.Item.HaveAttribute("cell")) { await Task.CompletedTask; return; }
+        // ============================ state helpers ============================
+        private string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "") ?? "";
+        private void Set(string k, string v) => GameData.Attributes[k] = v;
+        private void Del(string k) => GameData.Attributes.Remove(k);
+        private int Num(string k) => int.TryParse(Attr(k), out var v) ? v : 0;
+        private bool Over => GameData.Attributes.ContainsKey("over");
+        private static string Opp(string mark) => mark == "X" ? "O" : "X";
 
-            PlaceStoneAt(data.Item.GetIntAttribute("gx"), data.Item.GetIntAttribute("gy"), turn);
+        /// <summary>The marks as the rules see them: X is 'b', O is 'w'.</summary>
+        private Dictionary<(int, int), char> Marks()
+        {
+            var m = new Dictionary<(int, int), char>();
+            foreach (var p in Attr("marks").Split(';', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Split(',')))
+                m[(int.Parse(p[0]), int.Parse(p[1]))] = p[2] == "X" ? 'b' : 'w';
+            return m;
+        }
+        private (int minx, int miny, int maxx, int maxy) Box()
+        {
+            var b = Attr("box").Split(',').Select(int.Parse).ToArray();
+            return (b[0], b[1], b[2], b[3]);
+        }
+
+        // ============================ the moves ============================
+        /// <summary>A mark on an empty point of the paper (args x, y).</summary>
+        [GameAction]
+        public async Task Place(ExecuteActionData d)
+        {
+            var box = Box();
+            if (!Over && CallerToMove(d) && int.TryParse(Arg(d, "x"), out var x) && int.TryParse(Arg(d, "y"), out var y)
+                && x >= box.minx && x <= box.maxx && y >= box.miny && y <= box.maxy && !Marks().ContainsKey((x, y)))
+                PlaceAt(x, y);
             await Task.CompletedTask;
         }
 
-        // Core placement, shared by the human action and the AI.
-        private void PlaceStoneAt(int gx, int gy, string mark)
+        [GameAction]
+        public async Task Resign(ExecuteActionData d)
+        {
+            if (!Over && ControlsSeat(d, d.Player))
+            {
+                Set("over", "1"); Set("end", "resign"); Set("winnerColor", Opp(d.Player!.GetStringAttribute("type")));
+            }
+            await Task.CompletedTask;
+        }
+
+        private static string Arg(ExecuteActionData d, string key) => d.args != null && d.args.TryGetValue(key, out var v) ? v : "";
+
+        /// <summary>The mark placed; five or more in a line wins; otherwise the paper grows round it and the turn passes.</summary>
+        private void PlaceAt(int x, int y)
         {
             SaveUndoPoint();
-            char c = mark == "X" ? 'b' : 'w'; // engine uses b/w internally (X→b, O→w)
-
-            if (BuildStoneMap().ContainsKey((gx, gy))) return; // occupied
-
-            addItem(mark == "X" ? Assets.MARK_X : Assets.MARK_O)
-                .SetPosition(gx * SPACING, 0.15, gy * SPACING)
-                .SetScale(0.65)
-                .AddAttribute("stone", "1")
-                .AddAttribute("color", mark)          // "X" or "O"
-                .AddAttribute("gx", gx.ToString())
-                .AddAttribute("gy", gy.ToString())
-                .AddAttribute("tint", mark == "X" ? X_COLOR : O_COLOR);
-            // NOTE: the grid tile underneath is kept, so the graph-paper grid stays continuous.
-
-            var map = BuildStoneMap(); // includes the mark just added
-            if (GomokuRules.IsWinningMove(map, gx, gy, c))
+            string mark = Turn;
+            Set("marks", (Attr("marks") == "" ? "" : Attr("marks") + ";") + $"{x},{y},{mark}");
+            Set("last", $"{x},{y}");
+            Set("moves", (Num("moves") + 1).ToString());
+            var b = Box();
+            Set("box", $"{Math.Min(b.minx, x - MARGIN)},{Math.Min(b.miny, y - MARGIN)},{Math.Max(b.maxx, x + MARGIN)},{Math.Max(b.maxy, y + MARGIN)}");
+            var line = GomokuRules.WinningLine(Marks(), x, y, mark == "X" ? 'b' : 'w');
+            if (line is { } l)
             {
-                var wp = getPlayerByAttribute("type", mark);
-                string who = wp != null ? PlayerDisplayName(wp) : mark;
-                GameData.Attributes["over"] = "1";
-                GameData.Attributes["winnerColor"] = mark;
-                GameData.Attributes["result"] = mark + " (" + who + ") wins!";
-                SetBoardText(mark + " WINS!", mark == "X" ? X_COLOR : O_COLOR);
-
-                var line = GomokuRules.WinningLine(map, gx, gy, c);
-                if (line != null) DrawWinLine(line.Value.Item1, line.Value.Item2);
+                Set("win", $"{l.Item1.sx},{l.Item1.sy},{l.Item2.ex},{l.Item2.ey}");
+                Set("over", "1"); Set("end", "five"); Set("winnerColor", mark);
                 return;
             }
-
-            GameData.Attributes["turn"] = mark == "X" ? "O" : "X";
-            EnsureCells();
-            RebindCellActions();
-            UpdateTurnText();
+            Set("turn", Opp(mark));
         }
 
-        // ------------------------------------------------------------------
-        // Heuristic AI (win / block / best threat near the fight).
-        // ------------------------------------------------------------------
-        public override bool IsAITurn(PlayerData player)
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "X";
-            return player.GetStringAttribute("type") == turn;
-        }
+        protected override Task<bool> IsEndGame() => Task.FromResult(Over);
+
+        // ============================ the bot ============================
+        // GomokuRules.ChooseMove over the points within two of a mark: its own five first, then the strongest of attack and
+        // defence (an open four, a four, an open three ...). The first mark goes in the middle.
+        public override bool IsAITurn(PlayerData player) => !Over && player.GetStringAttribute("type") == Turn;
 
         public override async Task<bool> PlayAI(PlayerData player, Random rnd)
         {
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return false; }
-
-            string myType = player.GetStringAttribute("type"); // "X" / "O"
-            char me = myType == "X" ? 'b' : 'w';
-            var map = BuildStoneMap();
-
-            int mx, my;
-            if (map.Count == 0)
+            var map = Marks();
+            (int x, int y)? at = (0, 0);
+            if (map.Count > 0)
             {
-                mx = 0; my = 0; // open in the centre
-            }
-            else
-            {
-                var cand = new HashSet<(int, int)>();
-                foreach (var kv in map)
+                var cand = new HashSet<(int x, int y)>();
+                foreach (var (x, y) in map.Keys)
                     for (int dx = -2; dx <= 2; dx++)
                         for (int dy = -2; dy <= 2; dy++)
-                        {
-                            var p = (kv.Key.Item1 + dx, kv.Key.Item2 + dy);
-                            if (!map.ContainsKey(p)) cand.Add(p);
-                        }
-                var choice = GomokuRules.ChooseMove(map, me, cand);
-                if (choice == null) { await Task.CompletedTask; return false; }
-                mx = choice.Value.x; my = choice.Value.y;
+                            if (!map.ContainsKey((x + dx, y + dy))) cand.Add((x + dx, y + dy));
+                at = GomokuRules.ChooseMove(map, player.GetStringAttribute("type") == "X" ? 'b' : 'w', cand);
             }
-
-            PlaceStoneAt(mx, my, myType);
+            if (at == null) return false;
+            PlaceAt(at.Value.x, at.Value.y);
             await Task.CompletedTask;
             return true;
         }
 
-        // ------------------------------------------------------------------
-        // Board helpers.
-        // ------------------------------------------------------------------
-        private Dictionary<(int, int), char> BuildStoneMap()
-        {
-            var map = new Dictionary<(int, int), char>();
-            foreach (var s in getItemsByAttribute("stone"))
-                map[(s.GetIntAttribute("gx"), s.GetIntAttribute("gy"))] =
-                    s.GetStringAttribute("color") == "X" ? 'b' : 'w';
-            return map;
-        }
+        // =====================================================================================
+        // THE SCREEN: the opponent's bar, the paper (a "ui-pan"), the player's bar, what to do, the buttons.
+        // =====================================================================================
+        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
 
-        // Grow the grid to cover the played area + a margin ring. Tiles are NEVER removed,
-        // so the graph-paper grid stays continuous under the marks, and it stays a rectangle:
-        // the box takes in the grid there already is.
-        private void EnsureCells()
+        private sealed class Ui : TableUi
         {
-            var stones = getItemsByAttribute("stone");
+            private readonly GomokuGameFlow g;
+            private readonly List<UiNode> pops = new();
+            /// <summary>The viewer's mark, or X for a watcher.</summary>
+            private readonly string side;
 
-            int minx = -INIT, maxx = INIT, miny = -INIT, maxy = INIT;
-            if (stones.Count > 0)
+            public Ui(GomokuGameFlow flow, string? userId, string lang)
+                : base(flow, userId, lang, flow.GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).Select(p => p.Id).ToList())
             {
-                minx = int.MaxValue; maxx = int.MinValue; miny = int.MaxValue; maxy = int.MinValue;
-                foreach (var s in stones)
-                {
-                    int gx = s.GetIntAttribute("gx"), gy = s.GetIntAttribute("gy");
-                    minx = Math.Min(minx, gx); maxx = Math.Max(maxx, gx);
-                    miny = Math.Min(miny, gy); maxy = Math.Max(maxy, gy);
-                }
-                minx -= MARGIN; maxx += MARGIN; miny -= MARGIN; maxy += MARGIN;
+                g = flow;
+                side = me != null ? flow.GameData.Players.First(p => p.Id == me).GetStringAttribute("type") : "X";
             }
 
-            var haveCell = new HashSet<(int, int)>();
-            foreach (var cItem in getItemsByAttribute("cell"))
+            protected override string Tx(string key) => key switch
             {
-                int gx = cItem.GetIntAttribute("gx"), gy = cItem.GetIntAttribute("gy");
-                haveCell.Add((gx, gy));
-                minx = Math.Min(minx, gx); maxx = Math.Max(maxx, gx);
-                miny = Math.Min(miny, gy); maxy = Math.Max(maxy, gy);
-            }
-
-            for (int gx = minx; gx <= maxx; gx++)
-                for (int gy = miny; gy <= maxy; gy++)
-                    if (!haveCell.Contains((gx, gy))) AddCell(gx, gy);
-        }
-
-        // Draw a green bar over the winning run (from stone (sx,sy) to (ex,ey)).
-        private void DrawWinLine((int sx, int sy) a, (int ex, int ey) b)
-        {
-            double x1 = a.sx * SPACING, z1 = a.sy * SPACING;
-            double x2 = b.ex * SPACING, z2 = b.ey * SPACING;
-            double midx = (x1 + x2) / 2.0, midz = (z1 + z2) / 2.0;
-            double dxw = x2 - x1, dzw = z2 - z1;
-            double len = Math.Sqrt(dxw * dxw + dzw * dzw) + 0.7; // extend a touch past the end stones
-            double angDeg = Math.Atan2(-dzw, dxw) * 180.0 / Math.PI;
-
-            addItem(Assets.CELL) // reuse the tile mesh, tinted green, stretched thin
-                .SetPosition(midx, 0.3, midz) // above the marks
-                .SetScale(len, 1, 0.22)
-                .SetRotation(0, angDeg, 0)
-                .AddAttribute("winbar", "1")
-                .AddAttribute("tint", "0x22C55E");
-        }
-
-        private void AddCell(int gx, int gy)
-        {
-            addItem(Assets.CELL)
-                .SetPosition(gx * SPACING, 0, gy * SPACING)
-                .SetScale(SPACING) // 1×1 tile → tiles abut into a seamless grid
-                .AddAttribute("cell", "1")
-                .AddAttribute("gx", gx.ToString())
-                .AddAttribute("gy", gy.ToString());
-        }
-
-        // Bind place-stone to every seat controlled by the current-turn user, but ONLY on
-        // empty tiles (occupied tiles keep the grid look but aren't clickable).
-        private void RebindCellActions()
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "X";
-            var current = getPlayerByAttribute("type", turn);
-
-            var seatIds = GameData.Players
-                .Where(p => current?.User != null && p.User?.Id == current.User.Id)
-                .Select(p => p.Id)
-                .ToList();
-            if (seatIds.Count == 0 && current != null) seatIds.Add(current.Id); // AI / empty seat
-
-            var occupied = new HashSet<(int, int)>();
-            foreach (var s in getItemsByAttribute("stone"))
-                occupied.Add((s.GetIntAttribute("gx"), s.GetIntAttribute("gy")));
-
-            foreach (var cell in getItemsByAttribute("cell"))
-            {
-                cell.ClickActions = new Dictionary<string, string>();
-                if (occupied.Contains((cell.GetIntAttribute("gx"), cell.GetIntAttribute("gy")))) continue;
-                foreach (var sid in seatIds) cell.AddAction(sid, PlaceStone);
-            }
-        }
-
-        private void UpdateTurnText()
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "X";
-            SetBoardText(turn + " TO MOVE", turn == "X" ? X_COLOR : O_COLOR);
-        }
-
-        private void SetBoardText(string label, string tint)
-        {
-            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
-
-            int ext = INIT;
-            foreach (var it in getItemsByAttribute("cell").Concat(getItemsByAttribute("stone")))
-                ext = Math.Max(ext, Math.Max(Math.Abs(it.GetIntAttribute("gx")), Math.Abs(it.GetIntAttribute("gy"))));
-            double d = (ext + 1.2) * SPACING;
-
-            (double x, double z, double roll)[] sides =
-            {
-                (0, -d, 180), (0, d, 0), (-d, 0, -90), (d, 0, 90),
+                "lobbyTitle" => L("Gomoku", "Гомоку", "גומוקו"),
+                "begin" => L("Start the game", "Начать игру", "התחל משחק"),
+                _ => key,
             };
-            foreach (var s in sides)
+
+            private bool Mine => me != null && !g.Over && g.Turn == side;
+            private PlayerData? SeatOf(string mark) => g.getPlayerByAttribute("type", mark);
+            private UiNode Mark(string mark, string cls = "") => B(("gm-m " + (mark == "X" ? "x" : "o") + " " + cls).Trim());
+
+            public List<UiNode> Build()
             {
-                addTextItem(Assets.TURN_TEXT)
-                    .SetText(label)
-                    .SetPosition(s.x, 0.1, s.z)
-                    .SetScale(0.7)
-                    .SetRotation(-90, 0, s.roll)
-                    .AddAttribute("vrText", "1")
-                    .AddAttribute("tint", tint);
+                if (!started)
+                {
+                    var room = WaitingRoom();
+                    room.Add(Voice());
+                    return new List<UiNode> { B("ui gm", null, B("ui-frame", null, Columns(room).ToArray())) };
+                }
+                var frame = B("ui-frame gm-frame", null, Top(), Bar(Opp(side)), Paper(), Bar(side), Bottom(), Voice());
+                frame.Add(B("gm-pops", null, pops.ToArray()));
+                return new List<UiNode> { B("ui gm", null, frame) };
+            }
+
+            protected override UiNode Top(bool score = true) => B("ui-top gm-top", null, Back(), Tv());
+
+            // ---- a player's bar: their mark, who, whose move it is ----
+            private UiNode Bar(string mark)
+            {
+                var seat = SeatOf(mark);
+                bool turn = !g.Over && g.Turn == mark;
+                return B("gm-bar" + (turn ? " turn" : "") + (mark == side ? " me" : ""), null,
+                    Mark(mark, "sm"),
+                    UiNode.T("gm-name", seat != null ? BaseGameFlow.PlayerDisplayName(seat) : mark),
+                    turn && seat?.Type == PlayerTypeEnum.AI ? UiNode.T("gm-think", L("thinking…", "думает…", "חושב…")) : null);
+            }
+
+            // ---- the paper: a square a point; the marks, the last one ringed, the winning line marked; a tap on an empty
+            // point places (the player to move) ----
+            private UiNode Paper()
+            {
+                var (minx, miny, maxx, maxy) = g.Box();
+                var marks = g.Marks();
+                string last = g.Attr("last");
+                var win = new HashSet<(int, int)>();
+                var wl = g.Attr("win").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+                if (wl.Length == 4)
+                {
+                    int sx = Math.Sign(wl[2] - wl[0]), sy = Math.Sign(wl[3] - wl[1]);
+                    for (int x = wl[0], y = wl[1]; ; x += sx, y += sy) { win.Add((x, y)); if (x == wl[2] && y == wl[3]) break; }
+                }
+                var grid = B("gm-board").Var("w", (maxx - minx + 1).ToString()).Var("h", (maxy - miny + 1).ToString());
+                for (int y = miny; y <= maxy; y++)
+                    for (int x = minx; x <= maxx; x++)
+                    {
+                        var pt = B("gm-pt" + (x == 0 && y == 0 ? " mid" : ""));
+                        if (marks.TryGetValue((x, y), out var m))
+                            pt.Add(Mark(m == 'b' ? "X" : "O", ($"{x},{y}" == last ? "last" : "") + (win.Contains((x, y)) ? " win" : "")));
+                        else if (Mine)
+                        {
+                            var t = Btn("gm-to", "", nameof(Place), new() { { "x", x.ToString() }, { "y", y.ToString() } });
+                            t.Text = null;
+                            pt.Add(t);
+                        }
+                        grid.Add(pt);
+                    }
+                return B("gm-map ui-pan", null, grid, Btn("gm-fit", "⤢", "@fit"));
+            }
+
+            // ---- the bottom ----
+            private UiNode Bottom()
+            {
+                var box = B("gm-act");
+                if (g.Over)
+                {
+                    bool won = me != null && g.Attr("winnerColor") == side;
+                    box.Add(UiNode.T("gm-result" + (won ? " win" : ""), g.ResultText(lang)));
+                    box.Add(B("gm-btns", null,
+                        host ? Btn("ui-btn primary", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                        Btn("ui-btn", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back")));
+                    return box;
+                }
+                box.Add(UiNode.T("gm-now" + (Mine ? " mine" : ""), Now()));
+                if (me == null) return box;
+                var btns = B("gm-btns");
+                // Undo: one's own last mark (against a bot: with its reply)
+                var opp = SeatOf(Opp(side));
+                bool lastMine = g.Num("moves") > 0 && g.Turn == Opp(side);
+                bool undo = opp?.Type == PlayerTypeEnum.AI ? g.Num("moves") >= (side == "X" ? 1 : 2) && (Mine || lastMine) : lastMine;
+                if (undo) btns.Add(Btn("ui-btn", L("Undo", "Отменить", "בטל"), "@undo"));
+                btns.Add(Btn("ui-btn", L("Resign", "Сдаться", "היכנע"), null).Toggles("resign"));
+                box.Add(btns);
+                pops.Add(B("ui-pop gm-sheet", null, B("ui-sheet", null, Close("resign"),
+                    UiNode.T("ui-h1", L("Resign the game?", "Сдаться?", "להיכנע?")),
+                    B("gm-btns", null, Btn("ui-btn primary", L("Resign", "Сдаться", "היכנע"), nameof(Resign))))).SetId("resign"));
+                return box;
+            }
+
+            private string Now()
+            {
+                if (Mine) return L($"Your move ({side}): tap an empty point. Five in a row wins.", $"Ваш ход ({side}): нажмите на пустую точку. Пять в ряд побеждают.", $"תורך ({side}): הקישו על נקודה ריקה. חמש בשורה מנצחות.");
+                var seat = SeatOf(g.Turn);
+                string who = seat != null ? BaseGameFlow.PlayerDisplayName(seat) : g.Turn;
+                return L($"{g.Turn} ({who}) to move.", $"Ход {g.Turn} ({who}).", $"תור {g.Turn} ({who}).");
             }
         }
     }

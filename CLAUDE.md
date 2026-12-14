@@ -89,7 +89,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Tic-Tac-Toe, Gomoku, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Tic-Tac-Toe, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -247,6 +247,10 @@ card and what that card showed it, and hears nothing of the day's talk.
    the player may place (one tap places), the disc placed last and the ones it turned marked, "what now" (a pass is
    told), Undo / Resign. The rules are `ReversiRules`; the header of `ReversiGameFlow.cs` lists the state;
    `tools/dev/reversi-rules` checks them in set-up positions.
+   Gomoku is 2D (`gomoku/ui.css`): the bars, squared paper as a `ui-pan` (it fits itself; drag and pinch move it) - the
+   box round the marks with two free rows on every side, 7 x 7 to start, that only grows - where a tap on an empty
+   point places, the last mark and a winning line marked, "what now", Undo / Resign. The rules are `GomokuRules`
+   (freestyle: five or more); the header of `GomokuGameFlow.cs` lists the state; `tools/dev/gomoku-rules` checks them.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one

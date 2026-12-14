@@ -1,0 +1,72 @@
+/* Gomoku - the platform's look (../common/ui.css) round a sheet of squared paper, made for a phone held upright: the
+   opponent above the paper, the player below it, what to do at the bottom. The server sends the screen
+   (GomokuGameFlow.cs); the root is "ui gm". The paper is a "ui-pan": it fits itself, a drag or a pinch moves it. */
+@import url(../common/ui.css);
+
+.ui.gm { --amber: #f0b44c; --x: #d83a34; --o: #2e6fd6; --line: #a9c3e6; background: #10141b; }
+.ui.gm .ui-frame { background: radial-gradient(110% 60% at 50% 40%, #242c3a, #161b24 62%, #0d1016); }
+.ui.gm .ui-sheet { background: #1c2230; }
+.ui.gm .gm-frame { max-width: 1400px; height: 100dvh; min-height: 0; padding: 6px 8px 8px; gap: 6px; }
+@media (min-width: 520px) { .ui.gm .gm-frame { height: calc(100dvh - 32px); min-height: 0; } }
+.gm-top { min-height: 36px; }
+.gm-top .ui-backbtn { top: 1px; }
+.gm-top .ui-tvbtn { inset-inline-end: 0; top: 1px; }
+
+/* a player's bar */
+.gm-bar { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 12px; border-radius: 10px; background: rgba(0, 0, 0, .3);
+  border: 1.5px solid transparent; }
+.gm-bar.turn { border-color: var(--amber); box-shadow: 0 0 12px rgba(240, 180, 76, .35); }
+.gm-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm-think { font-size: 12px; color: var(--mute); animation: gm-blink 1s ease-in-out infinite alternate; }
+@keyframes gm-blink { to { opacity: .35; } }
+
+/* the paper: a map that moves; a square a point */
+.gm-map { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: #fbfaf5;
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, .25); }
+.gm-board { --t: 44px; display: grid; grid-template-columns: repeat(var(--w), var(--t)); grid-template-rows: repeat(var(--h), var(--t));
+  background: #fbfaf5; direction: ltr; box-shadow: inset 1px 1px 0 var(--line); }
+.gm-pt { position: relative; display: grid; place-items: center; box-shadow: inset -1px -1px 0 var(--line); }
+.gm-pt.mid::before { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+.ui .gm-to { position: absolute; inset: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.ui .gm-to:active { background: rgba(46, 111, 214, .15); }
+.ui .gm-fit { position: absolute; inset-inline-end: 8px; bottom: 8px; width: 36px; height: 36px; padding: 0; border-radius: 10px;
+  background: rgba(16, 20, 27, .75); color: #fff; font-size: 18px; }
+
+/* the marks: a red cross, a blue ring - as with a pen; the last one has a soft spot behind it, the winning line glows */
+.gm-m { position: relative; width: 72%; height: 72%; }
+.gm-m.x::before, .gm-m.x::after { content: ""; position: absolute; left: 50%; top: 4%; width: 15%; height: 92%; margin-left: -7.5%;
+  border-radius: 99px; background: var(--x); rotate: 45deg; }
+.gm-m.x::after { rotate: -45deg; }
+.gm-m.o { border-radius: 50%; border: 5px solid var(--o); }
+.gm-m.last { filter: drop-shadow(0 0 4px rgba(240, 180, 76, .95)); }
+.gm-m.last.o { box-shadow: 0 0 0 4px rgba(240, 180, 76, .45); }
+.gm-pt:has(.gm-m.last) { background: rgba(240, 180, 76, .25); }
+.gm-pt:has(.gm-m.win) { background: rgba(34, 197, 94, .35); }
+.gm-m.sm { width: 18px; height: 18px; flex: none; }
+.gm-m.o.sm { border-width: 3px; }
+
+/* the bottom */
+.gm-act { display: flex; flex-direction: column; gap: 6px; }
+.gm-now { padding: 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 14px; text-align: center; }
+.gm-now.mine { background: #1f3f73; font-weight: 700; }
+.gm-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.gm-btns:empty { display: none; }
+.ui.gm .gm-btns .ui-btn { flex: 1 1 0; min-width: 90px; width: auto; max-width: 240px; padding: 11px 5px !important; font-size: 12px; letter-spacing: .03em; }
+.gm-sheet .ui-sheet { max-width: 420px; margin: 0 auto; }
+.gm-result { padding: 8px 16px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 19px; font-weight: 800; text-align: center; }
+.gm-result.win { background: rgba(240, 180, 76, .2); color: var(--amber); }
+
+/* a wide screen: the paper on the left, as tall as the screen; the players and what to do on the right */
+@media (min-width: 900px) {
+  .ui.gm .gm-frame { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "top top" "map opp" "map ." "map me" "map act"; column-gap: 14px; }
+  .ui.gm .gm-top { grid-area: top; }
+  .ui.gm .gm-map { grid-area: map; }
+  .ui.gm .gm-bar:not(.me) { grid-area: opp; }
+  .ui.gm .gm-bar.me { grid-area: me; }
+  .ui.gm .gm-act { grid-area: act; }
+}
+
+/* a TV: nothing to press */
+.tv .ui.gm .gm-frame { height: calc(100dvh / 1.35); }
+.tv .gm-btns, .tv .gm-fit { display: none !important; }
