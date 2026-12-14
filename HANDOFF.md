@@ -78,8 +78,6 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   set-up positions (90 passed). The 2D client: a move closes the open popups unless its button has `ui-stay` (Small
   World's +/−); `@undo`. e2e 329 passed; persistence 9. UI checked: phone (English 3 players, Hebrew 2 players), desktop
   (5 players), TV.
-- Waiting on Misha: Tic-Tac-Toe X's were invisible on his Android phone in the stage view; the likely fix (`--lift`)
-  is shipped but he has not confirmed it on his phone.
 - On prod there is an old Durak game of "миша" from the 3D version; it will not play under 2D. His — leave it.
 
 ## NOW - nothing queued
