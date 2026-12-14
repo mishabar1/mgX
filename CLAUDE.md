@@ -89,7 +89,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Catan, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -219,6 +219,16 @@ card and what that card showed it, and hears nothing of the day's talk.
    turn has steps to take back (a pick and a die roll are not). All 14 races and 20 powers; the defender places back
    their retreating tokens after the attacker's turn (`phase` retreat). The header of `SmallWorldGameFlow.cs` lists
    its rules and state; `tools/dev/sw-rules` checks them in set-up positions.
+   Catan is 2D and phone-first (`catan/ui.css`): the players' chips (points - another's hidden Victory Point cards not
+   counted -, cards, development cards, Knights, Longest Road, Largest Army), the board - a `ui-pan` of the tile art,
+   with the numbers, harbours, robber, roads and buildings - and green spots where the player may tap: the setup's
+   corners and sides (the board zooms onto the settlement for its road), the robber's hexes, and in a turn the spots of
+   the building chosen on the bar below (Road, Settlement, City; Development card buys). At the bottom the player's cards,
+   "what now", Roll / Trade / End turn, Undo while the turn has steps (a roll, a card drawn, a trade with a player are
+   not undone). Sheets: the development cards, the trade (what is given and wanted: the bank at its rates, or an offer
+   the others answer yes or no); and the ones a moment forces (giving back on a 7, whom to rob, Year of Plenty, Monopoly,
+   an offer). A player's cards and development cards are theirs alone (`RedactFor`), the deck's order nobody's. The
+   header of `CatanGameFlow.cs` lists its rules and state; `tools/dev/catan-rules` checks them in set-up positions.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one

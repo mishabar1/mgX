@@ -876,21 +876,112 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
-  section('Catan in the stage view: the score line, a "what now" line for the setup, VR\'s words kept off the stage');
+  section('Catan: a 2D game for 3-4; each sees only their own cards; the board, its numbers and harbours; the setup');
   {
-    const gK2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CATAN' }, alice.token)).json;
-    await seatAndStart(gK2.id, alice, 2);
-    const flatK = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
-    const v = (await api('/api/Game/GetGameByID?GameId=' + gK2.id, 'GET', null, alice.token)).json;
-    const mine = v.players.find(p => p.user?.id === alice.user.id);
-    const items = flatK(v.table), line = v.attributes['now:' + mine.id] || '';
-    ok('Catan: the stage view draws it; the points are the score line; the headline and the scores on the table are for VR only',
-       v.stage === true && /^.+ 0   ·   .+ 0   ·   .+ 0$/.test(v.attributes['score'] || '') && items.some(i => i.attributes?.decor === '1')
-       && items.filter(i => /^(SETUP|CATAN)/.test(i.text || '')).every(i => i.attributes?.vrText === '1'),
-       v.attributes['score']);
-    ok('Catan: the first player is told to place a settlement, the others who is placing',
-       v.currentTurnId === mine.id ? line === 'Place a settlement: tap a marked corner.' && v.attributes['act:' + mine.id] === '1' : / is thinking…$/.test(line), line);
-    await api('/api/Game/DeleteGame', 'POST', { gameId: gK2.id }, alice.token);
+    const gK = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CATAN' }, alice.token)).json;
+    ok('Catan is a 2D game with four seats', gK.mode === '2D' && gK.players.length === 4, `mode ${gK.mode}, seats ${gK.players.length}`);
+    const sK = gK.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: sK[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: sK[1].id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: sK[2].id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gK.id }, alice.token);
+    const seatK = { [alice.user.id]: sK[0].id, [bob.user.id]: sK[1].id };
+    const connK = who => who === alice ? A2 : B;   // alice's connection since the reconnect section
+    const viewK = async who => (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, who.token)).json;
+    const actK = (who, actionId, args = {}) => connK(who).c.invoke('ExecuteAction', { gameId: gK.id, playerId: seatK[who.user.id], itemId: '', actionId, args });
+    const nodesK = v => flat2d(v.screen);
+    const clsK = (v, c) => nodesK(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connK(who).c.invoke('WatchGame', gK.id);
+    let va = await viewK(alice), vb = await viewK(bob);
+    ok('each sees their own cards and development cards only; the deck reaches nobody',
+       va.attributes['res:' + sK[0].id] !== undefined && va.attributes['res:' + sK[1].id] === undefined && vb.attributes['res:' + sK[1].id] !== undefined
+       && vb.attributes['dev:' + sK[0].id] === undefined && va.attributes.deck === undefined && vb.attributes.deck === undefined);
+    ok('the board: 37 hexes (19 of land), 18 numbers, 9 harbours, the robber', clsK(va, 'ct-hex').length === 37 && clsK(va, 'ct-chip').length === 18
+       && clsK(va, 'ct-port').length === 9 && clsK(va, 'ct-robber').length === 1);
+    const spots = nodesK(va).filter(n => n.action === 'BuildSettlement');
+    ok('the setup: green spots for the first settlement, to the player on turn only', spots.length > 40 && !nodesK(vb).some(n => n.action === 'BuildSettlement'), `${spots.length} spots`);
+    await actK(alice, 'BuildSettlement', spots[0].args); await sleep(300);
+    va = await viewK(alice); vb = await viewK(bob);
+    const sides = nodesK(va).filter(n => n.action === 'BuildRoad');
+    ok('the settlement stands (both see it); now only the sides next to it, and the board zooms onto it',
+       clsK(vb, 'ct-house').length === 1 && sides.length >= 2 && sides.length <= 3 && clsK(va, 'ui-focus').length === 1, `${sides.length} sides`);
+    await actK(alice, 'BuildRoad', sides[0].args); await sleep(300);
+    va = await viewK(alice); vb = await viewK(bob);
+    ok('the road laid; bob places next, and is told so', clsK(va, 'ct-road').length === 1 && va.currentTurnId === sK[1].id
+       && nodesK(vb).some(n => n.action === 'BuildSettlement') && clsK(vb, 'ct-now').some(n => n.class.includes('mine')));
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gK.id }, alice.token);
+  }
+
+  section('Catan: a whole game against two bots - building, trading, the robber, a 7; Undo; the end has the winner and the points');
+  {
+    const gF = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'CATAN' }, carol.token)).json;
+    const sF = gF.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < 3; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
+    const actF = (actionId, args = {}) => C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId, args });
+    const viewF = async () => (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
+    let vF, hidden = true, undone = null, built = 0;
+    const kinds = new Set();
+    for (let t = 0; t < 8000; t++) {
+      vF = await viewF();
+      if (vF.attributes.over) break;
+      if (vF.attributes['res:' + sF[1].id] !== undefined) hidden = false;
+      (vF.attributes.evs || '').split(';').forEach(e => kinds.add(e.split('|')[0]));
+      const all = flat2d(vF.screen);
+      const live = all.filter(n => n.type === 'button' && n.action && !n.disabled);
+      const phase = vF.attributes.phase;
+      const forced = all.some(n => (n.class || '').includes('ct-force'));
+      if (!all.some(n => (n.class || '').includes('ct-now mine')) && !forced) { await sleep(60); continue; }
+      const find = (a, f = () => true) => live.find(n => n.action === a && f(n));
+      let pick = null;
+      if (phase === 'discard') pick = find('DiscardCards') || find('DiscardStep', n => n.args.dir === '+');
+      else if (vF.attributes.offer && vF.attributes.offer !== sF[0].id) pick = find('AnswerTrade', n => n.args.yes === '1') || find('AnswerTrade');
+      else if (vF.attributes.offer === sF[0].id) pick = find('TradeWith') || find('ClearTrade');
+      else pick = find('Steal') || find('PickYop') || find('PickMono') || find('MoveRobber') || find('RollDice')
+        || (phase === 'setup' || phase === 'freeroad' ? find('BuildSettlement') || find('BuildRoad') : null)
+        || find('BuildCity') || find('BuildSettlement') || find('BuildRoad');
+      if (!pick && phase === 'main') {
+        // a building mode with something to build; a development card now and then; a bank trade when it is open; the end of the turn
+        const res = (vF.attributes['res:' + sF[0].id] || '').split(',').map(Number);
+        const mode = live.find(n => n.action === 'SetMode' && !(n.class || '').includes(' on'));
+        const most = res.indexOf(Math.max(...res)), least = res.indexOf(Math.min(...res));
+        if (mode && !vF.attributes['mode:' + sF[0].id]) pick = mode;
+        else if (find('BuyDev') && Math.random() < 0.3) pick = find('BuyDev');
+        else if (find('PlayDev')) pick = find('PlayDev');
+        else if (find('BankTrade')) pick = find('BankTrade');
+        else if (res[most] >= 4 && most !== least && (vF.attributes['tg:' + sF[0].id] || '0,0,0,0,0').split(',').map(Number)[most] < 4)
+          pick = { action: 'TradeStep', args: { side: 'g', res: String(most), dir: '+' } };
+        else if (res[most] >= 4 && most !== least && !(vF.attributes['tw:' + sF[0].id] || '').split(',').map(Number)[least])
+          pick = { action: 'TradeStep', args: { side: 'w', res: String(least), dir: '+' } };
+        else pick = find('EndTurn');
+      }
+      if (pick) {
+        const before = vF.attributes.evs;
+        await actF(pick.action, pick.args || {});
+        if (['BuildRoad', 'BuildSettlement', 'BuildCity'].includes(pick.action) && phase === 'main') built++;
+        if (!undone && phase === 'main' && pick.action === 'BuildRoad') {
+          await sleep(150);
+          const after = await viewF();
+          const edge = pick.args.edge;
+          if (after.attributes['r:' + edge] === sF[0].id && flat2d(after.screen).some(n => n.action === '@undo')) {
+            await api('/api/Game/UndoGame', 'POST', { gameId: gF.id }, carol.token); await sleep(200);
+            const back = await viewF();
+            undone = back.attributes['r:' + edge] === undefined && back.attributes['res:' + sF[0].id] === vF.attributes['res:' + sF[0].id];
+          }
+        }
+      }
+      await sleep(40);
+    }
+    const ids = sF.slice(0, 3).map(p => p.id), winners = (vF.attributes.winnerIds || '').split(',');
+    const pts = id => { let v = 0; for (const [k, x] of Object.entries(vF.attributes)) if (k.startsWith('b:') && x.startsWith(id + ':')) v += x.endsWith(':c') ? 2 : 1;
+      return v + (vF.attributes.lroadOwner === id ? 2 : 0) + (vF.attributes.larmyOwner === id ? 2 : 0) + (+((vF.attributes['dev:' + id] || '0,0').split(',')[1]) + +((vF.attributes['devnew:' + id] || '0,0').split(',')[1])); };
+    ok('the game ends when someone reaches 10 points in their turn; the others\' cards stayed hidden till then',
+       !!vF.attributes.over && winners.length === 1 && pts(winners[0]) >= 10 && hidden, ids.map(pts).join(' | '));
+    ok('a road of mine was undone: the road gone and the cards back', undone === true, `built ${built}`);
+    ok('the end screen names the winner and shows the table', flat2d(vF.screen).some(n => (n.class || '').startsWith('ct-result') && /wins/i.test(n.text || ''))
+       && flat2d(vF.screen).some(n => n.class === 'ct-tbl'), `moves seen: ${[...kinds].filter(Boolean).join(',')}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
   section('Small World: a 2D game for 2-5; each player sees only their own coins; the combos on my screen');
@@ -961,7 +1052,7 @@ async function main() {
     const best = Math.max(...ids.map(coins)), winners = (vF.attributes.winnerIds || '').split(',');
     ok('the game ends after its last round; the others\' coins stayed hidden till then; the winner has the most coins',
        !!vF.attributes.over && +vF.attributes.round === 10 && hidden && ids.every(id => !isNaN(coins(id))) && winners.every(id => coins(id) === best),
-       ids.map(coins).join(' | '));
+       `coins ${ids.map(coins).join(' | ')}; over ${!!vF.attributes.over}, round ${vF.attributes.round}, hidden ${hidden}, winners ${winners.map(coins)}`);
     ok('the end screen names the winner and shows the table', flat2d(vF.screen).some(n => (n.class || '').startsWith('sw-result') && /wins|tie/i.test(n.text || ''))
        && flat2d(vF.screen).some(n => n.class === 'sw-tbl'), `moves seen: ${[...kinds].filter(Boolean).join(',')}`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);

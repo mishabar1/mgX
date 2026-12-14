@@ -62,10 +62,11 @@ const log = m => console.log(m);
   log(`2D room: the TV moved to ${tv.page.url().replace(BASE, '').replace(res, '<2d>')}; ${await touchable()}`);
   await shot(tv, 'tv-room2d');
   const rs = (await api('/api/Game/GetGameByID?GameId=' + res, 'GET', null, me.token)).players;
-  for (let i = 1; i <= (type2d === 'RESISTANCE' ? 4 : 2); i++) await api('/api/Game/JoinGame', 'POST', { gameId: res, playerId: rs[i].id, user: null, type: 'AI' }, me.token);
+  for (let i = 1; i <= (type2d === 'RESISTANCE' ? 4 : 3); i++) await api('/api/Game/JoinGame', 'POST', { gameId: res, playerId: rs[i].id, user: null, type: 'AI' }, me.token);
   await api('/api/Game/StartGame', 'POST', { gameId: res }, me.token);
   await sleep(12000);   // the bots lay some tiles
-  log(`the 2D game started: ${tv.page.url().replace(BASE, '').replace(res, '<2d>')}; ${await touchable()}`);
+  const st = (await api('/api/Game/GetGameByID?GameId=' + res, 'GET', null, me.token)).gameStatus;
+  log(`the 2D game ${st === 'PLAY' ? 'started' : 'DID NOT START (' + st + ')'}: ${tv.page.url().replace(BASE, '').replace(res, '<2d>')}; ${await touchable()}`);
   await shot(tv, 'tv-2d');
   // the host takes it off
   await host.page.evaluate(() => [...document.querySelectorAll('.ui-tool')].find(b => /TV/.test(b.textContent))?.click());
