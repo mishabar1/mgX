@@ -39,7 +39,7 @@ generic renderer would be rewritten — no game would change.
   attribute is identity on the client (it decides nothing). A game may set them so each
   player's own pieces rest ON the felt, in front of them, facing centre.
 - **Labels / any derived UI text** → server sets an attribute (e.g. `now`, `result`, `score`); the client displays it. `score` is a
-  game's running score at the top of the table (Reversi: "⚫ 23 : 18 ⚪").
+  3D game's running score at the top of the table, when it keeps one.
 - **"What now"** → one line for each player: what they can do this moment. 3D games: `BaseGameFlow.Now(seat)`
   (by default from the `turn` attribute and the game's `MoveHelp`), written by `RefreshNow()` before every
   update as `now:<seat>` (and `now` for watchers); the stage view and the 3D view show it at the bottom. 2D games
@@ -89,7 +89,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Reversi, Tic-Tac-Toe, Gomoku, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Tic-Tac-Toe, Gomoku, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -243,6 +243,10 @@ card and what that card showed it, and hears nothing of the day's talk.
    can be tapped, ringed). A move is played a step at a time: a jump that can go on keeps the turn (`jump`), and the
    jumping piece's next jumps are open without a tap. The rules are `CheckersRules` (American); the header of
    `CheckersGameFlow.cs` lists the state and the ends; `tools/dev/checkers-rules` checks them in set-up positions.
+   Reversi is 2D (`reversi/ui.css`) on the same pattern: the bars (the disc counts), the board with a dot on each square
+   the player may place (one tap places), the disc placed last and the ones it turned marked, "what now" (a pass is
+   told), Undo / Resign. The rules are `ReversiRules`; the header of `ReversiGameFlow.cs` lists the state;
+   `tools/dev/reversi-rules` checks them in set-up positions.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one

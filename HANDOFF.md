@@ -70,6 +70,11 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   Offer a draw (the bot accepts when it is not ahead), Resign; the ends: mate, stalemate, threefold repetition, fifty
   moves, a dead position, agreement, resignation. The board is an attribute now (no 3D items). `tools/dev/chess-rules`
   (17 passed). e2e 342 passed. UI checked: phone (English as White, Hebrew as Black), desktop, TV.
+- Reversi (prod 0.0.147): a phone-first 2D game (ReversiRules): a dot on each square where a disc may go, one tap
+  places; the disc placed last and the ones it turned are marked; the bars count the discs; a side with no move passes
+  (and is told); the count decides when nobody can place; Undo (one's own last disc; against the bot with its reply),
+  Resign. `tools/dev/reversi-rules` (10 passed). UI checked: phone (English as Black, Russian), desktop (Hebrew as
+  White), TV.
 - Checkers (prod 0.0.146): a phone-first 2D game, American rules (CheckersRules): the board from one's own side, a tap
   on a piece shows its steps; a capture is a must (the pieces that can take are ringed, the piece taken marked); a
   jump that goes on keeps the turn, step by step; crowning ends a move; Undo (a step; against the bot with its reply),
@@ -102,17 +107,17 @@ This file is the hand-over between work sessions (any account, any machine). Rea
 ## NOW - every game to 2D for the phone
 His decision (2026-12-14): the 3D is left aside for now; every game that is not 2D yet becomes a 2D phone game, "the most
 comfortable in the world" - one after another, without waiting for his approval: after each game its tests, commit, push,
-the prod check, then the next. Order: Catan (done), Chess (done), Checkers (done), Reversi, Gomoku, Tic-Tac-Toe, D&D. Then real people
+the prod check, then the next. Order: Catan (done), Chess (done), Checkers (done), Reversi (done), Gomoku, Tic-Tac-Toe, D&D. Then real people
 play and give feedback; the 3D comes after that (one rules engine, more views).
 
 ## Tools — `tools/dev/` (run `npm install` there once)
 - `run.ps1 [-Client] [-Start] [-E2e] [-All] [-Llm] [-NoBuild]`: builds, (re)starts the local server on
   http://127.0.0.1:5199 with a fresh database in `$env:MGX_WORK` (default `%TEMP%\mgx-work`), runs the suites.
-  If `-E2e` hangs, start with `-Start` and run `cd Client; npm run e2e` yourself (last: 353 passed).
+  If `-E2e` hangs, start with `-Start` and run `cd Client; npm run e2e` yourself (last: 360 passed).
   Persistence: `cd Client; npm run e2e:persistence` (9 passed).
 - UI drivers (puppeteer-core + the installed Chrome; env `MGX_BASE` = site, `MGX_SHOTS` = screenshots folder,
   `CHROME` = Chrome path; on prod set `MGX_BASE=https://mg.mishabar.com` and `STAGE_USER=E2E_Claude`, bots only):
-  `dk.js [players] [throw|transfer] [phone|desk] [moves]` (Durak), `chess.js [white|black] [phone|desk] [moves] [lang]` (Chess 2D, played by tapping), `checkers.js [black|red] [phone|desk] [moves] [lang]` (Checkers 2D, played by tapping), `look.js <TYPE> [players] [desk,phone]`
+  `dk.js [players] [throw|transfer] [phone|desk] [moves]` (Durak), `chess.js [white|black] [phone|desk] [moves] [lang]` (Chess 2D, played by tapping), `checkers.js [black|red] [phone|desk] [moves] [lang]` (Checkers 2D, played by tapping), `reversi.js [black|white] [phone|desk] [moves] [lang]` (Reversi 2D, played by tapping), `look.js <TYPE> [players] [desk,phone]`
   (any 3D stage game: what is drawn, off-screen, console), `carc.js [players] [phone|desk] [turns] [lang]` (Carcassonne
   2D, played by tapping), `ttt.js`, `catan.js [players] [phone|desk] [turns] [lang]` (Catan 2D, played by tapping), `splendor.js [players] [phone|desk] [turns] [lang]` (Splendor 2D, played by
   tapping), `sw.js [players] [phone|desk] [turns] [lang]` (Small World 2D, played by tapping), `dnd.js`, `tv.js` (a TV follows a
@@ -123,6 +128,7 @@ play and give feedback; the 3D comes after that (one rules engine, more views).
 - `catan-rules/`: Catan's rules, the same way.
 - `chess-rules/`: Chess's rules, the same way.
 - `checkers-rules/`: Checkers' rules, the same way.
+- `reversi-rules/`: Reversi's rules, the same way.
 - `probe.js <gameId> <user> "<js>"`: open a game's 2D screen as that user and print what a bit of JavaScript returns (to look into a layout).
 - Prod: `node prodlist.mjs` lists the games, `node prodlist.mjs clean` deletes E2E_Claude's; `node peek.mjs <gameId>`
   reads one game (GET only); `powershell -File waitver.ps1 0.0.NNN` waits until prod's bundle carries that version.

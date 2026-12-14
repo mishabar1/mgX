@@ -1,50 +1,29 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using MG.Server.Controllers;
 using MG.Server.Entities;
 
 namespace MG.Server.GameFlows
 {
-    // Reversi / Othello on the 8x8 board. Place a disc to flank and flip the opponent's
-    // discs; most discs at the end wins. Black moves first. If a player has no legal move
-    // they pass; if neither can move the game ends. Strong positional minimax AI.
+    // =====================================================================================
+    // REVERSI (Othello; ReversiRules): Black against White on 8x8, Black first, four discs in the middle to start. A disc is
+    // placed where it flanks a line of the opponent's discs, and every line it flanks turns over. A player with no such
+    // square passes; when neither can place, the one with more discs wins (equal: a draw). A 2D game made for a phone held
+    // upright: the opponent at the top, the board, the player and what to do at the bottom. The squares where the player
+    // may place show a dot; a tap places. The look is GameContent/games/reversi/ui.css.
+    //
+    // State, in GameData.Attributes: board (64 characters, square c + 8 r, c and r 0..7; b Black, w White, "." empty),
+    // turn (black | white), last ("c,r": the disc placed last), lastSide (who placed it), flipped (the discs it turned,
+    // "c,r;c,r;..."), pass (the side that had no move and passed, until the next disc), moves (discs placed), end (count |
+    // resign), over, winnerColor, ev / evs (the last thing that happened: place|side|discs turned, or resign|side).
+    // =====================================================================================
     public class ReversiGameFlow : BoardGameFlow
     {
-        protected override string MoveHelp => "Tap a marked square to place your disc.";
-        internal class Assets
-        {
-            // Green Othello board (grid + hoshi dots) as a flat textured tile. Scale is applied
-            // to the board ITEM (TOKENs render as a 1x1 tile), so the board is 8x8 world units.
-            internal static AssetData BOARD = new TokenAssetData("reversi/board.webp");
-            // A true round disc, reused for discs and move markers (per-item scale + tint).
-            internal static AssetData DISC = new CylinderAssetData("disc") { Scale = new V3(1) };
-            internal static AssetData TURN_TEXT = new Text3dAssetData("turn");
-        }
-
-        // Cell centres on a clean 8x8 grid: cell = 1 world unit, board spans -4..+4.
-        private static readonly double[] COORDS = { -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5 };
-        private const string BLACK = "0x151515";
-        private const string WHITE = "0xF2F2F2";
-
-        public ReversiGameFlow(GameData gameData) : base(gameData)
-        {
-            gameData.GameType = GameTypeEnum.REVERSI;
-        }
+        public override string? Css => "reversi/ui.css";
+        public ReversiGameFlow(GameData gameData) : base(gameData) { gameData.GameType = GameTypeEnum.REVERSI; }
 
         protected override Task Create()
         {
-            addAsset(Assets.BOARD);
-            addAsset(Assets.DISC);
-            addAsset(Assets.TURN_TEXT);
-
-            GameData.Observer.Position.Set(0, 12, 0);
-
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "black").SetCameraPosition(0, 9, -9).SetAvatarPosition(0, 2, -8);
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "white").SetCameraPosition(0, 9, 9).SetAvatarPosition(0, 2, 8);
-
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "black");
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "white");
             return Task.CompletedTask;
         }
 
@@ -52,191 +31,248 @@ namespace MG.Server.GameFlows
 
         protected override Task StartGame()
         {
-            // Board centred at the origin. The texture is a 10-unit tile: an 8x8 green grid
-            // (spanning -4..+4, matching COORDS) inside a 1-unit wooden frame on every side
-            // (the frame is where the turn / score text is drawn).
-            addItem(Assets.BOARD).SetPosition(0, 0, 0).SetScale(10, 1, 10);
-            GameData.Attributes["turn"] = "black";
-
-            // Standard opening four discs.
-            AddDisc(3, 3, "white"); AddDisc(4, 4, "white");
-            AddDisc(3, 4, "black"); AddDisc(4, 3, "black");
-
-            RebuildMarkers();
-            UpdateTurnText();
+            foreach (var k in new[] { "last", "lastSide", "flipped", "pass", "end", "over", "winnerColor", "result", "score", "ev", "evs" }) Del(k);
+            Set("board", Pack(ReversiRules.StartBoard())); Set("turn", "black"); Set("moves", "0");
             return Task.CompletedTask;
         }
 
         protected override Task EndGame() => Task.CompletedTask;
 
-        // ------------------------------------------------------------------
-        [GameAction]
-        public async Task PlaceDisc(ExecuteActionData data)
+        public override string ResultText(string lang)
         {
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return; }
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "black";
-            var current = getPlayerByAttribute("type", turn);
-            if (current == null || data.Player == null) { await Task.CompletedTask; return; }
-            if (!CallerToMove(data)) { await Task.CompletedTask; return; } // not your turn (AI turns included)
-            if (data.Item == null || !data.Item.HaveAttribute("moveMarker")) { await Task.CompletedTask; return; }
+            var b = Board();
+            int nb = ReversiRules.Count(b, 'b'), nw = ReversiRules.Count(b, 'w');
+            string w = Attr("winnerColor"), l = w == "black" ? "white" : "black";
+            string Who(string side) { var p = getPlayerByAttribute("type", side); return p != null ? PlayerDisplayName(p) : side; }
+            int hi = Math.Max(nb, nw), lo = Math.Min(nb, nw);
+            return Attr("end") switch
+            {
+                "resign" => T(lang, $"{Who(l)} resigns: {Who(w)} wins!", $"{Who(l)} сдаётся: {Who(w)} побеждает!", $"{Who(l)} נכנע: {Who(w)} ניצח!"),
+                _ when w == "" => T(lang, $"A draw, {nb}–{nw}.", $"Ничья, {nb}–{nw}.", $"תיקו, {nb}–{nw}."),
+                _ => T(lang, $"{Who(w)} wins {hi}–{lo}!", $"{Who(w)} побеждает {hi}–{lo}!", $"{Who(w)} ניצח {hi}–{lo}!"),
+            };
+        }
 
-            PlaceDiscAt(data.Item.GetIntAttribute("gx"), data.Item.GetIntAttribute("gy"), turn);
+        // ============================ state helpers ============================
+        private string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "") ?? "";
+        private void Set(string k, string v) => GameData.Attributes[k] = v;
+        private void Del(string k) => GameData.Attributes.Remove(k);
+        private int Num(string k) => int.TryParse(Attr(k), out var v) ? v : 0;
+        private bool Over => GameData.Attributes.ContainsKey("over");
+        private static char Side(string color) => color == "black" ? 'b' : 'w';
+        private static string Opp(string color) => color == "black" ? "white" : "black";
+
+        private char[,] Board()
+        {
+            var b = new char[8, 8];
+            var s = Attr("board");
+            for (int i = 0; i < 64; i++) if (s[i] != '.') b[i % 8, i / 8] = s[i];
+            return b;
+        }
+        private static string Pack(char[,] b)
+        {
+            var s = new char[64];
+            for (int i = 0; i < 64; i++) s[i] = b[i % 8, i / 8] == '\0' ? '.' : b[i % 8, i / 8];
+            return new string(s);
+        }
+
+        // ============================ the moves ============================
+        /// <summary>A disc placed (args at "c,r") where it turns at least one of the opponent's.</summary>
+        [GameAction]
+        public async Task Place(ExecuteActionData d)
+        {
+            var a = Arg(d, "at").Split(',');
+            if (!Over && CallerToMove(d) && a.Length == 2 && int.TryParse(a[0], out var c) && int.TryParse(a[1], out var r)
+                && ReversiRules.Flips(Board(), c, r, Side(Turn)).Count > 0)
+                PlaceAt(c, r);
             await Task.CompletedTask;
         }
 
-        private void PlaceDiscAt(int c, int r, string colorType)
+        [GameAction]
+        public async Task Resign(ExecuteActionData d)
+        {
+            if (!Over && ControlsSeat(d, d.Player))
+            {
+                string s = d.Player!.GetStringAttribute("type");
+                Set("over", "1"); Set("end", "resign"); Set("winnerColor", Opp(s));
+                Ev("resign", s);
+            }
+            await Task.CompletedTask;
+        }
+
+        private static string Arg(ExecuteActionData d, string key) => d.args != null && d.args.TryGetValue(key, out var v) ? v : "";
+
+        private void Ev(params string[] parts)
+        {
+            Set("ev", (Num("ev") + 1).ToString());
+            Set("evs", string.Join("|", parts));
+        }
+
+        /// <summary>The disc placed, the lines it flanks turned; the turn passes, or stays when the other side has no
+        /// move (it passes); when neither can place, the count decides.</summary>
+        private void PlaceAt(int c, int r)
         {
             SaveUndoPoint();
-            var board = BuildBoard();
-            char cc = colorType == "black" ? 'b' : 'w';
-            var flips = ReversiRules.Flips(board, c, r, cc);
-            if (flips.Count == 0) return; // not a legal move
-
-            AddDisc(c, r, colorType);
-            foreach (var (fc, fr) in flips)
-            {
-                var old = FindDisc(fc, fr);
-                if (old != null) removeItem(old.Id);
-                AddDisc(fc, fr, colorType); // recolour by recreating (client re-tints on create)
-            }
-
-            AdvanceTurnOrEnd(colorType);
-        }
-
-        private void AdvanceTurnOrEnd(string justMoved)
-        {
-            var board = BuildBoard();
-            string other = justMoved == "black" ? "white" : "black";
-            char oc = other == "black" ? 'b' : 'w';
-            char jc = justMoved == "black" ? 'b' : 'w';
-
-            if (ReversiRules.HasMove(board, oc)) GameData.Attributes["turn"] = other;
-            else if (ReversiRules.HasMove(board, jc)) GameData.Attributes["turn"] = justMoved; // opponent passes
-            else { EndReversi(board); return; }
-
-            RebuildMarkers();
-            UpdateTurnText();
-        }
-
-        private void EndReversi(char[,] board)
-        {
-            foreach (var m in getItemsByAttribute("moveMarker")) removeItem(m.Id);
-
-            int nb = ReversiRules.Count(board, 'b'), nw = ReversiRules.Count(board, 'w');
-            int hi = Math.Max(nb, nw), lo = Math.Min(nb, nw);
-            GameData.Attributes["over"] = "1";
-            GameData.Attributes["score"] = $"⚫ {nb} : {nw} ⚪";   // the final score
-
-            string winner = nb > nw ? "black" : nw > nb ? "white" : "";
-            if (winner != "")
-            {
-                var wp = getPlayerByAttribute("type", winner);
-                string who = wp != null ? PlayerDisplayName(wp) : winner;
-                GameData.Attributes["winnerColor"] = winner;
-                GameData.Attributes["result"] = Cap(winner) + " (" + who + ") wins " + hi + "–" + lo + "!";
-                SetBoardText(winner.ToUpper() + " WINS " + hi + "-" + lo, winner == "black" ? BLACK : WHITE);
-            }
+            string mover = Turn;
+            char me = Side(mover);
+            var b = Board();
+            var flips = ReversiRules.Flips(b, c, r, me);
+            b = ReversiRules.Apply(b, c, r, me);
+            Set("board", Pack(b));
+            Set("last", $"{c},{r}"); Set("lastSide", mover);
+            Set("flipped", string.Join(";", flips.Select(f => $"{f.c},{f.r}")));
+            Set("moves", (Num("moves") + 1).ToString());
+            Ev("place", mover, flips.Count.ToString());
+            Del("pass");
+            if (ReversiRules.HasMove(b, Side(Opp(mover)))) Set("turn", Opp(mover));
+            else if (ReversiRules.HasMove(b, me)) Set("pass", Opp(mover));
             else
             {
-                GameData.Attributes["result"] = "Draw " + nb + "–" + nw + ".";
-                SetBoardText("DRAW " + nb + "-" + nw, "0x888888");
+                int nb = ReversiRules.Count(b, 'b'), nw = ReversiRules.Count(b, 'w');
+                Set("over", "1"); Set("end", "count");
+                if (nb == nw) Del("winnerColor"); else Set("winnerColor", nb > nw ? "black" : "white");
             }
         }
 
-        // ------------------------------------------------------------------
-        public override bool IsAITurn(PlayerData player)
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "black";
-            return player.GetStringAttribute("type") == turn;
-        }
+        protected override Task<bool> IsEndGame() => Task.FromResult(Over);
+
+        // ============================ the bot ============================
+        // A 3-ply search on the squares' worth and the moves left (ReversiRules.ChooseMove); the disc count at the end.
+        public override bool IsAITurn(PlayerData player) => !Over && player.GetStringAttribute("type") == Turn;
 
         public override async Task<bool> PlayAI(PlayerData player, Random rnd)
         {
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return false; }
-            char me = player.GetStringAttribute("type") == "black" ? 'b' : 'w';
-            var choice = ReversiRules.ChooseMove(BuildBoard(), me, 3, rnd);
-            if (choice == null) { await Task.CompletedTask; return false; }
-            PlaceDiscAt(choice.Value.c, choice.Value.r, player.GetStringAttribute("type"));
+            var m = ReversiRules.ChooseMove(Board(), Side(player.GetStringAttribute("type")), 3, rnd);
+            if (m == null) return false;
+            PlaceAt(m.Value.c, m.Value.r);
             await Task.CompletedTask;
             return true;
         }
 
-        // ------------------------------------------------------------------
-        private char[,] BuildBoard()
+        // =====================================================================================
+        // THE SCREEN: the opponent's bar, the board, the player's bar, what to do, the buttons.
+        // =====================================================================================
+        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
+
+        private sealed class Ui : TableUi
         {
-            var b = new char[8, 8];
-            foreach (var d in getItemsByAttribute("disc"))
-                b[d.GetIntAttribute("gx"), d.GetIntAttribute("gy")] =
-                    d.GetStringAttribute("color") == "black" ? 'b' : 'w';
-            return b;
-        }
+            private readonly ReversiGameFlow g;
+            private readonly List<UiNode> pops = new();
+            /// <summary>The viewer's side, or Black for a watcher.</summary>
+            private readonly string side;
 
-        private ItemData FindDisc(int c, int r)
-        {
-            foreach (var d in getItemsByAttribute("disc"))
-                if (d.GetIntAttribute("gx") == c && d.GetIntAttribute("gy") == r) return d;
-            return null;
-        }
-
-        private void AddDisc(int c, int r, string colorType)
-        {
-            addItem(Assets.DISC)
-                .SetPosition(COORDS[c], 0.12, COORDS[r])
-                .SetScale(0.85)
-                .AddAttribute("disc", "1")
-                .AddAttribute("color", colorType)
-                .AddAttribute("gx", c.ToString())
-                .AddAttribute("gy", r.ToString())
-                .AddAttribute("tint", colorType == "black" ? BLACK : WHITE);
-        }
-
-        private void RebuildMarkers()
-        {
-            foreach (var m in getItemsByAttribute("moveMarker")) removeItem(m.Id);
-
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "black";
-            char tc = turn == "black" ? 'b' : 'w';
-            var current = getPlayerByAttribute("type", turn);
-            var seatIds = GameData.Players
-                .Where(p => current?.User != null && p.User?.Id == current.User.Id)
-                .Select(p => p.Id).ToList();
-            if (seatIds.Count == 0 && current != null) seatIds.Add(current.Id);
-
-            foreach (var (c, r) in ReversiRules.LegalMoves(BuildBoard(), tc))
+            public Ui(ReversiGameFlow flow, string? userId, string lang)
+                : base(flow, userId, lang, flow.GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).Select(p => p.Id).ToList())
             {
-                var mk = addItem(Assets.DISC)
-                    .SetPosition(COORDS[c], 0.08, COORDS[r])
-                    .SetScale(0.40)
-                    .AddAttribute("moveMarker", "1")
-                    .AddAttribute("gx", c.ToString())
-                    .AddAttribute("gy", r.ToString())
-                    .AddAttribute("tint", "0x66DD66");
-                foreach (var sid in seatIds) mk.AddAction(sid, PlaceDisc);
+                g = flow;
+                side = me != null ? flow.GameData.Players.First(p => p.Id == me).GetStringAttribute("type") : "black";
             }
-        }
 
-        private void UpdateTurnText()
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "black";
-            var board = BuildBoard();
-            int nw = ReversiRules.Count(board, 'w');
-            int nb = ReversiRules.Count(board, 'b');
-            SetBoardText(turn.ToUpper() + " TO MOVE    W:" + nw + " B:" + nb, turn == "black" ? BLACK : WHITE);
-            GameData.Attributes["score"] = $"⚫ {nb} : {nw} ⚪";   // the score at the top of the table
-        }
-
-        private void SetBoardText(string label, string tint)
-        {
-            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
-            // Positioned on the wooden frame (grid ends at ±4, frame centre ≈ ±4.5).
-            (double x, double z, double roll)[] sides =
+            protected override string Tx(string key) => key switch
             {
-                (0, -4.5, 180), (0, 4.5, 0), (-4.5, 0, -90), (4.5, 0, 90),
+                "lobbyTitle" => L("Reversi", "Реверси", "רברסי"),
+                "begin" => L("Start the game", "Начать игру", "התחל משחק"),
+                _ => key,
             };
-            foreach (var s in sides)
-                addTextItem(Assets.TURN_TEXT).SetText(label)
-                    .SetPosition(s.x, 0.12, s.z).SetScale(0.45).SetRotation(-90, 0, s.roll)
-                    .AddAttribute("vrText", "1").AddAttribute("tint", tint);
+
+            private bool Mine => me != null && !g.Over && g.Turn == side;
+            private string SideName(string color) => color == "black" ? L("Black", "Чёрные", "שחור") : L("White", "Белые", "לבן");
+            private PlayerData? SeatOf(string color) => g.getPlayerByAttribute("type", color);
+
+            public List<UiNode> Build()
+            {
+                if (!started)
+                {
+                    var room = WaitingRoom();
+                    room.Add(Voice());
+                    return new List<UiNode> { B("ui rv", null, B("ui-frame", null, Columns(room).ToArray())) };
+                }
+                var frame = B("ui-frame rv-frame", null, Top(), Bar(Opp(side)), BoardBox(), Bar(side), Bottom(), Voice());
+                frame.Add(B("rv-pops", null, pops.ToArray()));
+                return new List<UiNode> { B("ui rv", null, frame) };
+            }
+
+            protected override UiNode Top(bool score = true) => B("ui-top rv-top", null, Back(), Tv());
+
+            // ---- a player's bar: who, their colour, how many discs they have, whose move it is ----
+            private UiNode Bar(string color)
+            {
+                var seat = SeatOf(color);
+                bool turn = !g.Over && g.Turn == color;
+                return B("rv-bar" + (turn ? " turn" : "") + (color == side ? " me" : ""), null,
+                    B("rv-disc sm " + (color == "black" ? "b" : "w")),
+                    UiNode.T("rv-name", seat != null ? BaseGameFlow.PlayerDisplayName(seat) : SideName(color)),
+                    turn && seat?.Type == PlayerTypeEnum.AI ? UiNode.T("rv-think", L("thinking…", "думает…", "חושב…")) : null,
+                    B("ui-grow"),
+                    UiNode.T("rv-count", ReversiRules.Count(g.Board(), Side(color)).ToString()));
+            }
+
+            // ---- the board: the discs, the one placed last marked, a dot where the player may place ----
+            private UiNode BoardBox()
+            {
+                var b = g.Board();
+                var flipped = g.Attr("flipped").Split(';', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+                string last = g.Attr("last");
+                var legal = Mine ? ReversiRules.LegalMoves(b, Side(side)).ToHashSet() : new();
+                var grid = B("rv-grid");
+                for (int r = 0; r < 8; r++)
+                    for (int c = 0; c < 8; c++)
+                    {
+                        var sq = B("rv-sq");
+                        if (b[c, r] != '\0')
+                            sq.Add(B("rv-disc " + (b[c, r] == 'b' ? "b" : "w") + ($"{c},{r}" == last ? " last" : "") + (flipped.Contains($"{c},{r}") ? " flipped" : "")));
+                        else if (legal.Contains((c, r)))
+                        {
+                            var t = Btn("rv-to", "", nameof(Place), new() { { "at", $"{c},{r}" } });
+                            t.Text = null;
+                            sq.Add(t);
+                        }
+                        grid.Add(sq);
+                    }
+                return B("rv-boardbox", null, B("rv-board", null, grid));
+            }
+
+            // ---- the bottom ----
+            private UiNode Bottom()
+            {
+                var box = B("rv-act");
+                if (g.Over)
+                {
+                    bool won = me != null && g.Attr("winnerColor") == side;
+                    box.Add(UiNode.T("rv-result" + (won ? " win" : ""), g.ResultText(lang)));
+                    box.Add(B("rv-btns", null,
+                        host ? Btn("ui-btn primary", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                        Btn("ui-btn", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back")));
+                    return box;
+                }
+                box.Add(UiNode.T("rv-now" + (Mine ? " mine" : ""), Now()));
+                if (me == null) return box;
+                var btns = B("rv-btns");
+                // Undo: one's own last disc (against a bot: with its reply)
+                var opp = SeatOf(Opp(side));
+                bool lastMine = g.Attr("lastSide") == side;
+                bool undo = opp?.Type == PlayerTypeEnum.AI ? g.Num("moves") >= (side == "black" ? 1 : 2) && (Mine || lastMine) : lastMine;
+                if (undo) btns.Add(Btn("ui-btn", L("Undo", "Отменить", "בטל"), "@undo"));
+                btns.Add(Btn("ui-btn", L("Resign", "Сдаться", "היכנע"), null).Toggles("resign"));
+                box.Add(btns);
+                pops.Add(B("ui-pop rv-sheet", null, B("ui-sheet", null, Close("resign"),
+                    UiNode.T("ui-h1", L("Resign the game?", "Сдаться?", "להיכנע?")),
+                    B("rv-btns", null, Btn("ui-btn primary", L("Resign", "Сдаться", "היכנע"), nameof(Resign))))).SetId("resign"));
+                return box;
+            }
+
+            private string Now()
+            {
+                var ev = g.Attr("evs").Split('|');
+                string last = ev.Length == 3 && ev[0] == "place"
+                    ? L($"{SideName(ev[1])} turned {ev[2]}. ", $"{SideName(ev[1])}: перевёрнуто {ev[2]}. ", $"{SideName(ev[1])} הפך {ev[2]}. ") : "";
+                string pass = g.Attr("pass");
+                if (pass != "") last += L($"{SideName(pass)} has no move and passes. ", $"{SideName(pass)}: хода нет, пропуск. ", $"ל{SideName(pass)} אין מהלך - מדלג. ");
+                if (Mine) return last + L("Your move: tap a dot to place a disc.", "Ваш ход: нажмите на точку, чтобы поставить фишку.", "תורך: הקישו על נקודה כדי להניח דיסקית.");
+                var seat = SeatOf(g.Turn);
+                string who = seat != null ? BaseGameFlow.PlayerDisplayName(seat) : SideName(g.Turn);
+                return last + L($"{SideName(g.Turn)} ({who}) to move.", $"Ход {(g.Turn == "black" ? "чёрных" : "белых")} ({who}).", $"תור {SideName(g.Turn)} ({who}).");
+            }
         }
     }
 }

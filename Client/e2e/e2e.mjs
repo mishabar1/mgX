@@ -565,7 +565,7 @@ async function main() {
   section('two modes: a 2D game is one screen per viewer, in the viewer\'s language');
   const typeList = (await api('/api/Game/GameTypes')).json;
   ok('the catalog names each game\'s mode',
-     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'CHECKERS')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
+     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'CHECKERS')?.mode === '2D' && typeList.find(t => t.type === 'REVERSI')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
   ok('the catalog says how many play each game, read from the game itself',
@@ -790,6 +790,65 @@ async function main() {
     ok('a whole game against the bot ends: no pieces or no move left for one side, or a draw; the end screen says it',
        va.attributes.over === '1' && ['taken', 'blocked', 'repetition', 'forty'].includes(va.attributes.end) && clsK(va, 'ck-result').some(n => n.text.length > 10),
        `${va.attributes.end}, winner ${va.attributes.winnerColor || '-'}, ${steps} steps of mine, ${jumpsOn} in a jump that went on`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gA.id }, alice.token);
+  }
+
+  section('Reversi: a 2D game for two; a dot where the side to move may place; discs turn; Undo, resigning; a whole game against the bot');
+  {
+    const gR = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;
+    const black = gR.players.find(p => p.attributes.type === 'black'), white = gR.players.find(p => p.attributes.type === 'white');
+    ok('reversi is a 2D game with a black and a white seat', gR.mode === '2D' && !!black && !!white);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gR.id, playerId: black.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gR.id, playerId: white.id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gR.id }, alice.token);
+    const seatR = { [alice.user.id]: black.id, [bob.user.id]: white.id };
+    const connR = who => who === alice ? A2 : B;
+    const viewR = async who => (await api(`/api/Game/GetGameByID?GameId=${gR.id}`, 'GET', null, who.token)).json;
+    const place = async (who, at) => { await connR(who).c.invoke('ExecuteAction', { gameId: gR.id, playerId: seatR[who.user.id], itemId: '', actionId: 'Place', args: { at } }); await sleep(150); };
+    const nodesR = v => flat2d(v.screen);
+    const clsR = (v, c) => nodesR(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    let va = await viewR(alice), vb = await viewR(bob);
+    ok('four discs to start; Black has a dot on its 4 squares, White none', clsR(va, 'rv-disc').filter(n => !n.class.includes('sm')).length === 4
+       && clsR(va, 'rv-to').length === 4 && clsR(vb, 'rv-to').length === 0);
+    await place(bob, '2,4'); await place(alice, '0,0');
+    ok('White cannot place on Black\'s turn, nor Black where nothing turns', (await viewR(alice)).attributes.board === va.attributes.board);
+    await place(alice, '3,2');
+    va = await viewR(alice); vb = await viewR(bob);
+    ok('3,2: the white disc below turns; the counts 1 and 4 on the bars; the disc marked; White is told and gets its dots',
+       clsR(va, 'rv-count').map(n => n.text).join(',') === '1,4' && clsR(va, 'last').length === 1 && clsR(va, 'flipped').length === 1
+       && clsR(vb, 'rv-now').some(n => /Black turned 1\./.test(n.text)) && clsR(vb, 'rv-to').length > 0 && va.attributes.turn === 'white',
+       clsR(va, 'rv-count').map(n => n.text).join(','));
+    ok('Undo is Black\'s now, not White\'s', nodesR(va).some(n => n.action === '@undo') && !nodesR(vb).some(n => n.action === '@undo'));
+    await api('/api/Game/UndoGame', 'POST', { gameId: gR.id }, alice.token); await sleep(200);
+    va = await viewR(alice);
+    ok('undone: the start again, Black to move', va.attributes.turn === 'black' && [...va.attributes.board].filter(x => x === 'b').length === 2);
+    await connR(bob).c.invoke('ExecuteAction', { gameId: gR.id, playerId: white.id, itemId: '', actionId: 'Resign', args: {} }); await sleep(200);
+    va = await viewR(alice);
+    ok('White resigns: Black wins, both are told', va.attributes.over === '1' && va.attributes.winnerColor === 'black' && clsR(va, 'rv-result').some(n => /resigns/.test(n.text)));
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gR.id }, alice.token);
+    // a whole game against the bot: Black taps any of its dots until the end
+    const gA = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;
+    const bA = gA.players.find(p => p.attributes.type === 'black'), wA = gA.players.find(p => p.attributes.type === 'white');
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: bA.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: wA.id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gA.id }, alice.token); await sleep(200);
+    const viewA = async () => (await api(`/api/Game/GetGameByID?GameId=${gA.id}`, 'GET', null, alice.token)).json;
+    let placed = 0, passes = 0;
+    for (let t = 0; t < 2000; t++) {
+      va = await viewA();
+      if (va.attributes.over) break;
+      if (va.attributes.pass) passes++;
+      const dots = va.attributes.turn === 'black' ? nodesR(va).filter(n => n.action === 'Place') : [];
+      if (!dots.length) { await sleep(60); continue; }
+      const d = dots[Math.floor(Math.random() * dots.length)];
+      await connR(alice).c.invoke('ExecuteAction', { gameId: gA.id, playerId: bA.id, itemId: '', actionId: 'Place', args: d.args }); placed++;
+      await sleep(30);
+    }
+    va = await viewA();
+    const nb = [...va.attributes.board].filter(x => x === 'b').length, nw = [...va.attributes.board].filter(x => x === 'w').length;
+    ok('a whole game against the bot ends when nobody can place; the more discs win, and the end screen says the count',
+       va.attributes.over === '1' && va.attributes.end === 'count' && (va.attributes.winnerColor || 'draw') === (nb > nw ? 'black' : nw > nb ? 'white' : 'draw')
+       && clsR(va, 'rv-result').some(n => n.text.includes(`${Math.max(nb, nw)}–${Math.min(nb, nw)}`)), `${nb}-${nw}, ${placed} discs of mine, ${passes} looks at a pass`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gA.id }, alice.token);
   }
 
@@ -1201,19 +1260,6 @@ async function main() {
        Math.abs(moved.position.x + 5) < 0.01 && Math.abs(moved.position.z - 3) < 0.01 && /^Tap a spot on the map/.test(v.attributes['now:' + dm] || ''),
        `${JSON.stringify(moved.position)} | ${v.attributes['now:' + dm]}`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gD.id }, alice.token);
-  }
-
-  section('Reversi keeps its score at the top of the table');
-  {
-    const gRv = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'REVERSI' }, alice.token)).json;
-    await seatAndStart(gRv.id, alice, 1);
-    await sleep(2500);   // the bot may have moved: the score follows the board either way
-    const v = (await api('/api/Game/GetGameByID?GameId=' + gRv.id, 'GET', null, alice.token)).json;
-    const discs = [], walkR = l => { for (const it of l || []) { if (it.attributes?.disc === '1') discs.push(it.attributes.color); walkR(it.items); } };
-    walkR(v.table?.items);
-    const want = `⚫ ${discs.filter(c => c === 'black').length} : ${discs.filter(c => c === 'white').length} ⚪`;
-    ok('the score is how many black and how many white discs lie on the board', v.attributes['score'] === want, `${v.attributes['score']} / ${want}`);
-    await api('/api/Game/DeleteGame', 'POST', { gameId: gRv.id }, alice.token);
   }
 
   // ------------------------------------------------------------------ seats

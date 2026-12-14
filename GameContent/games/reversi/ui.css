@@ -1,0 +1,66 @@
+/* Reversi - the platform's look (../common/ui.css) round the board, made for a phone held upright: the opponent above
+   the board, the player below it, what to do at the bottom. The server sends the screen (ReversiGameFlow.cs); the root
+   is "ui rv". */
+@import url(../common/ui.css);
+
+.ui.rv { --amber: #f0b44c; --felt: #237a4b; background: #0f1712; }
+.ui.rv .ui-frame { background: radial-gradient(110% 60% at 50% 40%, #1f3a2b, #13241a 62%, #0b130e); }
+.ui.rv .ui-sheet { background: #1b2a21; }
+.ui.rv .rv-frame { max-width: 1400px; height: 100dvh; min-height: 0; padding: 6px 8px 8px; gap: 6px; }
+@media (min-width: 520px) { .ui.rv .rv-frame { height: calc(100dvh - 32px); min-height: 0; } }
+.rv-top { min-height: 36px; }
+.rv-top .ui-backbtn { top: 1px; }
+.rv-top .ui-tvbtn { inset-inline-end: 0; top: 1px; }
+
+/* a player's bar */
+.rv-bar { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 4px 12px; border-radius: 10px; background: rgba(0, 0, 0, .3);
+  border: 1.5px solid transparent; }
+.rv-bar.turn { border-color: var(--amber); box-shadow: 0 0 12px rgba(240, 180, 76, .35); }
+.rv-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-think { font-size: 12px; color: var(--mute); animation: rv-blink 1s ease-in-out infinite alternate; }
+@keyframes rv-blink { to { opacity: .35; } }
+.rv-count { font-weight: 900; font-size: 22px; min-width: 32px; text-align: end; }
+
+/* the board: a square as wide as the screen allows */
+.rv-boardbox { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+.rv-board { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 6px; overflow: hidden; padding: 1px;
+  background: #0d3a22; box-shadow: 0 0 0 4px #3e2a18, 0 8px 24px rgba(0, 0, 0, .6); direction: ltr; }
+.rv-grid { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 1px; }
+.rv-sq { position: relative; display: grid; place-items: center; background: var(--felt); }
+
+/* the discs; the one placed last has a dot, the ones it turned a ring */
+.rv-disc { position: relative; width: 82%; height: 82%; border-radius: 50%; box-shadow: 0 3px 3px rgba(0, 0, 0, .45); }
+.rv-disc.b { background: radial-gradient(circle at 36% 30%, #4b4b4b, #101010 70%); }
+.rv-disc.w { background: radial-gradient(circle at 36% 30%, #ffffff, #d4d4d4 70%); }
+.rv-disc.last::after { content: ""; position: absolute; inset: 38%; border-radius: 50%; background: #e53935; }
+.rv-disc.flipped { box-shadow: 0 0 0 2px rgba(240, 180, 76, .85), 0 3px 3px rgba(0, 0, 0, .45); }
+.rv-disc.sm { width: 20px; height: 20px; flex: none; box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.ui .rv-to { width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer;
+  background: radial-gradient(circle, rgba(255, 255, 255, .55) 15%, transparent 17%); }
+.ui .rv-to:active { background: radial-gradient(circle, rgba(255, 255, 255, .85) 22%, transparent 24%); }
+
+/* the bottom */
+.rv-act { display: flex; flex-direction: column; gap: 6px; }
+.rv-now { padding: 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 14px; text-align: center; }
+.rv-now.mine { background: #1d5a3a; font-weight: 700; }
+.rv-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.rv-btns:empty { display: none; }
+.ui.rv .rv-btns .ui-btn { flex: 1 1 0; min-width: 90px; width: auto; max-width: 240px; padding: 11px 5px !important; font-size: 12px; letter-spacing: .03em; }
+.rv-sheet .ui-sheet { max-width: 420px; margin: 0 auto; }
+.rv-result { padding: 8px 16px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 19px; font-weight: 800; text-align: center; }
+.rv-result.win { background: rgba(240, 180, 76, .2); color: var(--amber); }
+
+/* a wide screen: the board on the left, as tall as the screen; the players and what to do on the right */
+@media (min-width: 900px) {
+  .ui.rv .rv-frame { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "top top" "board opp" "board ." "board me" "board act"; column-gap: 14px; }
+  .ui.rv .rv-top { grid-area: top; }
+  .ui.rv .rv-boardbox { grid-area: board; }
+  .ui.rv .rv-bar:not(.me) { grid-area: opp; }
+  .ui.rv .rv-bar.me { grid-area: me; }
+  .ui.rv .rv-act { grid-area: act; }
+}
+
+/* a TV: nothing to press */
+.tv .ui.rv .rv-frame { height: calc(100dvh / 1.35); }
+.tv .rv-btns { display: none !important; }
