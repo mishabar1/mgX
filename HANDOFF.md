@@ -56,7 +56,7 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   after building the server: 33 passed). The bot tries every square, turn and follower on the real attributes and
   restores them. e2e 315 passed; persistence 9 passed; UI checked on a phone (English, Hebrew; 2, 3 and 6 players
   to the end), a desktop (a whole game, drag + wheel + refit) and a TV.
-- Splendor (this commit): a phone-first 2D game, 2–4 players, the base rules in full: three different gems (fewer only
+- Splendor (prod 0.0.140): a phone-first 2D game, 2–4 players, the base rules in full: three different gems (fewer only
   when the bank has fewer colours), two of one from four, reserving from a row or face down from a pile (with a gold),
   buying (gold for any colour), over ten gems the player gives back what they choose, of two nobles the player chooses,
   passing only when nothing can be done, the last round at 15, the tie to fewer cards. The others' chips open a sheet; a
@@ -69,9 +69,44 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   is shipped but he has not confirmed it on his phone.
 - On prod there is an old Durak game of "миша" from the 3D version; it will not play under 2D. His — leave it.
 
-## Next: Small World (his order: Carcassonne, Splendor, Small World)
-Read the current code, post a phone plan with the few real choices, wait for approval ("מאשר"), then build,
-test (e2e, UI on phone + desktop + TV), push, verify prod, report the version. Each game is thought out on its own.
+## NOW — Small World as a 2D phone game (plan APPROVED 2026-12-14; not built yet)
+His answers to all four questions: yes. 2D; all 14 races and 20 powers of the base game with their full rules; victory
+coins hidden (each player sees only their own; all revealed at the end); the defender redeploys their own tokens at the
+end of the attacker's turn (a bot does it by itself).
+Current code: `GameFlows/SmallWorldGameFlow.cs` (3D, ~1060 lines): regions from `GameContent/games/smallworld/regions_N.json`
+(id, terrain, water, cx/cy in % of `map_N.webp`, symbols MINE/MAGIC/CAVERN/TRIBE…, adj, isBorder); state keys listed in its
+"state helpers" block (order, map, round, phase pick|conquer|redeploy|over, cq/cqc combos and their coins, race:/power:,
+drace:/dpower:, coins:, hand:, own:/tok:, dwn:/dtk:, lt:, conq:/conqOcc:, died:, firstConq). Pictures: races/<key>.webp
+and <key>_declined.webp, powers/<key>.webp (Russian edition art).
+Bugs to fix: no "ready troops" (from the 2nd turn the hand is empty); no abandoning a region; the bot ignores both.
+Plan:
+- 2D like Carcassonne: top (back, "Round 3/9", TV), a chip per player (colour, active race + power, declined race,
+  tokens; coins only one's own), the map as a `ui-pan` with a stack on each region (race picture + count; declined grey;
+  lost tribe; lairs, fortresses, encampments, holes, heroes, dragon), in my turn each conquerable region shows its cost;
+  tap = conquer; in redeploy a tap on my region opens − / +; bottom: my combo (race + power pictures, tokens in hand),
+  "what now", buttons: choose a combo (a sheet: the 6 combos with tokens, coins on them, price), Decline, Done
+  conquering, End turn, Undo the last step of my turn. Toasts: who conquered what and who lost a token, the die
+  rolling, "+N coins" (to the player only). The end: everyone's coins revealed, a table.
+- Rules to add/fix: ready troops at turn start (all but one per region to hand), abandon a region, defender's retreat
+  by the defender at the end of the attacker's turn, hidden coins (RedactFor), tie → most tokens on the board.
+- Banner / badge numbers (read off the pictures): races Amazons 6 (+4 for conquest only), Dwarves 3, Elves 6, Ghouls 5,
+  Giants 6, Halflings 6, Humans 5, Orcs 5, Ratmen 8, Skeletons 6, Sorcerers 5, Tritons 6, Trolls 5, Wizards 5; powers
+  Alchemist 4, Berserk 4, Bivouacking 5, Commando 4, Diplomat 5, Dragon Master 5, Flying 5, Forest 4, Fortified 3,
+  Heroic 5, Hill 4, Merchant 2, Mounted 5, Pillaging 5, Seafaring 5, Spirit 5, Stout 4, Swamp 4, Underworld 5, Wealthy 4.
+- New races: Amazons (+4 tokens at the start of each turn for conquest, removed at redeployment); Ghouls (stay whole in
+  decline and conquer first in their player's turn); Halflings (first conquest anywhere; a Hole-in-the-Ground on each of
+  their first 2 conquests: immune; gone on decline); Sorcerers (once per opponent per turn: replace a lone active enemy
+  token in an adjacent region by one of yours; encampments protect it).
+- New powers: Berserk (the die before each conquest); Bivouacking (5 encampments placed at redeployment, +1 defence each,
+  gone on decline); Diplomat (at turn end name a player you did not attack: they cannot attack your active race until
+  your next turn); Dragon Master (once a turn conquer with 1 token whatever defends; the dragon's region is immune;
+  gone on decline); Fortified (once a turn a fortress in a region, max 6, +1 defence, +1 coin while active); Heroic (2
+  heroes at turn end in 2 regions: immune; gone on decline); Seafaring (seas and the lake can be conquered, as empty
+  regions; kept in decline); Spirit (its declined race is a second declined race, not removed by a later decline);
+  Stout (may decline at the end of a turn with conquests, after scoring); Wealthy (+7 coins once, end of the first turn).
+- Tests: `tools/dev/sw-rules` (like spl-rules) for every race and power, costs, scoring, decline, ready troops,
+  retreat, the end; e2e for hidden coins and a whole game against bots; UI on phone, desktop, TV, Hebrew; a 2D driver
+  in place of `tools/dev/sw.js`; docs; push; prod check.
 
 ## Tools — `tools/dev/` (run `npm install` there once)
 - `run.ps1 [-Client] [-Start] [-E2e] [-All] [-Llm] [-NoBuild]`: builds, (re)starts the local server on
