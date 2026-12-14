@@ -1,583 +1,457 @@
-using System;
 using MG.Server.Controllers;
 using MG.Server.Entities;
 
 namespace MG.Server.GameFlows
 {
-    // Real chess: pieces move by the rules. Selecting a piece shows ONLY its legal
-    // destinations (blocking, captures, castling, en passant, promotion, and moves
-    // that would leave your own king in check are excluded). Turns alternate
-    // white → black. Move legality is computed by the pure ChessRules engine.
+    // =====================================================================================
+    // CHESS - the full rules (ChessRules: blocking, captures, castling, en passant, promotion to the piece the player
+    // chooses, no move that leaves one's own king in check), a 2D game made for a phone held upright: the opponent at the
+    // top, the board (the player's own side at the bottom), the player and what to do at the bottom.
+    // A tap on one's own piece shows its moves (dots; a ring round a piece it takes) - only the moves that are legal; a tap
+    // on one of them moves (a pawn reaching the last rank asks what it becomes). The end: checkmate; a draw by stalemate,
+    // threefold repetition, fifty moves without a capture or a pawn move, a position where nobody can mate, or agreement;
+    // a resignation. The look is GameContent/games/chess/ui.css.
+    //
+    // State, in GameData.Attributes: board (64 characters, square c + 8 r, file a..h = c 0..7, rank 1..8 = r 0..7; KQRBNP
+    // White, kqrbnp Black, "." empty), turn (white | black), cast (the castlings still possible: some of "KQkq"), ep (the
+    // square a pawn may be taken en passant on: "c,r"), half (moves since a capture or a pawn move), hist (the positions so
+    // far, for repetition), last ("fc,fr,tc,tr"), moves (moves made), san (the last move written as in a score sheet),
+    // drawOffer (the side that offers a draw), end (how it ended: mate | stalemate | repetition | fifty | dead | agreed |
+    // resign), over, winnerColor.
+    // =====================================================================================
     public class ChessGameFlow : BoardGameFlow
     {
-        protected override string MoveHelp => "Tap a piece, then one of its marked squares.";
-        internal class Assets
-        {
-            // Wooden 8x8 board (grid + frame) as a flat textured tile — chess's OWN copy
-            // (chess/board_tex.webp), independent of the checkers board. Scale is applied to
-            // the board ITEM (a TOKEN renders as a 1x1 tile) → 8x8 grid inside a 1-unit frame.
-            internal static AssetData BOARD = new TokenAssetData("chess/board_tex.webp");
+        public override string? Css => "chess/ui.css";
+        public ChessGameFlow(GameData gameData) : base(gameData) { gameData.GameType = GameTypeEnum.CHESS; }
 
-            internal static AssetData KING_W = new ObjectAssetData("chess/king_w.glb");
-            internal static AssetData QUEEN_W = new ObjectAssetData("chess/queen_w.glb");
-            internal static AssetData ROOK_W = new ObjectAssetData("chess/rook_w.glb");
-            internal static AssetData BISHOP_W = new ObjectAssetData("chess/bishop_w.glb");
-            internal static AssetData KNIGHT_W = new ObjectAssetData("chess/knight_white.glb");
-            internal static AssetData PAWN_W = new ObjectAssetData("chess/pawn_w.glb");
-
-            internal static AssetData KING_B = new ObjectAssetData("chess/king_b.glb");
-            internal static AssetData QUEEN_B = new ObjectAssetData("chess/queen_b.glb");
-            internal static AssetData ROOK_B = new ObjectAssetData("chess/rook_b.glb");
-            internal static AssetData BISHOP_B = new ObjectAssetData("chess/bishop_b.glb");
-            internal static AssetData KNIGHT_B = new ObjectAssetData("chess/knight_black.glb");
-            internal static AssetData PAWN_B = new ObjectAssetData("chess/pawn_b.glb");
-
-            // yellow move-target marker (reused from tic-tac-toe), shown on a piece's legal squares
-            internal static AssetData MARKER = new ObjectAssetData("ticktacktoe/hover.glb") { Scale = new V3(0.5) };
-
-            // 3D text used for the "whose turn" labels around the board edges.
-            internal static AssetData TURN_TEXT = new Text3dAssetData("turn");
-
-            // "Last move" arrow (from → to), shown until the next move.
-            internal static AssetData ARROW = new ArrowAssetData("move");
-        }
-
-        // Cell centres on a clean 8x8 grid: cell = 1 world unit, board spans -4..+4.
-        private static readonly double[] COORDS = { -3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5 };
-        private const double PIECE_SCALE = 0.62; // smaller pieces (were 0.85 — too big for the squares)
-
-        // Piece tints (the raw models are harsh pure-white / purple). Charcoal (not pure
-        // black) keeps the black pieces' shape readable under lighting.
-        private const string WHITE_TINT = "0xE3D5B8";
-        private const string BLACK_TINT = "0x2B2B2B";
-
-        public ChessGameFlow(GameData gameData) : base(gameData)
-        {
-            gameData.GameType = GameTypeEnum.CHESS;
-        }
+        private const string START = "RNBQKBNR" + "PPPPPPPP" + "................................" + "pppppppp" + "rnbqkbnr";
 
         protected override Task Create()
         {
-            addAsset(Assets.BOARD);
-            addAsset(Assets.KING_W); addAsset(Assets.QUEEN_W); addAsset(Assets.ROOK_W);
-            addAsset(Assets.BISHOP_W); addAsset(Assets.KNIGHT_W); addAsset(Assets.PAWN_W);
-            addAsset(Assets.KING_B); addAsset(Assets.QUEEN_B); addAsset(Assets.ROOK_B);
-            addAsset(Assets.BISHOP_B); addAsset(Assets.KNIGHT_B); addAsset(Assets.PAWN_B);
-            addAsset(Assets.MARKER);
-            addAsset(Assets.TURN_TEXT);
-            addAsset(Assets.ARROW);
-
-            GameData.Observer.Position.Set(0, 10, 0);
-
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "white")
-                .SetCameraPosition(0, 5, -6)
-                .SetAvatarPosition(0, 2, -5);
-
-            new PlayerData(this.GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }
-                .AddAttribute("type", "black")
-                .SetCameraPosition(0, 5, 6)
-                .SetAvatarPosition(0, 2, 5);
-
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "white");
+            new PlayerData(GameData) { Type = PlayerTypeEnum.EMPTY_SEAT }.AddAttribute("type", "black");
             return Task.CompletedTask;
         }
 
-        protected override Task Setup()
-        {
-            return Task.CompletedTask;
-        }
+        protected override Task Setup() => Task.CompletedTask;
 
         protected override Task StartGame()
         {
-            // Board centred at the origin, scaled to a 10-unit tile: 8x8 grid (-4..+4, matching
-            // COORDS) inside a 1-unit wooden frame that carries the turn text.
-            addItem(Assets.BOARD).SetPosition(0, 0, 0).SetScale(10, 1, 10); // static surface (no free-move action)
-
-            GameData.Attributes["turn"] = "white"; // white moves first
-            GameData.Attributes.Remove("ep");      // no en-passant target yet
-
-            AssetData[] whiteBack = { Assets.ROOK_W, Assets.KNIGHT_W, Assets.BISHOP_W, Assets.QUEEN_W, Assets.KING_W, Assets.BISHOP_W, Assets.KNIGHT_W, Assets.ROOK_W };
-            AssetData[] blackBack = { Assets.ROOK_B, Assets.KNIGHT_B, Assets.BISHOP_B, Assets.QUEEN_B, Assets.KING_B, Assets.BISHOP_B, Assets.KNIGHT_B, Assets.ROOK_B };
-            string[] backTypes = { "rook", "knight", "bishop", "queen", "king", "bishop", "knight", "rook" };
-
-            for (int i = 0; i < 8; i++)
-            {
-                makeChessMovable(addItem(whiteBack[i]).SetPosition(FileX(i), 0, COORDS[0]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", backTypes[i]).AddAttribute("tint", WHITE_TINT));
-                makeChessMovable(addItem(Assets.PAWN_W).SetPosition(FileX(i), 0, COORDS[1]).SetScale(PIECE_SCALE).AddAttribute("color", "white").AddAttribute("piece", "pawn").AddAttribute("tint", WHITE_TINT));
-                makeChessMovable(addItem(blackBack[i]).SetPosition(FileX(i), 0, COORDS[7]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", backTypes[i]).AddAttribute("tint", BLACK_TINT));
-                makeChessMovable(addItem(Assets.PAWN_B).SetPosition(FileX(i), 0, COORDS[6]).SetScale(PIECE_SCALE).AddAttribute("color", "black").AddAttribute("piece", "pawn").AddAttribute("tint", BLACK_TINT));
-            }
-
-            UpdateTurnText();
+            foreach (var k in new[] { "ep", "last", "san", "drawOffer", "end", "over", "winnerColor", "result", "ev", "evs" }) Del(k);
+            Set("board", START); Set("turn", "white"); Set("cast", "KQkq"); Set("half", "0"); Set("moves", "0");
+            Set("hist", Key());
             return Task.CompletedTask;
-        }
-
-        // Place a flat "whose turn" label on each of the board's 4 edges (readable from
-        // any side, low profile so it doesn't block the pieces). Rebuilt each move.
-        private void UpdateTurnText()
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var tv) ? tv : "white";
-            char side = turn == "white" ? 'w' : 'b';
-            var (board, _) = BuildBoard();
-            bool inCheck = ChessRules.InCheck(board, side);
-
-            // Flag the checked king so the client lights it red (clear any stale flag first).
-            foreach (var k in getItemsByAttribute("check")) k.Attributes.Remove("check");
-            if (inCheck)
-            {
-                var king = FindKing(side);
-                if (king != null) king.Attributes["check"] = "1";
-            }
-
-            string label = (turn == "white" ? "WHITE" : "BLACK") + " TO MOVE";
-            if (inCheck) label += "  -  CHECK!";
-            SetBoardText(label, turn == "white" ? "0xF2F2F2" : "0x151515"); // colour follows the side to move
-        }
-
-        // The king item of the given side ('w'/'b'), or null.
-        private ItemData? FindKing(char side)
-        {
-            foreach (var it in getItemsByAttribute("piece"))
-                if (TypeChar(it.GetStringAttribute("piece")) == 'K' &&
-                    (it.GetStringAttribute("color") == "white" ? 'w' : 'b') == side)
-                    return it;
-            return null;
-        }
-
-        // Place the same label flat on all 4 board edges (readable from any side).
-        // Text is laid FLAT with a -90° X tilt; the in-plane facing must then be a
-        // ROLL about Z (using Y tilted them upright — the "standing" labels bug).
-        private void SetBoardText(string label, string tint)
-        {
-            foreach (var t in getItemsByAttribute("vrText")) removeItem(t.Id);
-
-            // (x, z, rollZ°) for the south, north, west and east edges. On the wooden frame
-            // (grid ends at ±4, frame centre ≈ ±4.5).
-            (double x, double z, double roll)[] sides =
-            {
-                (0, -4.5, 180),  // south (white's side)
-                (0,  4.5, 0),    // north (black's side)
-                (-4.5, 0, -90),  // west
-                ( 4.5, 0,  90),  // east
-            };
-            foreach (var s in sides)
-            {
-                addTextItem(Assets.TURN_TEXT)
-                    .SetText(label)
-                    .SetPosition(s.x, 0.12, s.z)   // just above the board surface
-                    .SetScale(0.5)
-                    .SetRotation(-90, 0, s.roll)   // lay flat (X), then face its edge (Z)
-                    .AddAttribute("vrText", "1")
-                    .AddAttribute("tint", tint);
-            }
         }
 
         protected override Task EndGame() => Task.CompletedTask;
 
-        // The game ends when the side to move has no legal moves: checkmate if it is
-        // in check (the other side wins), otherwise stalemate (a draw).
-        protected override Task<bool> IsEndGame()
+        public override string ResultText(string lang)
         {
-            var (board, items) = BuildBoard();
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "white";
-            char side = turn == "white" ? 'w' : 'b';
-
-            if (ChessRules.HasAnyLegalMove(board, side, GetEnPassant(), GetCastling(items)))
-                return Task.FromResult(false);
-
-            if (ChessRules.InCheck(board, side))
+            string w = Attr("winnerColor"), l = w == "white" ? "black" : "white";
+            string Who(string side) { var p = getPlayerByAttribute("type", side); return p != null ? PlayerDisplayName(p) : side; }
+            return Attr("end") switch
             {
-                string winner = turn == "white" ? "black" : "white"; // the side that just moved
-                var wp = getPlayerByAttribute("type", winner);
-                string who = wp != null ? PlayerDisplayName(wp) : winner;
-                GameData.Attributes["result"] = "Checkmate — " + Cap(winner) + " (" + who + ") wins!";
-                GameData.Attributes["winnerColor"] = winner;
-                SetBoardText(winner.ToUpper() + " WINS!", winner == "white" ? "0xF2F2F2" : "0x151515");
-            }
-            else
-            {
-                GameData.Attributes["result"] = "Stalemate — it's a draw.";
-                GameData.Attributes.Remove("winnerColor");
-                SetBoardText("DRAW", "0x888888");
-            }
-            return Task.FromResult(true);
-        }
-
-        // "What now", and "Check!" when the side to move is in check (the board's words say it in VR).
-        public override string? Now(PlayerData? seat)
-            => base.Now(seat) is { } line && getItemsByAttribute("check").Any() ? line + " Check!" : base.Now(seat);
-
-        protected override List<PlayerData> GetGameWinners()
-        {
-            if (GameData.Attributes.TryGetValue("winnerColor", out var wc) && !string.IsNullOrEmpty(wc))
-            {
-                var p = getPlayerByAttribute("type", wc); // the seat whose "type" is white/black
-                if (p != null) return new List<PlayerData> { p };
-            }
-            return new List<PlayerData>();
-        }
-
-        // ------------------------------------------------------------------
-        // Selecting a piece → show only its legal moves as yellow markers.
-        // ------------------------------------------------------------------
-        protected override void OnPieceSelected(ItemData? piece)
-        {
-            if (piece == null) { CancelSelection(piece); return; }
-
-            var (board, items) = BuildBoard();
-            int c = FileOf(piece.Position.X), r = ToIndex(piece.Position.Z);
-            if (board[c, r] == null) { CancelSelection(piece); return; }
-
-            char me = board[c, r]!.Value.Color;
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "white";
-            if ((me == 'w' ? "white" : "black") != turn) { CancelSelection(piece); return; } // not your turn
-
-            var moves = ChessRules.LegalMoves(board, c, r, GetEnPassant(), GetCastling(items));
-            if (moves.Count == 0) { CancelSelection(piece); return; } // pinned / no legal moves
-
-            foreach (var m in moves)
-            {
-                var occ = items[m.ToC, m.ToR];
-
-                // Capturing an enemy piece → highlight THAT piece yellow (a flat marker
-                // would just hide under the tall model). Clicking it performs the
-                // capture via ChessSelect.
-                if (m.Capture && !m.EnPassant && occ != null)
-                {
-                    occ.Attributes["captureTarget"] = "1";
-                    continue;
-                }
-
-                // Otherwise (empty square, or en passant onto an empty square) → yellow marker.
-                var marker = addItem(Assets.MARKER)
-                    .SetPosition(FileX(m.ToC), 0.02, ToCoord(m.ToR))
-                    .AddAttribute("moveMarker", "1")
-                    .AddAttribute("tc", m.ToC.ToString())
-                    .AddAttribute("tr", m.ToR.ToString());
-                if (m.Castle != '\0') marker.AddAttribute("castle", m.Castle.ToString());
-                if (m.EnPassant) marker.AddAttribute("ep", "1");
-                if (m.Promote) marker.AddAttribute("promote", "1");
-                if (m.DoublePush) marker.AddAttribute("dbl", "1");
-                marker.AddAction(ChessMove);
-            }
-        }
-
-        protected override void OnMarkersClear()
-        {
-            foreach (var m in getItemsByAttribute("moveMarker"))
-                removeItem(m.Id);
-            foreach (var p in getItemsByAttribute("captureTarget"))
-                p.Attributes.Remove("captureTarget"); // un-highlight capturable enemies
-        }
-
-        // ------------------------------------------------------------------
-        // Executing a legal move (clicking a yellow marker).
-        // ------------------------------------------------------------------
-        // Chess pieces use this instead of the generic SelectPiece. If a piece is
-        // already selected and you click an enemy piece that sits on one of its
-        // legal target squares, that's a capture — do the move (the yellow marker is
-        // hidden under the tall enemy model, so clicking the piece must work too).
-        // Otherwise fall back to normal selection (highlight + show legal markers).
-        [GameAction]
-        public async Task ChessSelect(ExecuteActionData data)
-        {
-            // Chess previously had NO caller check anywhere — OnPieceSelected only verified the
-            // PIECE's colour matched the turn, so the black player (or any other seat) could play
-            // White's move. Both entry points are gated now.
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return; }
-            if (!CallerToMove(data)) { await Task.CompletedTask; return; }
-
-            var clicked = data.Item;
-
-            // Clicking the already-selected piece deselects it (toggle off).
-            if (clicked != null
-                && GameData.Attributes.TryGetValue("selectedItem", out var curSel)
-                && curSel == clicked.Id)
-            {
-                ClearSelection();
-                await Task.CompletedTask;
-                return;
-            }
-
-            if (clicked != null
-                && GameData.Attributes.TryGetValue("selectedItem", out var selId)
-                && !string.IsNullOrEmpty(selId) && selId != clicked.Id)
-            {
-                var selected = GameData.FindItem(selId);
-                if (selected != null)
-                {
-                    var (board, items) = BuildBoard();
-                    int fc = FileOf(selected.Position.X), fr = ToIndex(selected.Position.Z);
-                    if (board[fc, fr] != null)
-                    {
-                        int tc = FileOf(clicked.Position.X), tr = ToIndex(clicked.Position.Z);
-                        var moves = ChessRules.LegalMoves(board, fc, fr, GetEnPassant(), GetCastling(items));
-                        var hit = moves.Find(m => m.ToC == tc && m.ToR == tr);
-                        if (hit != null)
-                        {
-                            ApplyMove(selected, fc, fr, hit); // capture this piece
-                            return;
-                        }
-                    }
-                }
-            }
-
-            // Not a capture of the selected piece → normal selection.
-            await SelectPieceCore(data);
-        }
-
-        [GameAction]
-        public async Task ChessMove(ExecuteActionData data)
-        {
-            if (GameData.Attributes.ContainsKey("over")) { await Task.CompletedTask; return; }
-            if (!CallerToMove(data)) { await Task.CompletedTask; return; }
-
-            var marker = data.Item;
-            if (marker == null || !marker.HaveAttribute("moveMarker")) { await Task.CompletedTask; return; }
-
-            if (!GameData.Attributes.TryGetValue("selectedItem", out var selId) || string.IsNullOrEmpty(selId))
-            { ClearSelection(); await Task.CompletedTask; return; }
-
-            var piece = GameData.FindItem(selId);
-            if (piece == null) { ClearSelection(); await Task.CompletedTask; return; }
-
-            int fromC = FileOf(piece.Position.X), fromR = ToIndex(piece.Position.Z);
-
-            // Reconstruct the move the clicked marker represents, then apply it.
-            var m = new ChessRules.Move
-            {
-                ToC = int.Parse(marker.GetStringAttribute("tc")),
-                ToR = int.Parse(marker.GetStringAttribute("tr")),
-                Castle = marker.HaveAttribute("castle") ? marker.GetStringAttribute("castle")[0] : '\0',
-                EnPassant = marker.HaveAttribute("ep"),
-                Promote = marker.HaveAttribute("promote"),
-                DoublePush = marker.HaveAttribute("dbl")
+                "mate" => T(lang, $"Checkmate: {Who(w)} wins!", $"Мат: {Who(w)} побеждает!", $"מט: {Who(w)} ניצח!"),
+                "resign" => T(lang, $"{Who(l)} resigns: {Who(w)} wins!", $"{Who(l)} сдаётся: {Who(w)} побеждает!", $"{Who(l)} נכנע: {Who(w)} ניצח!"),
+                "stalemate" => T(lang, "Stalemate: a draw.", "Пат: ничья.", "פט: תיקו."),
+                "repetition" => T(lang, "The same position three times: a draw.", "Троекратное повторение: ничья.", "אותה עמדה שלוש פעמים: תיקו."),
+                "fifty" => T(lang, "Fifty moves without a capture or a pawn move: a draw.", "Пятьдесят ходов без взятий и ходов пешкой: ничья.", "חמישים מסעים בלי הכאה ובלי מסע רגלי: תיקו."),
+                "dead" => T(lang, "Nobody can mate any more: a draw.", "Мат поставить невозможно: ничья.", "אף אחד כבר לא יכול לתת מט: תיקו."),
+                "agreed" => T(lang, "A draw, agreed.", "Ничья по согласию.", "תיקו בהסכמה."),
+                _ => "",
             };
-            ApplyMove(piece, fromC, fromR, m);
+        }
+
+        // ============================ state helpers ============================
+        private string Attr(string k) => GameData.Attributes.GetValueOrDefault(k, "") ?? "";
+        private void Set(string k, string v) => GameData.Attributes[k] = v;
+        private void Del(string k) => GameData.Attributes.Remove(k);
+        private int Num(string k) => int.TryParse(Attr(k), out var v) ? v : 0;
+        private bool Over => GameData.Attributes.ContainsKey("over");
+        private static char Side(string color) => color == "white" ? 'w' : 'b';
+        private static string Color(char side) => side == 'w' ? "white" : "black";
+        private static string Opp(string color) => color == "white" ? "black" : "white";
+
+        private ChessRules.Piece?[,] Board()
+        {
+            var b = new ChessRules.Piece?[8, 8];
+            var s = Attr("board");
+            for (int i = 0; i < 64; i++)
+                if (s[i] != '.') b[i % 8, i / 8] = new ChessRules.Piece(char.IsUpper(s[i]) ? 'w' : 'b', char.ToUpper(s[i]));
+            return b;
+        }
+        private static string Pack(ChessRules.Piece?[,] b)
+        {
+            var s = new char[64];
+            for (int i = 0; i < 64; i++)
+            {
+                var p = b[i % 8, i / 8];
+                s[i] = p == null ? '.' : p.Value.Color == 'w' ? p.Value.Type : char.ToLower(p.Value.Type);
+            }
+            return new string(s);
+        }
+        private (int c, int r)? Ep()
+        {
+            var p = Attr("ep").Split(',');
+            return p.Length == 2 ? (int.Parse(p[0]), int.Parse(p[1])) : null;
+        }
+        private ChessRules.Castling Cast()
+        {
+            var c = Attr("cast");
+            return new ChessRules.Castling { WhiteK = c.Contains('K'), WhiteQ = c.Contains('Q'), BlackK = c.Contains('k'), BlackQ = c.Contains('q') };
+        }
+        /// <summary>A position, for repetition: the pieces, the side to move, the castlings and en passant.</summary>
+        private string Key() => Attr("board") + Attr("turn")[0] + Attr("cast") + Attr("ep");
+        private List<ChessRules.Move> Moves(int c, int r) => ChessRules.LegalMoves(Board(), c, r, Ep(), Cast());
+
+        // ============================ the moves ============================
+        /// <summary>A move (args from "c,r", to "c,r"; promo Q | R | B | N for a pawn on the last rank).</summary>
+        [GameAction]
+        public async Task Move(ExecuteActionData d)
+        {
+            var f = Arg(d, "from").Split(','); var t = Arg(d, "to").Split(',');
+            if (!Over && CallerToMove(d) && f.Length == 2 && t.Length == 2
+                && int.TryParse(f[0], out var fc) && int.TryParse(f[1], out var fr) && int.TryParse(t[0], out var tc) && int.TryParse(t[1], out var tr)
+                && fc is >= 0 and < 8 && fr is >= 0 and < 8 && Board()[fc, fr]?.Color == Side(Turn))
+            {
+                var m = Moves(fc, fr).Find(x => x.ToC == tc && x.ToR == tr);
+                string promo = Arg(d, "promo");
+                if (m != null)
+                {
+                    if (m.Promote) m.PromoteTo = promo is "R" or "B" or "N" ? promo[0] : 'Q';
+                    ApplyMove(fc, fr, m);
+                }
+            }
             await Task.CompletedTask;
         }
 
-        // Apply a legal move to the scene: capture, castle, en passant, promotion,
-        // update the en-passant target, flip the turn, clear selection/markers.
-        // Shared by human moves (ChessMove) and the AI (PlayAI).
-        private void ApplyMove(ItemData piece, int fromC, int fromR, ChessRules.Move m)
+        [GameAction]
+        public async Task Resign(ExecuteActionData d)
+        {
+            if (!Over && ControlsSeat(d, d.Player)) { End("resign", Opp(d.Player!.GetStringAttribute("type"))); Ev("resign", d.Player!.GetStringAttribute("type")); }
+            await Task.CompletedTask;
+        }
+
+        /// <summary>A draw offered to the other side; a bot answers at once (yes when it is not ahead).</summary>
+        [GameAction]
+        public async Task OfferDraw(ExecuteActionData d)
+        {
+            if (!Over && ControlsSeat(d, d.Player) && Attr("drawOffer") == "")
+            {
+                string side = d.Player!.GetStringAttribute("type");
+                var other = getPlayerByAttribute("type", Opp(side));
+                if (other?.Type == PlayerTypeEnum.AI)
+                {
+                    if (ChessRules.Evaluate(Board(), Side(Opp(side))) <= 0) End("agreed", "");
+                    else Ev("nodraw", Opp(side));
+                }
+                else { Set("drawOffer", side); Ev("offer", side); }
+            }
+            await Task.CompletedTask;
+        }
+
+        [GameAction]
+        public async Task AnswerDraw(ExecuteActionData d)
+        {
+            string offer = Attr("drawOffer");
+            if (!Over && offer != "" && ControlsSeat(d, d.Player) && d.Player!.GetStringAttribute("type") == Opp(offer))
+            {
+                Del("drawOffer");
+                if (Arg(d, "yes") == "1") End("agreed", ""); else Ev("nodraw", Opp(offer));
+            }
+            await Task.CompletedTask;
+        }
+
+        private static string Arg(ExecuteActionData d, string key) => d.args != null && d.args.TryGetValue(key, out var v) ? v : "";
+
+        private void Ev(string kind, string side, string x = "")
+        {
+            Set("ev", (Num("ev") + 1).ToString());
+            Set("evs", string.Join("|", kind, side, x));
+        }
+
+        private void End(string how, string winner)
+        {
+            Set("over", "1"); Set("end", how);
+            if (winner == "") Del("winnerColor"); else Set("winnerColor", winner);
+            Del("drawOffer");
+        }
+
+        /// <summary>A legal move made: the board, castling and en passant, the clocks of the draws, the turn, the end.</summary>
+        private void ApplyMove(int fc, int fr, ChessRules.Move m)
         {
             SaveUndoPoint();
-            var (_, items) = BuildBoard();
-            int tc = m.ToC, tr = m.ToR;
+            var b = Board();
+            var piece = b[fc, fr]!.Value;
+            bool capture = b[m.ToC, m.ToR] != null || m.EnPassant;
+            string san = San(b, fc, fr, m);
+            var nb = ChessRules.Make(b, fc, fr, m);
+            Set("board", Pack(nb));
 
-            // Capture the move details up front (for the move-history log below).
-            string moverColor = piece.GetStringAttribute("color");
-            string moverPiece = piece.HaveAttribute("piece") ? piece.GetStringAttribute("piece") : "piece";
-
-            // Normal capture: remove any enemy piece on the destination.
-            var occ = items[tc, tr];
-            bool captured = (occ != null && occ.Id != piece.Id) || m.EnPassant;
-            if (occ != null && occ.Id != piece.Id) removeItem(occ.Id);
-
-            // En passant: the captured pawn sits beside the destination, on the from-row.
-            if (m.EnPassant)
+            // castling rights: a king or rook that moves, a rook taken on its corner
+            var cast = Attr("cast");
+            if (piece.Type == 'K') cast = cast.Replace(piece.Color == 'w' ? "K" : "k", "").Replace(piece.Color == 'w' ? "Q" : "q", "");
+            foreach (var (c, r) in new[] { (fc, fr), (m.ToC, m.ToR) })
             {
-                var cap = items[tc, fromR];
-                if (cap != null) removeItem(cap.Id);
+                if ((c, r) == (0, 0)) cast = cast.Replace("Q", "");
+                if ((c, r) == (7, 0)) cast = cast.Replace("K", "");
+                if ((c, r) == (0, 7)) cast = cast.Replace("q", "");
+                if ((c, r) == (7, 7)) cast = cast.Replace("k", "");
             }
+            Set("cast", cast);
+            if (m.DoublePush) Set("ep", $"{m.ToC},{(fr + m.ToR) / 2}"); else Del("ep");
+            Set("half", capture || piece.Type == 'P' ? "0" : (Num("half") + 1).ToString());
+            Set("turn", Opp(Turn));
+            Set("last", $"{fc},{fr},{m.ToC},{m.ToR}");
+            Set("moves", (Num("moves") + 1).ToString());
+            Del("drawOffer");
 
-            piece.SetPosition(FileX(tc), 0, ToCoord(tr));
-            piece.Attributes["moved"] = "1";
-
-            // Castling: slide the rook next to the king.
-            if (m.Castle == 'K' || m.Castle == 'Q')
-            {
-                bool kingside = m.Castle == 'K';
-                var rook = items[kingside ? 7 : 0, fromR];
-                if (rook != null)
-                {
-                    rook.SetPosition(FileX(kingside ? 5 : 3), 0, ToCoord(fromR));
-                    rook.Attributes["moved"] = "1";
-                }
-            }
-
-            // Promotion: swap the pawn for a queen of the same color (auto-queen).
-            if (m.Promote)
-            {
-                string color = piece.GetStringAttribute("color");
-                removeItem(piece.Id);
-                var promoted = addItem(color == "white" ? Assets.QUEEN_W : Assets.QUEEN_B)
-                    .SetPosition(FileX(tc), 0, ToCoord(tr))
-                    .SetScale(PIECE_SCALE)
-                    .AddAttribute("color", color)
-                    .AddAttribute("piece", "queen")
-                    .AddAttribute("moved", "1");
-                promoted.AddAttribute("tint", color == "white" ? WHITE_TINT : BLACK_TINT);
-                makeChessMovable(promoted);
-            }
-
-            // Set / clear the en-passant target square for the opponent's next move.
-            GameData.Attributes.Remove("ep");
-            if (m.DoublePush)
-                GameData.Attributes["ep"] = tc + "," + (fromR + tr) / 2;
-
-            // Alternate turns.
-            string turn = GameData.Attributes.TryGetValue("turn", out var tv) ? tv : "white";
-            GameData.Attributes["turn"] = turn == "white" ? "black" : "white";
-
-            // Move-history log, e.g. "CHESS: white knight g1->f3  |  black to move".
-            string tag = m.Castle == 'K' ? " O-O" : m.Castle == 'Q' ? " O-O-O" : "";
-            if (captured) tag += m.EnPassant ? " x(e.p.)" : " x";
-            if (m.Promote) tag += "=Queen";
-            Console.WriteLine($"CHESS: {moverColor} {moverPiece} {Square(fromC, fromR)}->{Square(tc, tr)}{tag}  |  {GameData.Attributes["turn"]} to move");
-
-            UpdateTurnText();  // refresh the board-edge "whose turn" labels
-            DrawMoveArrow(fromC, fromR, tc, tr); // last-move arrow
-            ClearSelection(); // un-highlight + remove markers
+            // the end
+            char next = Side(Turn);
+            bool check = ChessRules.InCheck(nb, next);
+            bool any = ChessRules.HasAnyLegalMove(nb, next, Ep(), Cast());
+            var hist = Attr("hist").Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
+            string key = Key();
+            hist.Add(key);
+            Set("hist", string.Join(";", hist.TakeLast(120)));
+            Set("san", san + (check ? (any ? "+" : "#") : ""));
+            Ev(capture ? "take" : "move", Color(piece.Color), Attr("san"));
+            if (!any) End(check ? "mate" : "stalemate", check ? Color(piece.Color) : "");
+            else if (hist.Count(h => h == key) >= 3) End("repetition", "");
+            else if (Num("half") >= 100) End("fifty", "");
+            else if (ChessRules.DeadPosition(nb)) End("dead", "");
         }
 
-        // Blue arrow from the moved piece's old square to its new one; replaced each move.
-        private void DrawMoveArrow(int fromC, int fromR, int toC, int toR)
+        /// <summary>The move as in a score sheet: Nf3, exd5, O-O, e8=Q (the file or rank of the piece when two could go there).</summary>
+        private string San(ChessRules.Piece?[,] b, int fc, int fr, ChessRules.Move m)
         {
-            foreach (var a in getItemsByAttribute("movearrow")) removeItem(a.Id);
-            double x1 = FileX(fromC), z1 = COORDS[fromR], x2 = FileX(toC), z2 = COORDS[toR];
-            double dxw = x2 - x1, dzw = z2 - z1;
-            double len = Math.Sqrt(dxw * dxw + dzw * dzw);
-            double ang = Math.Atan2(-dzw, dxw) * 180.0 / Math.PI;
-            addItem(Assets.ARROW)
-                .SetPosition(x1, 0.35, z1)
-                .SetRotation(0, ang, 0)
-                .AddAttribute("movearrow", "1")
-                .AddAttribute("len", len.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .AddAttribute("tint", "0x2F80ED");
+            if (m.Castle == 'K') return "O-O";
+            if (m.Castle == 'Q') return "O-O-O";
+            var p = b[fc, fr]!.Value;
+            bool capture = b[m.ToC, m.ToR] != null || m.EnPassant;
+            string to = $"{(char)('a' + m.ToC)}{m.ToR + 1}";
+            if (p.Type == 'P') return (capture ? $"{(char)('a' + fc)}x" : "") + to + (m.Promote ? "=" + m.PromoteTo : "");
+            var twins = ChessRules.AllMoves(b, p.Color, Ep(), Cast())
+                .Where(x => (x.c, x.r) != (fc, fr) && b[x.c, x.r]!.Value.Type == p.Type && x.m.ToC == m.ToC && x.m.ToR == m.ToR).ToList();
+            string from = twins.Count == 0 ? "" : twins.All(x => x.c != fc) ? ((char)('a' + fc)).ToString() : (fr + 1).ToString();
+            return p.Type + from + (capture ? "x" : "") + to;
         }
 
-        // Board coordinate → algebraic square name, e.g. (4,0) → "e1".
-        private static string Square(int c, int r) => $"{(char)('a' + c)}{r + 1}";
+        protected override Task<bool> IsEndGame() => Task.FromResult(Over);
 
-        // ------------------------------------------------------------------
-        // AI: on its turn, pick a random piece that has at least one legal move,
-        // then pick a random one of that piece's legal moves.
-        // ------------------------------------------------------------------
-        public override bool IsAITurn(PlayerData player)
-        {
-            string turn = GameData.Attributes.TryGetValue("turn", out var t) ? t : "white";
-            return player.GetStringAttribute("type") == turn; // seat's "type" is "white"/"black"
-        }
+        // ============================ the bot ============================
+        // A 3-ply search (ChessRules.ChooseBestMove): it takes free material, keeps its pieces safe, finds short mates.
+        public override bool IsAITurn(PlayerData player) => !Over && player.GetStringAttribute("type") == Turn;
 
         public override async Task<bool> PlayAI(PlayerData player, Random rnd)
         {
-            var (board, items) = BuildBoard();
-            char me = player.GetStringAttribute("type") == "white" ? 'w' : 'b';
-
-            // Search-based move: negamax + alpha-beta, 3-ply. Captures free material, avoids
-            // hanging pieces, finds short tactics/mates — dramatically better than random.
-            var choice = ChessRules.ChooseBestMove(board, me, GetEnPassant(), GetCastling(items), 3, rnd);
-            if (choice == null) return false; // checkmate / stalemate
-
-            var pieceItem = items[choice.Value.c, choice.Value.r];
-            if (pieceItem == null) return false;
-
-            ApplyMove(pieceItem, choice.Value.c, choice.Value.r, choice.Value.m);
+            var choice = ChessRules.ChooseBestMove(Board(), Side(player.GetStringAttribute("type")), Ep(), Cast(), 3, rnd);
+            if (choice == null) return false;
+            ApplyMove(choice.Value.c, choice.Value.r, choice.Value.m);
             await Task.CompletedTask;
             return true;
         }
 
-        // ------------------------------------------------------------------
-        // Helpers: bridge between the 3D scene and the pure ChessRules engine.
-        // ------------------------------------------------------------------
+        // =====================================================================================
+        // THE SCREEN: the opponent's bar, the board seen from the player's side, the player's bar, what to do, the buttons.
+        // A tap on one's own piece opens its moves ("pick/<c,r>": one piece at a time, in the client); a move closes them.
+        // =====================================================================================
+        public override List<UiNode>? Screen2D(string? userId, string lang) => new Ui(this, userId, lang).Build();
 
-        // Build the engine board + a parallel map of the ItemData at each square.
-        private (ChessRules.Piece?[,], ItemData?[,]) BuildBoard()
+        private sealed class Ui : TableUi
         {
-            var board = new ChessRules.Piece?[8, 8];
-            var items = new ItemData?[8, 8];
-            foreach (var it in getItemsByAttribute("color"))
+            private readonly ChessGameFlow g;
+            private readonly List<UiNode> pops = new();
+            /// <summary>The viewer's side, or White for a watcher (the board's bottom).</summary>
+            private readonly string side;
+
+            public Ui(ChessGameFlow flow, string? userId, string lang)
+                : base(flow, userId, lang, flow.GameData.Players.Where(p => p.Type != PlayerTypeEnum.EMPTY_SEAT).Select(p => p.Id).ToList())
             {
-                if (!it.HaveAttribute("piece")) continue;
-                int c = FileOf(it.Position.X), r = ToIndex(it.Position.Z);
-                char color = it.GetStringAttribute("color") == "white" ? 'w' : 'b';
-                board[c, r] = new ChessRules.Piece(color, TypeChar(it.GetStringAttribute("piece")));
-                items[c, r] = it;
+                g = flow;
+                side = me != null ? flow.GameData.Players.First(p => p.Id == me).GetStringAttribute("type") : "white";
             }
-            return (board, items);
-        }
 
-        private (int, int)? GetEnPassant()
-        {
-            if (GameData.Attributes.TryGetValue("ep", out var s) && !string.IsNullOrEmpty(s))
+            protected override string Tx(string key) => key switch
             {
-                var parts = s.Split(',');
-                return (int.Parse(parts[0]), int.Parse(parts[1]));
-            }
-            return null;
-        }
-
-        private ChessRules.Castling GetCastling(ItemData?[,] items)
-        {
-            return new ChessRules.Castling
-            {
-                WhiteK = KingUnmoved('w') && RookUnmoved(items, 7, 0, 'w'),
-                WhiteQ = KingUnmoved('w') && RookUnmoved(items, 0, 0, 'w'),
-                BlackK = KingUnmoved('b') && RookUnmoved(items, 7, 7, 'b'),
-                BlackQ = KingUnmoved('b') && RookUnmoved(items, 0, 7, 'b'),
+                "lobbyTitle" => L("Chess", "Шахматы", "שחמט"),
+                "begin" => L("Start the game", "Начать игру", "התחל משחק"),
+                _ => key,
             };
-        }
 
-        private bool KingUnmoved(char color)
-        {
-            foreach (var it in getItemsByAttribute("color"))
+            private bool Mine => me != null && !g.Over && g.Turn == side;
+            private string SideName(string color) => color == "white" ? L("White", "Белые", "לבן") : L("Black", "Чёрные", "שחור");
+            private PlayerData? SeatOf(string color) => g.getPlayerByAttribute("type", color);
+            private static readonly Dictionary<char, string> GLYPH = new() { ['K'] = "♚", ['Q'] = "♛", ['R'] = "♜", ['B'] = "♝", ['N'] = "♞", ['P'] = "♟" };
+            private static UiNode Glyph(char type, char color, string cls = "") => UiNode.T(("ch-p " + (color == 'w' ? "w" : "b") + " " + cls).Trim(), GLYPH[type] + "︎");
+
+            public List<UiNode> Build()
             {
-                if (!it.HaveAttribute("piece")) continue;
-                if (TypeChar(it.GetStringAttribute("piece")) == 'K' &&
-                    (it.GetStringAttribute("color") == "white" ? 'w' : 'b') == color)
-                    return !it.HaveAttribute("moved");
+                if (!started)
+                {
+                    var room = WaitingRoom();
+                    room.Add(Voice());
+                    return new List<UiNode> { B("ui ch", null, B("ui-frame", null, Columns(room).ToArray())) };
+                }
+                var frame = B("ui-frame ch-frame", null, Top(), Bar(Opp(side)), BoardBox(), Bar(side), Bottom(), Voice());
+                frame.Add(B("ch-pops", null, pops.ToArray()));
+                return new List<UiNode> { B("ui ch", null, frame) };
             }
-            return false;
-        }
 
-        private bool RookUnmoved(ItemData?[,] items, int col, int row, char color)
-        {
-            var it = items[col, row];
-            return it != null && it.HaveAttribute("piece") &&
-                   TypeChar(it.GetStringAttribute("piece")) == 'R' &&
-                   (it.GetStringAttribute("color") == "white" ? 'w' : 'b') == color &&
-                   !it.HaveAttribute("moved");
-        }
+            protected override UiNode Top(bool score = true) => B("ui-top ch-top", null, Back(), Tv());
 
-        private void CancelSelection(ItemData? piece)
-        {
-            if (piece != null) piece.Attributes.Remove("selected");
-            GameData.Attributes.Remove("selectedItem");
-            OnMarkersClear();
-        }
-
-        private static char TypeChar(string p) => p switch
-        {
-            "pawn" => 'P',
-            "knight" => 'N',
-            "bishop" => 'B',
-            "rook" => 'R',
-            "queen" => 'Q',
-            "king" => 'K',
-            _ => '?'
-        };
-
-        private static int ToIndex(double v)
-        {
-            int best = 0; double bd = double.MaxValue;
-            for (int i = 0; i < 8; i++)
+            // ---- a player's bar: who, their colour, what they have taken, whose move it is ----
+            private UiNode Bar(string color)
             {
-                double d = Math.Abs(COORDS[i] - v);
-                if (d < bd) { bd = d; best = i; }
+                var seat = SeatOf(color);
+                var b = g.Board();
+                // what this side has taken: the other side's pieces missing from the start
+                var start = new Dictionary<char, int> { ['Q'] = 1, ['R'] = 2, ['B'] = 2, ['N'] = 2, ['P'] = 8 };
+                char them = Side(Opp(color));
+                var taken = B("ch-taken");
+                foreach (var t in new[] { 'Q', 'R', 'B', 'N', 'P' })
+                {
+                    int have = 0;
+                    for (int c = 0; c < 8; c++) for (int r = 0; r < 8; r++) if (b[c, r] is { } p && p.Color == them && p.Type == t) have++;
+                    for (int k = have; k < start[t]; k++) taken.Add(Glyph(t, them, "sm"));
+                }
+                int adv = ChessRules.Evaluate(b, Side(color)) / 100;
+                bool turn = !g.Over && g.Turn == color;
+                return B("ch-bar" + (turn ? " turn" : "") + (color == side ? " me" : ""), null,
+                    B("ch-dot " + (color == "white" ? "w" : "b")),
+                    UiNode.T("ch-name", seat != null ? BaseGameFlow.PlayerDisplayName(seat) : SideName(color)),
+                    turn && seat?.Type == PlayerTypeEnum.AI ? UiNode.T("ch-think", L("thinking…", "думает…", "חושב…")) : null,
+                    B("ui-grow"), taken, adv > 0 ? UiNode.T("ch-adv", "+" + adv) : null);
             }
-            return best;
+
+            // ---- the board ----
+            private UiNode BoardBox()
+            {
+                var b = g.Board();
+                bool flip = side == "black";
+                var last = g.Attr("last").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+                char toMove = Side(g.Turn);
+                bool check = !g.Over && ChessRules.InCheck(b, toMove) || g.Attr("end") == "mate";
+                var board = B("ch-board");
+                var grid = B("ch-grid");
+                var layer = B("ch-moves-layer");
+                for (int row = 0; row < 8; row++)
+                    for (int col = 0; col < 8; col++)
+                    {
+                        int c = flip ? 7 - col : col, r = flip ? row : 7 - row;
+                        var p = b[c, r];
+                        bool lastSq = last.Length == 4 && (last[0] == c && last[1] == r || last[2] == c && last[3] == r);
+                        bool king = check && p is { Type: 'K' } k && k.Color == toMove;
+                        var sq = B("ch-sq " + ((c + r) % 2 == 0 ? "dark" : "light") + (lastSq ? " last" : "") + (king ? " check" : ""));
+                        if (col == 0) sq.Add(UiNode.T("ch-rank", (r + 1).ToString()));
+                        if (row == 7) sq.Add(UiNode.T("ch-file", ((char)('a' + c)).ToString()));
+                        if (p != null)
+                        {
+                            var moves = Mine && p.Value.Color == Side(side) ? g.Moves(c, r) : new List<ChessRules.Move>();
+                            if (moves.Count > 0)
+                            {
+                                string id = $"pick/{c},{r}";
+                                var btn = Btn("ch-pick", "", null).Toggles(id);
+                                btn.Text = null;
+                                sq.Add(btn.Add(Glyph(p.Value.Type, p.Value.Color)));
+                                layer.Add(MovesOf(id, c, r, col, row, moves, b, flip));
+                            }
+                            else sq.Add(Glyph(p.Value.Type, p.Value.Color));
+                        }
+                        grid.Add(sq);
+                    }
+                board.Add(grid, layer);
+                return B("ch-boardbox", null, board);
+            }
+
+            private static string Cell(int i) => Pct(i * 12.5 + 6.25);
+
+            /// <summary>A piece's moves, shown when it is tapped: its square marked, a dot on each square it may go to (a ring on a
+            /// piece it takes); a pawn's move to the last rank opens the choice of what it becomes.</summary>
+            private UiNode MovesOf(string id, int c, int r, int col, int row, List<ChessRules.Move> moves, ChessRules.Piece?[,] b, bool flip)
+            {
+                var box = B("ch-moves").SetId(id);
+                box.Add(B("ch-from").Var("x", Cell(col)).Var("y", Cell(row)));
+                foreach (var m in moves)
+                {
+                    int tcol = flip ? 7 - m.ToC : m.ToC, trow = flip ? m.ToR : 7 - m.ToR;
+                    bool take = b[m.ToC, m.ToR] != null || m.EnPassant;
+                    var args = new Dictionary<string, string> { { "from", $"{c},{r}" }, { "to", $"{m.ToC},{m.ToR}" } };
+                    UiNode t;
+                    if (m.Promote)
+                    {
+                        string pid = $"promo-{c}{r}{m.ToC}{m.ToR}";
+                        t = Btn("ch-to" + (take ? " take" : ""), "", null).Toggles(pid);
+                        pops.Add(Promotion(pid, args, b[c, r]!.Value.Color));
+                    }
+                    else t = Btn("ch-to" + (take ? " take" : ""), "", nameof(Move), args);
+                    t.Text = null;
+                    box.Add(t.Var("x", Cell(tcol)).Var("y", Cell(trow)));
+                }
+                return box;
+            }
+
+            private UiNode Promotion(string id, Dictionary<string, string> args, char color)
+            {
+                var row = B("ch-promos");
+                foreach (var t in new[] { 'Q', 'R', 'B', 'N' })
+                {
+                    var b = Btn("ch-promo", "", nameof(Move), new Dictionary<string, string>(args) { { "promo", t.ToString() } });
+                    b.Text = null;
+                    row.Add(b.Add(Glyph(t, color)));
+                }
+                return B("ui-pop ch-sheet", null, B("ui-sheet", null, Close(id), UiNode.T("ui-h1", L("The pawn becomes…", "Пешка превращается в…", "הרגלי הופך ל…")), row)).SetId(id);
+            }
+
+            // ---- the bottom ----
+            private UiNode Bottom()
+            {
+                var box = B("ch-act");
+                if (g.Over)
+                {
+                    bool won = me != null && g.Attr("winnerColor") == side;
+                    box.Add(UiNode.T("ch-result" + (won ? " win" : ""), g.ResultText(lang)));
+                    box.Add(B("ch-btns", null,
+                        host ? Btn("ui-btn primary", L("New game", "Новая игра", "משחק חדש"), "@restart") : null,
+                        Btn("ui-btn", L("Back to games", "К списку игр", "חזרה למשחקים"), "@back")));
+                    return box;
+                }
+                box.Add(UiNode.T("ch-now" + (Mine ? " mine" : ""), Now()));
+                if (me == null) return box;
+                var btns = B("ch-btns");
+                // Undo: one's own last move (against a bot: with its reply)
+                var opp = SeatOf(Opp(side));
+                bool lastMine = g.Num("moves") > 0 && g.Turn == Opp(side);
+                bool undo = opp?.Type == PlayerTypeEnum.AI ? g.Num("moves") >= (side == "white" ? 1 : 2) && (Mine || lastMine) : lastMine;
+                if (undo) btns.Add(Btn("ui-btn", L("Undo", "Отменить", "בטל"), "@undo"));
+                if (g.Attr("drawOffer") == "") btns.Add(Btn("ui-btn", L("Offer a draw", "Предложить ничью", "הצע תיקו"), nameof(OfferDraw)));
+                btns.Add(Btn("ui-btn", L("Resign", "Сдаться", "היכנע"), null).Toggles("resign"));
+                box.Add(btns);
+                pops.Add(B("ui-pop ch-sheet", null, B("ui-sheet", null, Close("resign"),
+                    UiNode.T("ui-h1", L("Resign the game?", "Сдаться?", "להיכנע?")),
+                    B("ch-btns", null, Btn("ui-btn primary", L("Resign", "Сдаться", "היכנע"), nameof(Resign))))).SetId("resign"));
+                if (g.Attr("drawOffer") == Opp(side))
+                    pops.Add(B("ch-force", null, B("ui-sheet", null,
+                        UiNode.T("ui-h1", L($"{Name(opp!.Id)} offers a draw", $"{Name(opp!.Id)} предлагает ничью", $"{Name(opp!.Id)} מציע תיקו")),
+                        B("ch-btns", null,
+                            Btn("ui-btn primary", L("Accept", "Согласиться", "קבל"), nameof(AnswerDraw), new() { { "yes", "1" } }),
+                            Btn("ui-btn", L("Play on", "Играть дальше", "המשך לשחק"), nameof(AnswerDraw), new() { { "yes", "0" } })))));
+                return box;
+            }
+
+            private string Now()
+            {
+                var ev = g.Attr("evs").Split('|');
+                string lastMove = g.Attr("san") == "" ? "" : $"{SideName(Opp(g.Turn))}: {g.Attr("san")}. ";
+                string check = ChessRules.InCheck(g.Board(), Side(g.Turn)) ? L(" Check!", " Шах!", " שח!") : "";
+                if (ev.Length == 3 && ev[0] == "nodraw" && ev[1] != side && me != null)
+                    lastMove = L("The draw is declined. ", "От ничьей отказались. ", "התיקו נדחה. ") + lastMove;
+                if (g.Attr("drawOffer") == side) return L("Your draw offer waits for an answer.", "Ваше предложение ничьей ждёт ответа.", "הצעת התיקו שלך ממתינה לתשובה.");
+                if (Mine) return lastMove + L("Your move: tap a piece, then where it goes.", "Ваш ход: нажмите на фигуру, затем куда она идёт.", "תורך: הקישו על כלי, ואז לאן הוא הולך.") + check;
+                var seat = SeatOf(g.Turn);
+                string who = seat != null ? BaseGameFlow.PlayerDisplayName(seat) : SideName(g.Turn);
+                return lastMove + L($"{SideName(g.Turn)} ({who}) to move.", $"Ход {(g.Turn == "white" ? "белых" : "чёрных")} ({who}).", $"תור {SideName(g.Turn)} ({who}).") + check;
+            }
         }
-
-        private static double ToCoord(int i) => COORDS[i];
-
-        // Files a..h (col 0..7) along x. White's camera sits at -z looking towards +z, where +x is on the
-        // viewer's left, so file a is at +x: from White's chair a is on the left and h on the right.
-        private static double FileX(int c) => COORDS[7 - c];
-        private static int FileOf(double x) => 7 - ToIndex(x);
-
-        // Chess pieces select via ChessSelect (which also handles capture-by-click).
-        private void makeChessMovable(ItemData piece) => piece.AddAction(ChessSelect);
     }
 }

@@ -54,7 +54,8 @@ namespace MG.Server.Entities
     //   Id + Toggle - a node with Toggle = "<id>" shows / hides the node with that Id when
     //              clicked (it gets the class "open"). View state only: the server is not told.
     //              Closing a node also closes what was opened inside it: the nodes whose Id is
-    //              its Id, a dot, and more ("mine" closes "mine.role"). A move (a game Action)
+    //              its Id, a dot, and more ("mine" closes "mine.role"). Ids "<group>/<x>" open one
+    //              of the group at a time ("pick/3,1" closes "pick/4,1"). A move (a game Action)
     //              closes every open node, unless its button has the class "ui-stay".
     //   Disabled - a button that is shown but cannot be pressed
     //   "voice"  - where the platform's voice-chat controls go on this screen (without one they

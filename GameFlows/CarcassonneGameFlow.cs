@@ -827,6 +827,7 @@ namespace MG.Server.GameFlows
 
                 var cells = b.Keys.Concat(spots).ToList();
                 if (pick is { } pc) cells.Add(pc);
+                if (cells.Count == 0) cells.Add((0, 0));   // no tile yet (a view asked for while the game is being set up)
                 int minX = cells.Min(c => c.x), maxX = cells.Max(c => c.x), minY = cells.Min(c => c.y), maxY = cells.Max(c => c.y);
                 var board = B("ca-board").Var("w", (maxX - minX + 1).ToString()).Var("h", (maxY - minY + 1).ToString());
 

@@ -42,7 +42,8 @@ namespace MG.Server.BL
         /// An unauthenticated caller gets userId == null, holds no seats, and therefore sees
         /// none of the per-seat secrets — the safe default.
         /// </summary>
-        internal GameData ViewFor(GameData game, string? userId) => _dataRepository.ViewFor(game, userId);
+        // over REST: read between moves, never half way through one
+        internal GameData ViewFor(GameData game, string? userId) => game.GameFlow.ReadLocked(() => _dataRepository.ViewFor(game, userId));
 
         // One waiting table of a kind per person: if you already opened a table of this kind that has not
         // started, that table is the answer. A game that runs or has finished does not count.

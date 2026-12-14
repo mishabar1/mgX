@@ -1300,13 +1300,19 @@ namespace MG.Server.GameFlows
                 return hand;
             }
 
+            // each kind with its cost: the resource pictures as in my hand with how many it takes, green when I have
+            // enough of it, red when I am short
             private UiNode BuildBar()
             {
                 string seat = me!, mode = g.Attr("mode:" + seat);
+                var res = g.Ints("res:" + seat);
                 UiNode Kind(string kind, string label, int[] cost, bool may, string? action = null)
                 {
                     var b = Btn("ct-build" + (mode == kind ? " on" : ""), label, action ?? nameof(SetMode), action == null ? new() { { "kind", kind } } : null, !may);
-                    return b.Add(Bundle(cost));
+                    var c = B("ct-cost");
+                    for (int r = 0; r < 5; r++)
+                        if (cost[r] > 0) c.Add(B("ct-bit " + (res[r] >= cost[r] ? "ok" : "miss"), null, Art(r, "ct-art xs"), UiNode.T("ct-bit-n", cost[r].ToString())));
+                    return b.Add(c);
                 }
                 return B("ct-buildbar", null,
                     Kind("road", L("Road", "Дорога", "דרך"), COST_ROAD, g.MayRoad(seat)),
@@ -1335,14 +1341,20 @@ namespace MG.Server.GameFlows
             }
 
             // ---- the trade: what I give, what I want; the bank or the players ----
+            // each resource: its picture and name (on the give side as in my hand: how many I have on it, faded at 0),
+            // the count picked, - +, its bank rate
             private UiNode Stepper(string side, int r, int n, bool locked, string? note = null)
             {
                 var args = (string dir) => new Dictionary<string, string> { { "side", side }, { "res", r.ToString() }, { "dir", dir } };
-                return B("ct-step" + (n > 0 ? " on" : ""), null, Art(r),
+                int have = g.Ints("res:" + me)[r];
+                return B("ct-step" + (n > 0 ? " on" : ""), null,
+                    B("ct-sc" + (side == "g" && have == 0 ? " none" : ""), null, Art(r),
+                        side == "g" ? UiNode.T("ct-card-n", have.ToString()) : null,
+                        UiNode.T("ct-card-l", ResName(r))),
                     UiNode.T("ct-step-n", n.ToString()),
                     B("ct-step-b", null,
                         Btn("ct-pm ui-stay", "−", nameof(TradeStep), args("-"), locked || n == 0),
-                        Btn("ct-pm ui-stay", "+", nameof(TradeStep), args("+"), locked || side == "g" && n >= g.Ints("res:" + me)[r])),
+                        Btn("ct-pm ui-stay", "+", nameof(TradeStep), args("+"), locked || side == "g" && n >= have)),
                     note == null ? null : UiNode.T("ct-rate", note));
             }
 

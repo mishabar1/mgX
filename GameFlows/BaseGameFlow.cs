@@ -49,7 +49,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK, GameTypeEnum.CARCASSONNE, GameTypeEnum.SPLENDOR, GameTypeEnum.SMALL_WORLD, GameTypeEnum.CATAN };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK, GameTypeEnum.CARCASSONNE, GameTypeEnum.SPLENDOR, GameTypeEnum.SMALL_WORLD, GameTypeEnum.CATAN, GameTypeEnum.CHESS };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -57,7 +57,7 @@ namespace MG.Server.GameFlows
         // The 3D games that the HTML stage view can draw as well (Client/src/app/bl/mg.stage.ts): the
         // same scene, as HTML elements in 3D space, for a phone or a computer screen. A game goes in
         // here once every kind of item it uses is drawn there.
-        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.DND };
+        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.DND };
         public static bool HasStage(string? gameType) => gameType != null && GamesWithStage.Contains(gameType);
 
         /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>
@@ -538,6 +538,14 @@ namespace MG.Server.GameFlows
         // Serializes all state mutations for THIS game (human actions, AI turns, undo) so a
         // background AI-timer tick can't interleave with a SignalR action and corrupt state.
         private readonly System.Threading.SemaphoreSlim _turnLock = new(1, 1);
+
+        /// <summary>Read the game while no move changes it: a view asked for over REST (never from inside a move).</summary>
+        public T ReadLocked<T>(Func<T> read)
+        {
+            _turnLock.Wait();
+            try { return read(); }
+            finally { _turnLock.Release(); }
+        }
 
         // Snapshots taken just before each real move, for undo/takeback: the last UndoDepth of
         // them. You can undo repeatedly, that many moves back, and a long game's history does not

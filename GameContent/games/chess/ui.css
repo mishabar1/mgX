@@ -1,0 +1,90 @@
+/* Chess - the platform's look (../common/ui.css) round the board, made for a phone held upright: the opponent above the
+   board, the player below it, what to do at the bottom. The server sends the screen (ChessGameFlow.cs); the root is "ui ch". */
+@import url(../common/ui.css);
+
+.ui.ch { --amber: #f0b44c; --light: #f0d9b5; --dark: #b58863; background: #16130f; }
+.ui.ch .ui-frame { background: radial-gradient(110% 60% at 50% 40%, #3a2e22, #221a13 62%, #120e0a); }
+.ui.ch .ui-sheet { background: #2b2219; }
+.ui.ch .ch-frame { max-width: 1400px; height: 100dvh; min-height: 0; padding: 6px 8px 8px; gap: 6px; }
+@media (min-width: 520px) { .ui.ch .ch-frame { height: calc(100dvh - 32px); min-height: 0; } }
+.ch-top { min-height: 36px; }
+.ch-top .ui-backbtn { top: 1px; }
+.ch-top .ui-tvbtn { inset-inline-end: 0; top: 1px; }
+
+/* a player's bar */
+.ch-bar { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 10px; border-radius: 10px; background: rgba(0, 0, 0, .3);
+  border: 1.5px solid transparent; }
+.ch-bar.turn { border-color: var(--amber); box-shadow: 0 0 12px rgba(240, 180, 76, .35); }
+.ch-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; border: 1.5px solid #000; }
+.ch-dot.w { background: #f4efe4; }
+.ch-dot.b { background: #1b1b1b; border-color: #888; }
+.ch-name { font-weight: 800; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-think { font-size: 12px; color: var(--mute); animation: ch-blink 1s ease-in-out infinite alternate; }
+@keyframes ch-blink { to { opacity: .35; } }
+.ch-taken { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; direction: ltr; }
+.ch-adv { font-size: 12px; font-weight: 800; color: var(--mute); }
+
+/* the board: a square as wide as the screen allows */
+.ch-boardbox { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
+.ch-board { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 0 0 3px #5a3f26, 0 8px 24px rgba(0, 0, 0, .6); direction: ltr; }
+.ch-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); }
+.ch-sq { position: relative; display: grid; place-items: center; }
+.ch-sq.light { background: var(--light); }
+.ch-sq.dark { background: var(--dark); }
+.ch-sq.last.light { background: #f6e98a; }
+.ch-sq.last.dark { background: #d8c15a; }
+.ch-sq.check { background: radial-gradient(circle, #ff3b30 10%, rgba(255, 59, 48, .5) 45%, transparent 75%), var(--dark); }
+.ch-rank, .ch-file { position: absolute; font-size: clamp(8px, 2.4cqmin, 12px); font-weight: 800; pointer-events: none; }
+.ch-rank { top: 2px; left: 3px; }
+.ch-file { bottom: 1px; right: 3px; }
+.ch-sq.light .ch-rank, .ch-sq.light .ch-file { color: var(--dark); }
+.ch-sq.dark .ch-rank, .ch-sq.dark .ch-file { color: var(--light); }
+
+/* the pieces: one set of glyphs, filled white or black with an outline */
+.ch-p { display: block; line-height: 1; font-size: calc(min(100cqw, 100cqh) / 8 * .82); font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif; user-select: none; }
+.ch-p.w { color: #fbf7ee; -webkit-text-stroke: 1.2px #1c1c1c; text-shadow: 0 2px 2px rgba(0, 0, 0, .35); }
+.ch-p.b { color: #1c1c1c; -webkit-text-stroke: .6px #000; text-shadow: 0 1px 1px rgba(255, 255, 255, .25); }
+.ch-p.sm { font-size: 17px; margin-inline-start: -4px; -webkit-text-stroke-width: .6px; }
+.ch-p.b.sm { -webkit-text-stroke: .8px #cfc6b6; }   /* a black piece taken, on the dark bar */
+.ui .ch-pick { width: 100%; height: 100%; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+
+/* a piece's moves, shown when it is tapped */
+.ch-moves-layer { position: absolute; inset: 0; pointer-events: none; }
+.ch-moves { display: none; }
+.ch-moves.open { display: block; }
+.ch-moves > * { position: absolute; left: var(--x); top: var(--y); width: 12.5%; height: 12.5%; translate: -50% -50%; pointer-events: auto; }
+.ch-from { background: rgba(20, 160, 80, .45); pointer-events: none !important; }
+.ui .ch-to { padding: 0; border: 0; background: radial-gradient(circle, rgba(20, 110, 50, .75) 17%, transparent 19%); cursor: pointer; }
+.ui .ch-to.take { background: radial-gradient(circle, transparent 60%, rgba(20, 110, 50, .75) 62%, rgba(20, 110, 50, .75) 74%, transparent 76%); }
+
+/* the bottom */
+.ch-act { display: flex; flex-direction: column; gap: 6px; }
+.ch-now { padding: 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 14px; text-align: center; }
+.ch-now.mine { background: #6b4a1a; font-weight: 700; }
+.ch-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.ch-btns:empty { display: none; }
+.ui.ch .ch-btns .ui-btn { flex: 1 1 0; min-width: 90px; width: auto; max-width: 240px; padding: 11px 8px !important; font-size: 12px; }
+.ch-sheet .ui-sheet { max-width: 420px; margin: 0 auto; }
+.ch-promos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ui .ch-promo { aspect-ratio: 1; padding: 0; border-radius: 12px; background: var(--light); display: grid; place-items: center; border: 2px solid #5a3f26; }
+.ui .ch-promo .ch-p { font-size: 52px; }
+.ch-force { position: absolute; inset: 0; z-index: 40; padding: 120px 18px 18px; background: rgba(10, 8, 5, .7); backdrop-filter: blur(3px); }
+.ch-force .ui-sheet { max-width: 420px; margin: 0 auto; }
+.ch-result { padding: 8px 16px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 19px; font-weight: 800; text-align: center; }
+.ch-result.win { background: rgba(240, 180, 76, .2); color: var(--amber); }
+
+/* a wide screen: the board on the left, as tall as the screen; the players and what to do on the right */
+@media (min-width: 900px) {
+  .ui.ch .ch-frame { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "top top" "board opp" "board ." "board me" "board act"; column-gap: 14px; }
+  .ui.ch .ch-top { grid-area: top; }
+  .ui.ch .ch-boardbox { grid-area: board; }
+  .ui.ch .ch-bar:not(.me) { grid-area: opp; }
+  .ui.ch .ch-bar.me { grid-area: me; }
+  .ui.ch .ch-act { grid-area: act; }
+}
+
+/* a TV: nothing to press */
+.tv .ui.ch .ch-frame { height: calc(100dvh / 1.35); }
+.tv .ch-btns { display: none !important; }

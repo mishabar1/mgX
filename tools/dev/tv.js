@@ -38,7 +38,7 @@ const log = m => console.log(m);
     await host.page.evaluate(n => [...document.querySelectorAll('.tv-row')].find(r => r.textContent.includes(n)).querySelector('.tv-show').click(), tvName);
     await sleep(2500);
   };
-  const table3d = (await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType: 'CHESS' }, me.token)).id;
+  const table3d = (await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType: 'DND' }, me.token)).id;   // a 3D game with a stage view
   await host.page.goto(BASE + '/game-setup/' + table3d, { waitUntil: 'networkidle2' });
   await sleep(800);
   await host.page.click('.add-tv');
@@ -47,7 +47,7 @@ const log = m => console.log(m);
   await shot(tv, 'tv-room3d');
   const seats = (await api('/api/Game/GetGameByID?GameId=' + table3d, 'GET', null, me.token)).players;
   await api('/api/Game/JoinGame', 'POST', { gameId: table3d, playerId: seats[0].id, user: me.user, type: 'HUMAN' }, me.token);
-  await api('/api/Game/JoinGame', 'POST', { gameId: table3d, playerId: seats[1].id, user: null, type: 'AI' }, me.token);
+  for (const s of seats.slice(1, 3)) await api('/api/Game/JoinGame', 'POST', { gameId: table3d, playerId: s.id, user: null, type: 'AI' }, me.token);
   await api('/api/Game/StartGame', 'POST', { gameId: table3d }, me.token);
   await sleep(4000);
   log(`the game started: the TV followed to ${tv.page.url().replace(BASE, '').replace(table3d, '<3d>')}; ${await touchable()}`);
@@ -62,7 +62,8 @@ const log = m => console.log(m);
   log(`2D room: the TV moved to ${tv.page.url().replace(BASE, '').replace(res, '<2d>')}; ${await touchable()}`);
   await shot(tv, 'tv-room2d');
   const rs = (await api('/api/Game/GetGameByID?GameId=' + res, 'GET', null, me.token)).players;
-  for (let i = 1; i <= (type2d === 'RESISTANCE' ? 4 : 3); i++) await api('/api/Game/JoinGame', 'POST', { gameId: res, playerId: rs[i].id, user: null, type: 'AI' }, me.token);
+  // bots in the free seats: five for The Resistance, else three (or as many seats as there are) - every 2D game's minimum
+  for (const s of rs.filter(p => p.type === 'EMPTY_SEAT').slice(0, type2d === 'RESISTANCE' ? 5 : 3)) await api('/api/Game/JoinGame', 'POST', { gameId: res, playerId: s.id, user: null, type: 'AI' }, me.token);
   await api('/api/Game/StartGame', 'POST', { gameId: res }, me.token);
   await sleep(12000);   // the bots lay some tiles
   const st = (await api('/api/Game/GetGameByID?GameId=' + res, 'GET', null, me.token)).gameStatus;

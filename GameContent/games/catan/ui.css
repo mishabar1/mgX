@@ -106,7 +106,7 @@
 .ct-card .ct-art { width: 100%; height: 30px; border-radius: 6px; }
 .ct-card-n { position: absolute; top: 4px; inset-inline-end: 5px; min-width: 20px; padding: 0 4px; border-radius: 999px; background: rgba(0, 0, 0, .8);
   font-weight: 900; font-size: 15px; text-align: center; }
-.ct-card-l { font-size: 10px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ct-card-l { font-size: 9.5px; letter-spacing: -.2px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .ct-card.none { opacity: .45; }
 .ui .ct-devbtn { justify-content: space-between; font-size: 20px; font-weight: 900; color: #e8ddff; background: rgba(75, 58, 107, .7); }
 .ui .ct-devbtn > span:first-child { line-height: 30px; }
@@ -115,10 +115,15 @@
 .ui .ct-build { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border-radius: 10px;
   background: rgba(0, 0, 0, .35); border: 1.5px solid rgba(255, 255, 255, .14); font-size: 12px; font-weight: 800; color: #fff; }
 .ui .ct-build.on { border-color: var(--go); background: rgba(34, 197, 94, .25); }
-.ui .ct-build:disabled { opacity: .38; }
-.ui .ct-build .ct-bundle { gap: 2px; }
-.ui .ct-build .ct-art.xs { width: 13px; height: 13px; }
-.ui .ct-build .ct-bit-n { font-size: 10px; }
+.ui .ct-build:disabled { opacity: 1; color: var(--mute); background: rgba(0, 0, 0, .25); }
+.ct-cost { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
+.ui .ct-build .ct-bit { position: relative; }
+.ui .ct-build .ct-art.xs { width: 30px; height: 30px; border-radius: 6px; }
+.ui .ct-build .ct-bit-n { position: absolute; bottom: -3px; inset-inline-end: -5px; min-width: 16px; padding: 0 3px; border-radius: 999px;
+  background: rgba(0, 0, 0, .85); font-size: 12px; line-height: 16px; text-align: center; }
+.ui .ct-build .ct-bit.ok .ct-bit-n { color: #4ade80; box-shadow: 0 0 0 1.5px #22c55e; }
+.ui .ct-build .ct-bit.miss .ct-art { opacity: .5; }
+.ui .ct-build .ct-bit.miss .ct-bit-n { color: #f87171; box-shadow: 0 0 0 1.5px #ef4444; }
 .ct-now { padding: 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 14px; text-align: center; }
 .ct-now.mine { background: #1d5a3a; font-weight: 700; }
 .ct-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -128,6 +133,7 @@
 
 /* sheets: the development cards, the trade; the forced ones */
 .ct-sheet .ui-sheet { max-width: 460px; margin: 0 auto; }
+.ct-sheet .ct-btns .ui-btn:not(.primary) { flex-basis: 100%; max-width: none; }
 .ct-devlist { display: flex; flex-direction: column; gap: 6px; }
 .ct-devrow { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 10px; background: rgba(0, 0, 0, .3); }
 .ct-devtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -139,7 +145,10 @@
 .ct-step { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 2px; border-radius: 10px; background: rgba(0, 0, 0, .3);
   border: 1.5px solid transparent; }
 .ct-step.on { border-color: var(--amber); }
+.ct-sc { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.ct-sc.none { opacity: .45; }
 .ct-step .ct-art { width: 100%; height: 28px; border-radius: 6px; }
+.ct-sc .ct-card-n { top: 3px; inset-inline-end: 3px; }
 .ct-step-n { font-weight: 900; font-size: 16px; }
 .ct-step-b { display: flex; gap: 3px; }
 .ui .ct-pm { width: 28px; height: 28px; padding: 0; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 18px; font-weight: 900; }

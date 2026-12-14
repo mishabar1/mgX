@@ -245,7 +245,12 @@ export class Game2dComponent implements OnInit, OnDestroy {
   click(n: UiNode, ev: Event) {
     if (n.toggle) {
       ev.stopPropagation();
-      if (!this.opened.delete(n.toggle)) this.opened.add(n.toggle);
+      if (!this.opened.delete(n.toggle)) {
+        // one of a group at a time: opening "g/x" closes the other open "g/..." (a chess piece's moves)
+        const g = n.toggle.indexOf('/');
+        if (g > 0) for (const id of [...this.opened]) if (id.startsWith(n.toggle.slice(0, g + 1))) this.opened.delete(id);
+        this.opened.add(n.toggle);
+      }
       // closing a node closes what was opened inside it (ids that continue its id after a dot)
       else for (const id of [...this.opened]) if (id.startsWith(n.toggle + '.')) this.opened.delete(id);
       return;

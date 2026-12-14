@@ -565,7 +565,7 @@ async function main() {
   section('two modes: a 2D game is one screen per viewer, in the viewer\'s language');
   const typeList = (await api('/api/Game/GameTypes')).json;
   ok('the catalog names each game\'s mode',
-     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '3D');
+     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
   ok('the catalog says how many play each game, read from the game itself',
@@ -579,26 +579,9 @@ async function main() {
   ok('a list row says how many must sit before the start, and a bot\'s name',
      rowR?.minPlayers === 5 && rowR.players.filter(p => p.type === 'AI').every(p => /^\w+ \w+$/.test(p.name || '')), JSON.stringify(rowR?.players?.slice(0, 2)));
   ok('a 3D game carries no screen', fetched.mode === '3D' && !fetched.screen, 'mode ' + fetched.mode);
-  const gStage = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
+  const gStage = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'DND' }, alice.token)).json;
   ok('a 3D game that the HTML stage view can draw says so, and stays a 3D game; a 2D game does not',
-     gStage.stage === true && gStage.mode === '3D' && gR.stage === false, `chess ${gStage.stage} ${gStage.mode}, resistance ${gR.stage}`);
-  // "what now": the server's line for each seat of a 3D game, and one for whoever watches
-  await seatAndStart(gStage.id, alice, 1);
-  const nowG = (await api('/api/Game/GetGameByID?GameId=' + gStage.id, 'GET', null, alice.token)).json;
-  const nowSeat = nowG.players.find(p => p.user?.id === alice.user.id);
-  const nowLine = nowG.attributes['now:' + nowSeat.id] || '';
-  ok('a 3D game tells each player what they can do now, and the watchers whose move it is',
-     nowLine === 'Your move, White. Tap a piece, then one of its marked squares.' && /^White to move: /.test(nowG.attributes['now'] || ''),
-     nowLine + ' | ' + nowG.attributes['now']);
-  // White's camera sits at -z looking towards +z, where +x is on the viewer's left: files a..h run from +x to -x
-  const flat = [], walkT = l => { for (const it of l || []) { flat.push(it); walkT(it.items); } };
-  walkT(nowG.table?.items);
-  const at = (piece, color) => flat.find(i => i.attributes?.piece === piece && i.attributes.color === color)?.position;
-  const wSeat = nowG.players.find(p => p.attributes?.type === 'white');
-  ok('chess is not mirrored: from White\'s chair the queen (d1) stands left of the king (e1), and the same files hold for Black',
-     wSeat?.camera?.position?.z < 0 && at('queen', 'white')?.x > at('king', 'white')?.x && at('queen', 'black')?.x === at('queen', 'white')?.x,
-     `camera z ${wSeat?.camera?.position?.z}, queen x ${at('queen', 'white')?.x}, king x ${at('king', 'white')?.x}`);
-  ok('chess hands out no top line besides "what now" (no material count)', !nowG.attributes['hud'], nowG.attributes['hud']);
+     gStage.stage === true && gStage.mode === '3D' && gR.stage === false, `dnd ${gStage.stage} ${gStage.mode}, resistance ${gR.stage}`);
   await api('/api/Game/DeleteGame', 'POST', { gameId: gStage.id }, alice.token);
 
   const gL = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'RESISTANCE' }, alice.token)).json;
@@ -683,6 +666,53 @@ async function main() {
       ok('GOMOKU: after a move in a corner the grid has grown, and it is still a rectangle', cells.length > 49 && cells.length === box, `${cells.length} cells, box ${box}`);
     }
     await api('/api/Game/DeleteGame', 'POST', { gameId: gB.id }, alice.token);
+  }
+
+  section('Chess: a 2D game for two; only the side to move gets its pieces to tap, and only their legal moves; the board from each one\'s side');
+  {
+    const gK = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHESS' }, alice.token)).json;
+    const sK = gK.players, white = sK.find(p => p.attributes.type === 'white'), black = sK.find(p => p.attributes.type === 'black');
+    ok('chess is a 2D game with a white and a black seat', gK.mode === '2D' && !!white && !!black);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: white.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: black.id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gK.id }, alice.token);
+    const seatK = { [alice.user.id]: white.id, [bob.user.id]: black.id };
+    const connK = who => who === alice ? A2 : B;
+    const viewK = async who => (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, who.token)).json;
+    const move = (who, from, to, promo) => connK(who).c.invoke('ExecuteAction', { gameId: gK.id, playerId: seatK[who.user.id], itemId: '', actionId: 'Move', args: promo ? { from, to, promo } : { from, to } });
+    const nodesK = v => flat2d(v.screen);
+    const clsK = (v, c) => nodesK(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connK(who).c.invoke('WatchGame', gK.id);
+    let va = await viewK(alice), vb = await viewK(bob);
+    const files = v => clsK(v, 'ch-file').map(n => n.text).join('');
+    ok('White sees a..h from the left, Black h..a; only White has pieces to tap: its 8 pawns and 2 knights, each with its moves',
+       files(va) === 'abcdefgh' && files(vb) === 'hgfedcba' && clsK(va, 'ch-pick').length === 10 && clsK(vb, 'ch-pick').length === 0
+       && clsK(va, 'ch-moves').length === 10 && nodesK(va).filter(n => n.action === 'Move').length === 20, `${files(va)} / ${files(vb)}`);
+    await move(bob, '4,6', '4,4'); await move(alice, '4,1', '4,4'); await sleep(250);
+    ok('Black cannot move on White\'s turn, nor a pawn three squares', (await viewK(alice)).attributes.board.startsWith('RNBQKBNRPPPPPPPP'));
+    await move(alice, '5,1', '5,2'); await sleep(200);
+    ok('1. f3: the board and the turn; the move written down', (await viewK(bob)).attributes.turn === 'black' && (await viewK(bob)).attributes.san === 'f3');
+    await move(bob, '4,6', '4,4'); await move(alice, '6,1', '6,3'); await sleep(200);
+    await move(bob, '3,7', '7,3'); await sleep(300);
+    va = await viewK(alice); vb = await viewK(bob);
+    ok('2. g4 Qh4#: checkmate, Black wins; both are told', va.attributes.over === '1' && va.attributes.end === 'mate' && va.attributes.winnerColor === 'black'
+       && va.attributes.san === 'Qh4#' && clsK(vb, 'ch-result').some(n => /Checkmate/.test(n.text)) && clsK(va, 'ch-sq').some(n => n.class.includes('check')), va.attributes.san);
+    // a new game: Undo, a draw offered and accepted
+    await api('/api/Game/SetupGame', 'POST', { gameId: gK.id, userId: alice.user.id }, alice.token);   // "New game", as the end screen's button
+    await api('/api/Game/StartGame', 'POST', { gameId: gK.id }, alice.token); await sleep(200);
+    await move(alice, '4,1', '4,3'); await sleep(200);
+    va = await viewK(alice);
+    ok('after my move, Undo is mine (not my opponent\'s)', nodesK(va).some(n => n.action === '@undo') && !nodesK(await viewK(bob)).some(n => n.action === '@undo'));
+    await api('/api/Game/UndoGame', 'POST', { gameId: gK.id }, alice.token); await sleep(200);
+    va = await viewK(alice);
+    ok('undone: the pawn back, White to move', va.attributes.turn === 'white' && va.attributes.board.startsWith('RNBQKBNRPPPPPPPP'));
+    await connK(bob).c.invoke('ExecuteAction', { gameId: gK.id, playerId: black.id, itemId: '', actionId: 'OfferDraw', args: {} }); await sleep(200);
+    va = await viewK(alice);
+    ok('a draw offered: the other side must answer', va.attributes.drawOffer === 'black' && nodesK(va).some(n => n.action === 'AnswerDraw'));
+    await connK(alice).c.invoke('ExecuteAction', { gameId: gK.id, playerId: white.id, itemId: '', actionId: 'AnswerDraw', args: { yes: '1' } }); await sleep(200);
+    va = await viewK(alice);
+    ok('accepted: a draw', va.attributes.over === '1' && va.attributes.end === 'agreed' && !va.attributes.winnerColor);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gK.id }, alice.token);
   }
 
   section('Splendor: a 2D game for 2-4; the piles hidden; the rows, the bank and the gems on my screen');
@@ -921,7 +951,8 @@ async function main() {
     await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
     const actF = (actionId, args = {}) => C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId, args });
     const viewF = async () => (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
-    let vF, hidden = true, undone = null, built = 0;
+    let vF, hidden = true, built = 0;
+    const undone = {};
     const kinds = new Set();
     for (let t = 0; t < 8000; t++) {
       vF = await viewF();
@@ -960,15 +991,19 @@ async function main() {
         const before = vF.attributes.evs;
         await actF(pick.action, pick.args || {});
         if (['BuildRoad', 'BuildSettlement', 'BuildCity'].includes(pick.action) && phase === 'main') built++;
-        if (!undone && phase === 'main' && pick.action === 'BuildRoad') {
+        // the first thing of mine that can be undone in the setup (my first settlement - every game has it) and in the
+        // main part (a building, a bank trade - when this game's dice give me one): undone, all as it was before
+        const slot = phase === 'setup' && pick.action === 'BuildSettlement' ? 'setup'
+          : phase === 'main' && ['BuildRoad', 'BuildSettlement', 'BuildCity', 'BankTrade'].includes(pick.action) ? 'main' : null;
+        if (slot && !undone[slot]) {
           await sleep(150);
+          const pieces = v => Object.keys(v.attributes).filter(k => /^[br]:/.test(k)).map(k => k + '=' + v.attributes[k]).sort().join(';');
           const after = await viewF();
-          const edge = pick.args.edge;
-          if (after.attributes['r:' + edge] === sF[0].id && flat2d(after.screen).some(n => n.action === '@undo')) {
+          if (flat2d(after.screen).some(n => n.action === '@undo')) {
             await api('/api/Game/UndoGame', 'POST', { gameId: gF.id }, carol.token); await sleep(200);
             const back = await viewF();
-            undone = back.attributes['r:' + edge] === undefined && back.attributes['res:' + sF[0].id] === vF.attributes['res:' + sF[0].id];
-          }
+            undone[slot] = `${pick.action}: ${pieces(back) === pieces(vF) && back.attributes['res:' + sF[0].id] === vF.attributes['res:' + sF[0].id] && pieces(after) + after.attributes['res:' + sF[0].id] !== pieces(vF) + vF.attributes['res:' + sF[0].id]}`;
+          } else undone[slot] = `${pick.action}: no Undo button`;
         }
       }
       await sleep(40);
@@ -978,7 +1013,8 @@ async function main() {
       return v + (vF.attributes.lroadOwner === id ? 2 : 0) + (vF.attributes.larmyOwner === id ? 2 : 0) + (+((vF.attributes['dev:' + id] || '0,0').split(',')[1]) + +((vF.attributes['devnew:' + id] || '0,0').split(',')[1])); };
     ok('the game ends when someone reaches 10 points in their turn; the others\' cards stayed hidden till then',
        !!vF.attributes.over && winners.length === 1 && pts(winners[0]) >= 10 && hidden, ids.map(pts).join(' | '));
-    ok('a road of mine was undone: the road gone and the cards back', undone === true, `built ${built}`);
+    ok('Undo: my setup settlement, and in the main part a building or a bank trade when I made one - the board and my cards as they were',
+       /: true$/.test(undone.setup || '') && (!undone.main || /: true$/.test(undone.main)), `setup ${undone.setup}; main ${undone.main || 'none this game'}; built ${built}`);
     ok('the end screen names the winner and shows the table', flat2d(vF.screen).some(n => (n.class || '').startsWith('ct-result') && /wins/i.test(n.text || ''))
        && flat2d(vF.screen).some(n => n.class === 'ct-tbl'), `moves seen: ${[...kinds].filter(Boolean).join(',')}`);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);

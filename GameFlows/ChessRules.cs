@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MG.Server.GameFlows
 {
@@ -27,6 +28,7 @@ namespace MG.Server.GameFlows
             public bool EnPassant;
             public bool DoublePush;
             public bool Promote;
+            public char PromoteTo = 'Q';   // what a promoted pawn becomes: 'Q', 'R', 'B' or 'N'
             public char Castle; // '\0' none, 'K' kingside, 'Q' queenside
         }
 
@@ -294,7 +296,7 @@ namespace MG.Server.GameFlows
                 b[m.ToC, fromR] = null; // captured pawn sits beside destination, on the from-row
 
             if (m.Promote && p != null)
-                p = new Piece(p.Value.Color, 'Q');
+                p = new Piece(p.Value.Color, m.PromoteTo);
 
             b[m.ToC, m.ToR] = p;
 
@@ -318,7 +320,20 @@ namespace MG.Server.GameFlows
             return s;
         }
 
-        static int Evaluate(Piece?[,] b, char color) => Material(b, color) - Material(b, Opp(color));
+        /// <summary>The material balance for a side: its pieces' worth less the other side's.</summary>
+        public static int Evaluate(Piece?[,] b, char color) => Material(b, color) - Material(b, Opp(color));
+
+        /// <summary>Neither side can ever mate: king against king, a lone bishop or knight, or bishops all on one colour of square.</summary>
+        public static bool DeadPosition(Piece?[,] b)
+        {
+            var rest = new List<(char t, int sq)>();
+            for (int c = 0; c < 8; c++)
+                for (int r = 0; r < 8; r++)
+                    if (b[c, r] != null && b[c, r]!.Value.Type != 'K') rest.Add((b[c, r]!.Value.Type, (c + r) % 2));
+            if (rest.Count == 0) return true;
+            if (rest.Count == 1 && rest[0].t is 'B' or 'N') return true;
+            return rest.All(x => x.t == 'B') && rest.Select(x => x.sq).Distinct().Count() == 1;
+        }
 
         // All legal moves for a colour, tagged with their from-square.
         public static List<(int c, int r, Move m)> AllMoves(Piece?[,] b, char color, (int c, int r)? ep, Castling cast)
