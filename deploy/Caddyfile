@@ -9,9 +9,9 @@
 }
 
 # TUTTER (its own repo, deploy/ there): a container on this Droplet that serves its site and API
-tutor.mishabar.com {
+tutter.mishabar.com {
 	encode zstd gzip
-	reverse_proxy tutor:8000 {
+	reverse_proxy tutter:8000 {
 		lb_try_duration 30s
 		lb_try_interval 250ms
 	}

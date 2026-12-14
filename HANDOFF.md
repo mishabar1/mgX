@@ -6,7 +6,7 @@ This file is the hand-over between work sessions (any account, any machine). Rea
 ## The project
 - Repo: `mishabar1/mgX` (PUBLIC), branch `main`. Usual local path: `C:\projects\my\mgX`.
 - Live: https://mg.mishabar.com — a DigitalOcean Droplet (46.101.194.38, Docker + Caddy); every push to `main` deploys.
-  The Droplet also hosts TUTTER (tutor.mishabar.com, its own container; a block in `deploy/Caddyfile`).
+  The Droplet also hosts TUTTER (tutter.mishabar.com, its own container; a block in `deploy/Caddyfile`).
 - Stack: ASP.NET Core (.NET 11) + SignalR + EF Core SQLite on the server; Angular 22 client in `Client/`.
 - Prod has no real users: test there freely, but only with your own test user `E2E_Claude` and its games.
 

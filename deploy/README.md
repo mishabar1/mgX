@@ -6,7 +6,7 @@ Runs mgX on a single DigitalOcean Droplet.
 |---|---|
 | `.github/workflows/docker-image.yml` | On every push to `main`, builds the `Dockerfile` and publishes `ghcr.io/mishabar1/mgx:latest` (GitHub Container Registry, public). |
 | `docker-compose.yml` | Two containers: `mgx` (the app) and `caddy`. |
-| `Caddyfile` | Caddy terminates HTTPS for `mg.mishabar.com` (it gets and renews the certificate by itself), compresses responses and proxies to `mgx:8080`, WebSockets included. While a deploy swaps the app container it keeps a request waiting (up to 30 s) instead of answering 502. It also answers `tutor.mishabar.com` (TUTTER, its own repo and container on this Droplet, on the `mgx_default` network) and proxies to `tutor:8000`. |
+| `Caddyfile` | Caddy terminates HTTPS for `mg.mishabar.com` (it gets and renews the certificate by itself), compresses responses and proxies to `mgx:8080`, WebSockets included. While a deploy swaps the app container it keeps a request waiting (up to 30 s) instead of answering 502. It also answers `tutter.mishabar.com` (TUTTER, its own repo and container on this Droplet, on the `mgx_default` network) and proxies to `tutter:8000`. |
 | `cloud-init.yml` | First boot of the Droplet: installs Docker, downloads the two files above into `/opt/mgx`, starts them, and adds the update job. |
 
 ## Data
