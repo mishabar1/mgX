@@ -22,7 +22,7 @@ import {GAMES_BASE} from './mg.three';
 //             to face the camera; a flat model (a marker) lies on the table instead
 //   DIE       the die's picture (dices/d.glb), facing the camera, with the number it shows ("result") over it
 //   SOUND     is played
-// Each seated player's own table and hand (PlayerData.table / hand: Splendor's gems and cards) are drawn where the
+// Each seated player's own table and hand (PlayerData.table / hand: their own pieces and cards) are drawn where the
 // 3D view puts them: at the seat's avatar, turned to face the middle of the table, then at the seat's
 // "tableAnchor" / "handAnchor" ("x,y,z") turned by "tableRot" / "handRot" (degrees; the seat's attribute, else the game's).
 // A holder on the viewer's own camera or hand (anchor "camera" / "hand": what a seat holds, a hand of

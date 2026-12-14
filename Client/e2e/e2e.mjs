@@ -685,27 +685,81 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gB.id }, alice.token);
   }
 
-  section('Splendor in the stage view: choosing a card, its buttons, "what now"');
+  section('Splendor: a 2D game for 2-4; the piles hidden; the rows, the bank and the gems on my screen');
   {
-    const gS2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SPLENDOR' }, alice.token)).json;
-    await seatAndStart(gS2.id, alice, 1);
-    const flatS = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
-    const v = (await api('/api/Game/GetGameByID?GameId=' + gS2.id, 'GET', null, alice.token)).json;
-    const mine = v.players.find(p => p.user?.id === alice.user.id);
-    ok('Splendor: the stage view draws it, and the player whose turn it is is told what to do',
-       v.stage === true && v.currentTurnId === mine.id && v.attributes['now:' + mine.id] === 'Your turn: tap gems to take them, or a card to buy or reserve.', v.attributes['now:' + mine.id]);
-    const card = flatS(v.table).find(i => i.attributes?.card === '1' && (i.clickActions || {})[mine.id]);
-    const S = connect('alice-splendor', alice.token);
-    await S.c.start(); await S.c.invoke('SetConnectionIDUser', null);
-    await S.c.invoke('ExecuteAction', { gameId: gS2.id, playerId: mine.id, itemId: card.id, actionId: card.clickActions[mine.id], dragTargetItemId: null, point: null });
-    await sleep(500);
-    await S.c.stop();
-    const v2 = (await api('/api/Game/GetGameByID?GameId=' + gS2.id, 'GET', null, alice.token)).json;
-    const labels = flatS(v2.table).filter(i => i.attributes?.button === '1').map(i => i.attributes.label);
-    ok('Splendor: a click on a card chooses it (it read the card\'s id from the wrong attribute), and its buttons are labelled for the stage',
-       v2.attributes['selcard:' + mine.id] === card.attributes.cardid && labels.includes('RESERVE') && /the card, or choose another\.$/.test(v2.attributes['now:' + mine.id] || ''),
-       `${v2.attributes['selcard:' + mine.id]} / ${card.attributes.cardid} | ${labels} | ${v2.attributes['now:' + mine.id]}`);
-    await api('/api/Game/DeleteGame', 'POST', { gameId: gS2.id }, alice.token);
+    const gS = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SPLENDOR' }, alice.token)).json;
+    ok('Splendor is a 2D game with four seats', gS.mode === '2D' && gS.players.length === 4, `mode ${gS.mode}, seats ${gS.players.length}`);
+    const sS = gS.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gS.id, playerId: sS[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gS.id, playerId: sS[1].id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gS.id }, alice.token);
+    const seatS = { [alice.user.id]: sS[0].id, [bob.user.id]: sS[1].id };
+    const connS = who => who === alice ? A2 : B;   // alice's connection since the reconnect section
+    const viewS = async who => (await api(`/api/Game/GetGameByID?GameId=${gS.id}`, 'GET', null, who.token)).json;
+    const actS = (who, actionId, args = {}) => connS(who).c.invoke('ExecuteAction', { gameId: gS.id, playerId: seatS[who.user.id], itemId: '', actionId, args });
+    const nodesS = v => flat2d(v.screen);
+    const clsS = (v, c) => nodesS(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connS(who).c.invoke('WatchGame', gS.id);
+    let va = await viewS(alice), vb = await viewS(bob);
+    ok('two players: 4 gems a colour and 5 gold; the order of the piles reaches nobody', va.attributes.bank === '4#4#4#4#4#5'
+       && ['deck1', 'deck2', 'deck3'].every(k => va.attributes[k] === undefined && vb.attributes[k] === undefined), va.attributes.bank);
+    ok('my screen: three rows of four cards that open big, three piles with their counts, the nobles',
+       clsS(va, 'sp-card').filter(n => n.toggle?.startsWith('row-')).length === 12 && clsS(va, 'sp-pile').length === 3
+       && clsS(va, 'sp-left').map(n => n.text).join() === '16,26,36' && clsS(va, 'sp-noble').length === 3,
+       clsS(va, 'sp-left').map(n => n.text).join());
+    ok('only the player whose turn it is can pick gems', nodesS(va).filter(n => n.action === 'PickGem').length === 5 && nodesS(vb).filter(n => n.action === 'PickGem').length === 0);
+
+    section('Splendor: three gems taken; a card reserved face down is its owner\'s alone');
+    for (const c of ['e', 's']) await actS(alice, 'PickGem', { color: c });
+    await sleep(250);
+    va = await viewS(alice);
+    ok('two picked: "Take" is shut until a third', nodesS(va).find(n => n.action === 'TakeGems')?.disabled === true && clsS(va, 'picked').length === 2);
+    await actS(alice, 'PickGem', { color: 'r' }); await actS(alice, 'TakeGems'); await sleep(300);
+    va = await viewS(alice);
+    ok('taken: my gems, the bank, the turn, and a line saying what I took', va.attributes['tok:' + sS[0].id] === '1#1#1#0#0#0' && va.attributes.bank === '3#3#3#4#4#5'
+       && va.currentTurnId === sS[1].id && clsS(va, 'sp-toast-line').some(n => n.class.includes('take')), va.attributes['tok:' + sS[0].id]);
+    await actS(bob, 'ReserveTop', { tier: '2' }); await sleep(300);
+    va = await viewS(alice); vb = await viewS(bob);
+    const bobResv = vb.attributes['resv:' + sS[1].id];
+    ok('bob has the card and a gold; to me it is the back of a level-2 card, and nothing names it', /^k2_\d+$/.test(bobResv) && vb.attributes['tok:' + sS[1].id].endsWith('#1')
+       && va.attributes['resv:' + sS[1].id] === 'x2' && va.attributes['blind:' + sS[1].id] === undefined && !JSON.stringify(va.screen).includes(vb.attributes['cardart:' + bobResv]),
+       `${bobResv} / ${va.attributes['resv:' + sS[1].id]}`);
+    ok('my sheet of bob shows that card face down; bob\'s own screen shows it', nodesS(va).some(n => n.url === 'splendor/cards/back_t2.webp' && (n.class || '').includes('small'))
+       && nodesS(vb).some(n => n.toggle === 'res-' + bobResv));
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gS.id }, alice.token);
+  }
+
+  section('Splendor: a whole game against two bots; the end has the winner and everyone\'s points');
+  {
+    const gF = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'SPLENDOR' }, carol.token)).json;
+    const sF = gF.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < 3; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
+    const actF = (actionId, args = {}) => C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId, args });
+    let vF;
+    const kinds = new Set();
+    for (let t = 0; t < 2500; t++) {
+      vF = (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
+      if (vF.attributes.over) break;
+      (vF.attributes.evs || '').split(';').forEach(e => kinds.add(e.split('|')[1]));
+      if (vF.currentTurnId === sF[0].id) {
+        const all = flat2d(vF.screen).filter(n => n.type === 'button' && n.action && !n.disabled);
+        const pick = all.find(n => n.action === 'ChooseNoble') || all.find(n => n.action === 'ReturnGem') || all.find(n => n.action === 'Buy')
+          || all.find(n => n.action === 'TakeGems') || all.find(n => n.action === 'PickGem' && !(n.class || '').includes('picked'))
+          || all.find(n => n.action === 'ReserveTop') || all.find(n => n.action === 'PassTurn') || all.find(n => n.action === 'ClearPick');
+        if (pick) await actF(pick.action, pick.args || {});
+      }
+      await sleep(100);
+    }
+    const ids = sF.slice(0, 3).map(p => p.id), pts = id => +vF.attributes['pts:' + id], nc = id => +vF.attributes['nc:' + id];
+    const best = Math.max(...ids.map(pts)), winners = (vF.attributes.winnerIds || '').split(',');
+    ok('the game ends after the round in which someone reaches 15; the winner has the most points (fewest cards on a tie)',
+       !!vF.attributes.over && best >= 15 && winners.every(id => pts(id) === best) && winners.every(id => ids.filter(x => pts(x) === best).every(x => nc(id) <= nc(x))),
+       ids.map(id => `${pts(id)} pts / ${nc(id)} cards`).join(' | '));
+    ok('the end screen names the winner and shows the table', flat2d(vF.screen).some(n => (n.class || '').startsWith('sp-result') && /wins|tie/i.test(n.text || ''))
+       && flat2d(vF.screen).some(n => n.class === 'sp-tbl'), `moves seen: ${[...kinds].filter(Boolean).join(',')}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
   section('Carcassonne: a 2D game for up to six; the bag is hidden; my screen has the map and where my tile may go');

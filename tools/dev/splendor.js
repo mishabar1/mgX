@@ -1,6 +1,8 @@
-// Splendor in the stage view: take three gems by pressing them and the TAKE button; then buy or reserve a card.
-const { BASE, start, user, has, shot, stop, sleep } = require('./ui-lib');
-const screens = (process.argv[2] || 'desk,phone').split(',');
+// Splendor (2D) on a phone or a desktop: me and bots, played by tapping the screen - a card I can pay for (its sheet,
+// Buy), else gems (three, Take), now and then a reserve (a card's sheet, or a pile), giving back over ten, choosing a
+// noble - until the end or N of my turns. node splendor.js [players] [phone|desk] [turns] [lang 0 en|1 ru|2 he]
+const { BASE, start, user, shot, stop, sleep } = require('./ui-lib');
+const players = +(process.argv[2] || 3), tag = process.argv[3] || 'phone', turns = +(process.argv[4] || 10), lang = +(process.argv[5] || 0);
 const log = m => console.log(m);
 async function api(p, method = 'GET', body = null, token = null) {
   const h = { 'Content-Type': 'application/json' };
@@ -9,60 +11,78 @@ async function api(p, method = 'GET', body = null, token = null) {
   const t = await r.text();
   try { return t ? JSON.parse(t) : null; } catch { return t; }
 }
-const flat = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
 (async () => {
   await start();
-  for (const tag of screens) {
-    const name = (process.env.STAGE_USER || 'Spl_' + tag);
-    const me = await api('/api/User/Login', 'POST', { name });
-    const g = await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType: 'SPLENDOR' }, me.token);
-    const seats = (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token)).players;
-    await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[0].id, user: me.user, type: 'HUMAN' }, me.token);
-    await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[1].id, user: null, type: 'AI' }, me.token);
-    await api('/api/Game/StartGame', 'POST', { gameId: g.id }, me.token);
-    const [w, h, mob] = tag === 'phone' ? [390, 844, true] : [1280, 800, false];
-    const u = await user(name, w, h, mob, 0);
-    await u.page.evaluate(() => localStorage.setItem('mgx.confirmMoves', '0'));
-    await u.page.goto(BASE + '/game-play/' + g.id, { waitUntil: 'networkidle2' });
-    await sleep(2500);
-    const view = async () => api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token);
-    const press = async id => {
-      const at = await u.page.evaluate(i => { const b = document.querySelector(`.st-item[data-id="${i}"] > .st-body`); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, id);
-      if (!at) throw new Error('not drawn: ' + id);
-      if (mob) await u.page.touchscreen.tap(at.x, at.y); else await u.page.mouse.click(at.x, at.y);
-      await sleep(900);
-    };
-    // the items are made anew at every change: find each gem again by its colour
-    const colours = flat((await view()).table).filter(i => i.attributes?.gem === '1' && Object.keys(i.clickActions || {}).length).slice(0, 3).map(i => i.attributes.color);
-    for (const c of colours) await press(flat((await view()).table).find(i => i.attributes?.gem === '1' && i.attributes.color === c).id);
-    const pend = (await view()).attributes['pending:' + seats[0].id];
-    const btns = await u.page.evaluate(() => [...document.querySelectorAll('.st-button')].map(b => b.textContent.trim()));
-    log(`${tag}: pressed 3 gems: pending "${pend}"; buttons at the bottom ${JSON.stringify(btns)}; now "${await u.page.evaluate(() => document.querySelector('.mg-now')?.textContent.trim())}"`);
-    await shot(u, 'spl-' + tag + '-1-picked');
-    const take = await u.page.evaluate(() => { const b = [...document.querySelectorAll('.st-button')].find(x => /^TAKE/.test(x.textContent.trim())); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    if (take) { if (mob) await u.page.touchscreen.tap(take.x, take.y); else await u.page.mouse.click(take.x, take.y); }
-    await sleep(1500);
-    const v2 = await view();
-    log(`${tag}: after TAKE: my gems ${v2.attributes['tok:' + seats[0].id]}; whose turn: ${v2.currentTurnId === seats[0].id ? 'mine' : 'the bot'}`);
-    for (let i = 0; i < 30 && (await view()).currentTurnId !== seats[0].id; i++) await sleep(500);
-    await sleep(800);
-    // choose a card: BUY or RESERVE appear
-    const card = flat((await view()).table).find(i => i.attributes?.card === '1' && Object.keys(i.clickActions || {}).length);
-    const hit = await u.page.evaluate(i => { const b = document.querySelector(`.st-item[data-id="${i}"] > .st-body`); const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], hit: e?.className, hitId: e?.closest('.st-item')?.dataset.id === i, click: b.parentElement.classList.contains('st-click') }; }, card.id);
-    log(`: the card `+ JSON.stringify(hit) + ` turn ` + ((await view()).currentTurnId === seats[0].id));
-    await press(card.id);
-    log(`: selcard ` + (await view()).attributes['selcard:' + seats[0].id]);
-    const btns2 = await u.page.evaluate(() => [...document.querySelectorAll('.st-button')].map(b => b.textContent.trim()));
-    log(`${tag}: chose a card: buttons ${JSON.stringify(btns2)}; now "${await u.page.evaluate(() => document.querySelector('.mg-now')?.textContent.trim())}"`);
-    await shot(u, 'spl-' + tag + '-2-card');
-    const res = await u.page.evaluate(() => { const b = [...document.querySelectorAll('.st-button')].find(x => /^RESERVE/.test(x.textContent.trim())); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    if (res) { if (mob) await u.page.touchscreen.tap(res.x, res.y); else await u.page.mouse.click(res.x, res.y); }
-    await sleep(1500);
-    const v3 = await view();
-    log(`${tag}: after RESERVE: reserved "${v3.attributes['resv:' + seats[0].id]}", my gold ${v3.attributes['tok:' + seats[0].id]}`);
-    await shot(u, 'spl-' + tag + '-3-reserved');
-    await api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, me.token);
+  const name = process.env.STAGE_USER || 'Sp_' + tag;
+  const me = await api('/api/User/Login', 'POST', { name });
+  const g = await api('/api/Game/CreateGame', 'POST', { userId: me.user.id, gameType: 'SPLENDOR' }, me.token);
+  const seats = (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token)).players;
+  log('seats ' + seats.length);
+  await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[0].id, user: me.user, type: 'HUMAN' }, me.token);
+  for (let i = 1; i < players; i++) await api('/api/Game/JoinGame', 'POST', { gameId: g.id, playerId: seats[i].id, user: null, type: 'AI' }, me.token);
+  const [w, h, mob] = tag === 'phone' ? [390, 844, true] : [1280, 800, false];
+  const u = await user(name, w, h, mob, lang);
+  await u.page.goto(BASE + '/game-2d/' + g.id, { waitUntil: 'networkidle2' });
+  await sleep(1500);
+  const tapAt = async at => { if (mob) await u.page.touchscreen.tap(at.x, at.y); else await u.page.mouse.click(at.x, at.y); };
+  const centre = (sel, pickFn = 'random') => u.page.evaluate((s, how) => {
+    const vis = e => e.offsetParent !== null && !e.disabled;
+    const all = [...document.querySelectorAll(s)].filter(vis);
+    const e = how === 'first' ? all[0] : all[Math.floor(Math.random() * all.length)];
+    if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, sel, pickFn);
+  const tap = async (sel, how) => { const at = await centre(sel, how); if (!at) return false; await tapAt(at); await sleep(600); return true; };
+  const state = async () => (await api('/api/Game/GetGameByID?GameId=' + g.id, 'GET', null, me.token));
+  const openSheet = () => '.ui-pop.open .ui-sheet';
+
+  await shot(u, 'sp-' + tag + '-room');
+  log('start tapped ' + await tap('button.ui-btn.primary', 'first'));
+  await sleep(2500);
+  let v = await state();
+  log(`status ${v.gameStatus}, piles hidden from me: ${v.attributes.deck1 === undefined && v.attributes.deck3 === undefined}`);
+  await shot(u, 'sp-' + tag + '-start');
+
+  const seen = new Set();
+  let mine = 0, lastEv = '';
+  for (let i = 0; i < 900 && mine < turns; i++) {
+    v = await state();
+    if (v.attributes.over) break;
+    if (v.attributes.ev && v.attributes.ev !== lastEv) {
+      lastEv = v.attributes.ev;
+      const kinds = (v.attributes.evs || '').split(';').map(e => e.split('|')[1]).filter(Boolean);
+      if (kinds.some(k => !seen.has(k))) { kinds.forEach(k => seen.add(k)); await sleep(250); await shot(u, 'sp-' + tag + '-ev-' + kinds.join('-')); }
+    }
+    if (v.currentTurnId !== seats[0].id) { await sleep(400); continue; }
+    const phase = v.attributes.phase;
+    if (phase === 'discard') { if (!seen.has('give')) { seen.add('give'); await shot(u, 'sp-' + tag + '-give'); } await tap('.sp-force button.sp-gem'); continue; }
+    if (phase === 'noble') { seen.add('choose'); await shot(u, 'sp-' + tag + '-noble'); await tap('.sp-force .sp-noblebtn', 'first'); continue; }
+    mine++;
+    if (await centre('.sp-board .sp-card.can, .sp-resv .sp-card.can')) {
+      await tap('.sp-board .sp-card.can, .sp-resv .sp-card.can');
+      if (!seen.has('sheet')) { seen.add('sheet'); await shot(u, 'sp-' + tag + '-buy-sheet'); }
+      await tap(openSheet() + ' .ui-btn.primary', 'first');
+    } else if (Math.random() < 0.15 && (await state()).attributes['resv:' + seats[0].id].split(',').filter(Boolean).length < 3) {
+      if (Math.random() < 0.5 && await tap('button.sp-pile')) { seen.add('pile'); await tap(openSheet() + ' .ui-btn.primary', 'first'); }
+      else { await tap('.sp-board button.sp-card'); await tap(openSheet() + ' .ui-btn:not(.primary)', 'first'); }
+    } else {
+      // three different colours: tap gems until Take is open (or nothing more can be picked)
+      for (let k = 0; k < 6; k++) {
+        const ready = await u.page.evaluate(() => { const b = [...document.querySelectorAll('.sp-btns .ui-btn.primary')][0]; return b ? !b.disabled : false; });
+        if (ready) break;
+        await tap('.sp-bank button.sp-gem:not(.picked)');
+      }
+      if (!seen.has('picked')) { seen.add('picked'); await shot(u, 'sp-' + tag + '-picked'); }
+      await tap('.sp-btns .ui-btn.primary', 'first');
+    }
+    await sleep(300);
   }
+  v = await state();
+  log(`my turns ${mine}; seen: ${[...seen]}; over ${!!v.attributes.over}; points ${seats.slice(0, players).map(s => v.attributes['pts:' + s.id]).join(',')}`);
+  await shot(u, 'sp-' + tag + '-end');
+  if (!process.env.KEEP) await api('/api/Game/DeleteGame', 'POST', { gameId: g.id }, me.token);
+  else log('kept game ' + g.id);
   await stop();
   process.exit(0);
 })().catch(e => { console.log('ERR ' + (e.stack || e)); process.exit(1); });

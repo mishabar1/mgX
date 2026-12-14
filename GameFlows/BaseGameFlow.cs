@@ -49,7 +49,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK, GameTypeEnum.CARCASSONNE };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK, GameTypeEnum.CARCASSONNE, GameTypeEnum.SPLENDOR };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -57,7 +57,7 @@ namespace MG.Server.GameFlows
         // The 3D games that the HTML stage view can draw as well (Client/src/app/bl/mg.stage.ts): the
         // same scene, as HTML elements in 3D space, for a phone or a computer screen. A game goes in
         // here once every kind of item it uses is drawn there.
-        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
+        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
         public static bool HasStage(string? gameType) => gameType != null && GamesWithStage.Contains(gameType);
 
         /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>
@@ -1007,7 +1007,7 @@ namespace MG.Server.GameFlows
         // Why: [GameAction] is Inherited = true, so a `[GameAction] SelectPiece` / `MoveHere`
         // declared here was dispatchable in ALL 14 games — and MoveHere writes piece.Position
         // straight from the client-supplied point with no rules attached. Any client could
-        // select any item in Chess/Splendor/Catan and teleport it anywhere. Moving the wrappers
+        // select any item in Chess or Catan and teleport it anywhere. Moving the wrappers
         // to an opt-in subclass takes that away from the 12 games that never wanted it.
         // ---------------------------------------------------------------------
 

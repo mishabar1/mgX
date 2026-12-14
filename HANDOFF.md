@@ -47,7 +47,7 @@ This file is the hand-over between work sessions (any account, any machine). Rea
 ## State (2026-12-14)
 - Durak (prod 0.0.136): a phone-first 2D game (2–10 players, two 36-card decks above 6, переводной / подкидной,
   toasts and flying cards); "Add a TV" during a game; flat pictures lifted apart in the stage view.
-- Carcassonne (this commit): a phone-first 2D game, 2–6 players (base tiles, a sixth seat in grey). The map is a
+- Carcassonne (prod 0.0.138): a phone-first 2D game, 2–6 players (base tiles, a sixth seat in grey). The map is a
   `ui-pan` (the generic moving map of the 2D client: fit, drag, pinch, wheel, `@fit`, `ui-focus`); a tap on a green
   square tries the tile there (ghost), a tap on it turns it through the ways that fit, "Lay the tile"; the follower
   spots on the tile just laid (the map zooms onto it); "+N city" over what scored and a line naming who; the last tile
@@ -56,12 +56,21 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   after building the server: 33 passed). The bot tries every square, turn and follower on the real attributes and
   restores them. e2e 315 passed; persistence 9 passed; UI checked on a phone (English, Hebrew; 2, 3 and 6 players
   to the end), a desktop (a whole game, drag + wheel + refit) and a TV.
+- Splendor (this commit): a phone-first 2D game, 2–4 players, the base rules in full: three different gems (fewer only
+  when the bank has fewer colours), two of one from four, reserving from a row or face down from a pile (with a gold),
+  buying (gold for any colour), over ten gems the player gives back what they choose, of two nobles the player chooses,
+  passing only when nothing can be done, the last round at 15, the tie to fewer cards. The others' chips open a sheet; a
+  card opens big with what it costs this player; the bank picks; a line says what the last move did; the card that came
+  into a row is marked. Wide screens: the rows left, the rest in a column right. Hidden: the piles' order (from everyone)
+  and a face-down reserve (from the others: "x<tier>"). A watcher/TV gets pictures, not buttons. The bot aims at a card.
+  `tools/dev/spl-rules` checks the rules in set-up positions (25 passed). UI checked: phone (English, Hebrew; 2, 3, 4
+  players), desktop (a whole game), TV.
 - Waiting on Misha: Tic-Tac-Toe X's were invisible on his Android phone in the stage view; the likely fix (`--lift`)
   is shipped but he has not confirmed it on his phone.
 - On prod there is an old Durak game of "миша" from the 3D version; it will not play under 2D. His — leave it.
 
-## Next: Splendor, then Small World (his order)
-For each: read the current code, post a phone plan with the few real choices, wait for approval ("מאשר"), then build,
+## Next: Small World (his order: Carcassonne, Splendor, Small World)
+Read the current code, post a phone plan with the few real choices, wait for approval ("מאשר"), then build,
 test (e2e, UI on phone + desktop + TV), push, verify prod, report the version. Each game is thought out on its own.
 
 ## Tools — `tools/dev/` (run `npm install` there once)
@@ -73,9 +82,11 @@ test (e2e, UI on phone + desktop + TV), push, verify prod, report the version. E
   `CHROME` = Chrome path; on prod set `MGX_BASE=https://mg.mishabar.com` and `STAGE_USER=E2E_Claude`, bots only):
   `dk.js [players] [throw|transfer] [phone|desk] [moves]` (Durak), `look.js <TYPE> [players] [desk,phone]`
   (any 3D stage game: what is drawn, off-screen, console), `carc.js [players] [phone|desk] [turns] [lang]` (Carcassonne
-  2D, played by tapping), `ttt.js`, `catan.js`, `splendor.js`, `sw.js` (Small World), `dnd.js`, `tv.js` (a TV follows a
-  3D table, then a 2D one: TV_2D, default CARCASSONNE). Shared helpers in `ui-lib.js`.
+  2D, played by tapping), `ttt.js`, `catan.js`, `splendor.js [players] [phone|desk] [turns] [lang]` (Splendor 2D, played by
+  tapping), `sw.js` (Small World), `dnd.js`, `tv.js` (a TV follows a
+  3D table, then a 2D one: TV_2D, default CARCASSONNE, e.g. SPLENDOR). Shared helpers in `ui-lib.js`.
 - `carc-fields/`: Carcassonne's feature model checked on the built server (`dotnet run` in that folder).
+- `spl-rules/`: Splendor's rules checked in set-up positions on the built server (`dotnet run` in that folder).
 - Prod: `node prodlist.mjs` lists the games, `node prodlist.mjs clean` deletes E2E_Claude's; `node peek.mjs <gameId>`
   reads one game (GET only); `powershell -File waitver.ps1 0.0.NNN` waits until prod's bundle carries that version.
 - Asset pictures for 3D models: `node tools/model-pictures/make.mjs`.

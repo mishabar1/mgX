@@ -36,8 +36,8 @@ generic renderer would be rewritten — no game would change.
   never hard-coded in the client: attributes `handAnchor`/`tableAnchor` ("x,y,z") and `handRot`/`tableRot`
   ("xDeg,yDeg,zDeg"). `BaseGameFlow.RunStartFlow` supplies standard defaults; a game overrides them
   (game-level in `GameData.Attributes`, or per-seat in `PlayerData.Attributes` — per-seat wins). An absent
-  attribute is identity on the client (it decides nothing). E.g. Splendor computes per-seat anchors so each
-  player's tokens/cards rest ON the felt, in front of them, facing centre.
+  attribute is identity on the client (it decides nothing). A game may set them so each
+  player's own pieces rest ON the felt, in front of them, facing centre.
 - **Labels / any derived UI text** → server sets an attribute (e.g. `now`, `result`, `score`); the client displays it. `score` is a
   game's running score at the top of the table (Reversi: "⚫ 23 : 18 ⚪").
 - **"What now"** → one line for each player: what they can do this moment. 3D games: `BaseGameFlow.Now(seat)`
@@ -87,7 +87,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Catan, Small World, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Catan, Small World, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -201,6 +201,13 @@ card and what that card showed it, and hears nothing of the day's talk.
    follower spots (`ui-focus`: the map zooms onto it). What a turn scored (`ev` / `evs`) rises over the map. The
    header of `CarcassonneGameFlow.cs` lists its state and how the features (cities, roads, fields) are derived;
    `tools/dev/carc-fields` checks that model tile by tile.
+   Splendor is 2D and phone-first too (`splendor/ui.css`; on a wide screen the rows on the left, the rest in a column
+   on the right): the others as chips (a tap opens all they have), the nobles, three rows of cards with their piles
+   (a tap opens a card big: what it costs this player, Buy, Reserve; a tap on a pile reserves its top card face down),
+   the bank (a tap picks a gem; "Take"), the viewer's own gems, cards and reserved cards. Over ten gems the player gives
+   back gems of their choice, and of two nobles chooses one: both are sheets the player must answer (`phase`). The
+   piles' order is hidden from everyone; a card reserved face down is hidden from the others (`RedactFor`: to them it is
+   "x<tier>"). A watcher (a TV) gets pictures, not buttons. `tools/dev/spl-rules` checks the rules in set-up positions.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
