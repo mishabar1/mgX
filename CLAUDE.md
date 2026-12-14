@@ -1,5 +1,7 @@
 # MultiGameX (MGx) — architecture rules
 
+**Start with HANDOFF.md**: where the work stands, Misha's working rules, and the dev tools in 	ools/dev/.
+
 ## THE CORE RULE: the client is DUMB. All logic lives on the server. ONE source of truth.
 
 The Angular client is a pure renderer. It contains **no game logic of any kind** — not the

@@ -1,0 +1,9 @@
+{
+  "name": "mgx-dev-tools",
+  "private": true,
+  "description": "UI drivers and prod helpers for developing mgX (see HANDOFF.md at the repo root)",
+  "type": "commonjs",
+  "dependencies": {
+    "puppeteer-core": "^26.1.0"
+  }
+}
