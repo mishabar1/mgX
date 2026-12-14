@@ -50,7 +50,7 @@ export class GameStageComponent implements OnInit, AfterViewInit, OnDestroy {
   view: 'seat' | 'above' = 'seat';
   settings = false;     // the settings sheet is open
   pending = false;      // a move waits for its confirmation
-  buttons: {id: string, label: string}[] = [];   // this seat's buttons in the scene (Carcassonne's "Rotate tile"), also shown at the bottom
+  buttons: {id: string, label: string}[] = [];   // this seat's buttons in the scene (clickable items with a "label"), also shown at the bottom
   confirmMoves = GameStageComponent.confirmSetting();
   private lastStatus = '';
 

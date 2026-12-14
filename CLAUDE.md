@@ -79,7 +79,7 @@ The server decides everything in both.
   model is shown as a cardboard cut-out of its picture, which turns to face the camera; a flat model (a
   marker) lies on the table. A holder on the viewer's camera or hand (anchor "camera"/"hand", a hand of
   cards) is drawn for its owner only, as a row across the bottom of the screen (the scene then keeps above it);
-  a tap on a card plays it. A clickable item with a `label` attribute (Carcassonne's "Rotate tile") is also shown as a
+  a tap on a card plays it. A clickable item with a `label` attribute is also shown as a
   button at the bottom of the screen.
   A game goes into `GamesWithStage` once the stage draws every kind of item it uses
   and its models have pictures (see Asset formats).
@@ -87,7 +87,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Carcassonne, Catan, Small World, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Splendor, Catan, Small World, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -194,6 +194,13 @@ card and what that card showed it, and hears nothing of the day's talk.
    that happened (`ev`: take, бито, transfer) is a toast over the table and the cards flying off it. The header of
    `DurakGameFlow.cs` lists its rules and state: 2–10 players, one deck of 36 up to six and two above,
    throw-in or transfer (`opt:mode`, the waiting room).
+   Carcassonne is a 2D game for a phone held upright too (`carcassonne/ui.css`): the players' chips across the top,
+   the map in the middle - a `ui-pan` (below) the size of the laid tiles, which fits itself and moves under the
+   viewer's fingers - and the tile to lay with "what now" at the bottom. A tap on a green square tries the tile
+   there (`pick`), a tap on it turns it through the ways that fit there, "Lay the tile" lays it; then the tile's
+   follower spots (`ui-focus`: the map zooms onto it). What a turn scored (`ev` / `evs`) rises over the map. The
+   header of `CarcassonneGameFlow.cs` lists its state and how the features (cities, roads, fields) are derived;
+   `tools/dev/carc-fields` checks that model tile by tile.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
@@ -217,10 +224,15 @@ thumbnail a model into a picture (`model` node / model-icon buttons), enumerate 
 animation clips (`animpick` node), render text/images/buttons/inputs. The server decides *what* and
 *when*; the client only knows *how to draw*.
 
+- **A map that moves (2D)** - a node with the class `ui-pan` is a window onto its first child, a map the server
+  sized: the viewer drags, pinches and wheel-zooms it (view state only, the server is not told). Until moved it
+  is fitted to the window after every update; the action `@fit` fits it again; an element with the class
+  `ui-focus` that appears in it is zoomed onto. `view/game-2d/game-2d.component.ts`.
+
 - **Server-driven camera (mid-game)** → the server owns the camera. The client applies the seat's
   `Camera` (or `Observer`) position at load, and re-applies it (smooth glide) whenever the
   SERVER-SENT value *changes* between updates; while it's unchanged the user's manual orbit is never
-  touched. A game with a growing scene (e.g. Carcassonne) recomputes each seat's camera in its
+  touched. A game with a growing scene recomputes each seat's camera in its
   `Render()`/`RefreshScreens()` so the view pulls back as the board grows. Games with growing boards
   should also RE-CENTRE the scene on the origin each render (draw everything relative to the board's
   bounding-box centre) — the camera orbits (0,0,0), so the map stays framed no matter where it grows.

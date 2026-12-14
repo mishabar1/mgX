@@ -7,6 +7,10 @@
 }
 .g2d-wait { visibility: hidden; }   /* until the game's stylesheet has arrived */
 
+/* A map that moves (game-2d.component.ts): the window clips, the map inside is placed by a transform. */
+.g2d .ui-pan { position: relative; overflow: hidden; touch-action: none; user-select: none; }
+.g2d .ui-pan > :first-child { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
 /* The platform's voice controls, over the game, in the corner where reading starts. */
 .g2d-voice {
   position: fixed;

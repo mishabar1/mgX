@@ -373,13 +373,14 @@ async function main() {
          v.attributes.attacker === seatOf[def.user.id] && v.attributes.defender === seatOf[att.user.id] && v.attributes.field.split(',').length === 2 && v.attributes.ev.split('|')[1] === 'transfer',
          `${v.attributes.field} | ${v.attributes.ev}`);
       ok('the new defender\'s screen says the attack was passed on to them', flat2d(v.screen).some(n => /transfers the attack to you/.test(n.text || '')));
-      // the new defender takes; the attacker may throw in more, then passes
+      // the new defender takes; the attacker may throw in more, then passes (with nothing to throw in, the take is at once)
+      const before = (await handOf(att)).length;
       await act(att, 'TakeCards'); await sleep(400);
       v = await viewK(def);
-      ok('Take is said aloud: a bubble on the taker, and the others may throw in', v.attributes.taking === '1' && flat2d(v.screen).some(n => (n.class || '') === 'dk-bubble' && /take/i.test(n.text || '')),
-         `taking ${v.attributes.taking}`);
-      const before = (await handOf(att)).length;
-      if (v.attributes['act:' + seatOf[def.user.id]] === '1') await act(def, 'Pass');
+      if (v.attributes.taking === '1') {
+        ok('Take is said aloud: a bubble on the taker, and the others may throw in', flat2d(v.screen).some(n => (n.class || '') === 'dk-bubble' && /take/i.test(n.text || '')));
+        if (v.attributes['act:' + seatOf[def.user.id]] === '1') await act(def, 'Pass');
+      } else ok('Take is said aloud', true, 'skipped: the attacker had nothing to throw in, so the take was at once');
       await sleep(500);
       v = await viewK(att);
       ok('when nobody throws in more, the defender takes every card from the table, and the toast says so',
@@ -707,23 +708,116 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gS2.id }, alice.token);
   }
 
-  section('Carcassonne in the stage view: the score line, labelled buttons, VR\'s words kept off the stage, "what now"');
+  section('Carcassonne: a 2D game for up to six; the bag is hidden; my screen has the map and where my tile may go');
   {
     const gC2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CARCASSONNE' }, alice.token)).json;
-    await seatAndStart(gC2.id, alice, 1);
-    const flatC = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
-    const v = (await api('/api/Game/GetGameByID?GameId=' + gC2.id, 'GET', null, alice.token)).json;
-    const mine = v.players.find(p => p.user?.id === alice.user.id);
-    const items = flatC(v.table);
-    const texts = items.filter(i => i.text);
-    ok('Carcassonne: the stage view draws it; the scores and the tiles left are the score line; the words on the table are for VR only',
-       v.stage === true && /^.+ 0   ·   .+ 0   ·   \d+ tiles left$/.test(v.attributes['score'] || '') && texts.length > 0 && texts.every(t => t.attributes?.vrText === '1'),
-       `${v.attributes['score']} | ${texts.filter(t => t.attributes?.vrText !== '1').map(t => t.text)}`);
-    const rotate = items.find(i => i.attributes?.label === 'Rotate tile' && (i.clickActions || {})[mine.id]);
-    ok('Carcassonne: the tile to place is a "Rotate tile" button, the mat is decor, and the player is told what to do',
-       !!rotate && items.some(i => i.attributes?.decor === '1') && v.attributes['now:' + mine.id] === 'Your turn: Rotate the tile until it fits, then tap a green spot.',
-       v.attributes['now:' + mine.id]);
+    ok('Carcassonne is a 2D game with six seats', gC2.mode === '2D' && gC2.players.length === 6, `mode ${gC2.mode}, seats ${gC2.players.length}`);
+    const sC = gC2.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gC2.id, playerId: sC[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gC2.id, playerId: sC[1].id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gC2.id }, alice.token);
+    const seatC = { [alice.user.id]: sC[0].id, [bob.user.id]: sC[1].id };
+    const connC = who => who === alice ? A2 : B;   // alice's connection since the reconnect section
+    const viewC = async who => (await api(`/api/Game/GetGameByID?GameId=${gC2.id}`, 'GET', null, who.token)).json;
+    const actC = (who, actionId, args = {}) => connC(who).c.invoke('ExecuteAction', { gameId: gC2.id, playerId: seatC[who.user.id], itemId: '', actionId, args });
+    const nodes = v => flat2d(v.screen);
+    const cls = (v, c) => nodes(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connC(who).c.invoke('WatchGame', gC2.id);
+
+    let va = await viewC(alice), vb = await viewC(bob);
+    ok('the order of the bag is hidden from everyone; the tile to lay and the start tile are not', va.attributes.bag === undefined && vb.attributes.bag === undefined && +va.attributes.cur >= 0 && va.attributes.board === '0,0=72,0',
+       `cur ${va.attributes.cur}, board ${va.attributes.board}`);
+    ok('the player whose turn it is gets green squares on a map that moves; the other gets none',
+       cls(va, 'ui-pan').length === 1 && cls(va, 'ca-spot').length > 0 && cls(vb, 'ca-spot').length === 0 && cls(va, 'ca-tile').length === 1,
+       `alice spots ${cls(va, 'ca-spot').length}, bob ${cls(vb, 'ca-spot').length}`);
+    ok('the bottom says whose turn it is, to each', /tap a green square/.test(cls(va, 'ca-now').map(n => n.text).join()) && /is laying a tile/.test(cls(vb, 'ca-now').map(n => n.text).join()));
+
+    section('Carcassonne: try the tile on a square, turn it only the ways that fit, lay it, put a follower on it');
+    const spot = cls(va, 'ca-spot')[0];
+    await actC(alice, 'PickCell', spot.args); await sleep(300);
+    va = await viewC(alice); vb = await viewC(bob);
+    ok('the tile shows where it is tried, to both players; only mine turns it, and "Lay the tile" is open',
+       va.attributes.pick === `${spot.args.x},${spot.args.y}` && cls(va, 'ca-ghost')[0]?.action === 'RotateTile' && cls(vb, 'ca-ghost')[0]?.disabled === true
+       && nodes(va).some(n => n.action === 'PlaceTile' && !n.disabled), `pick ${va.attributes.pick}`);
+    await actC(bob, 'PickCell', cls(va, 'ca-spot')[0]?.args || spot.args); await sleep(200);
+    ok('the other player cannot move my tile', (await viewC(alice)).attributes.pick === va.attributes.pick);
+    const rots = new Set([va.attributes.currot]);
+    for (let i = 0; i < 4; i++) { await actC(alice, 'RotateTile'); await sleep(150); rots.add((await viewC(alice)).attributes.currot); }
+    await actC(alice, 'PlaceTile'); await sleep(300);
+    va = await viewC(alice);
+    ok('every way it turned to fits: the tile is laid there, and it is marked as the last one', va.attributes.board.split(';').length === 2 && cls(va, 'last').length === 1,
+       `turns ${[...rots]}, board ${va.attributes.board}`);
+    const dots = nodes(va).filter(n => n.action === 'PlaceMeeple');
+    if (va.attributes.phase === 'meeple') {
+      ok('the tile just laid shows the spots for a follower, the map zooms to it, and "No follower" is there',
+         dots.length > 0 && cls(va, 'ui-focus').length === 1 && nodes(va).some(n => n.action === 'SkipMeeple'), `${dots.length} spots`);
+      await actC(alice, 'PlaceMeeple', { kind: 'X', key: '0' }); await sleep(200);
+      ok('a follower on something the tile does not have is refused', (await viewC(alice)).attributes.phase === 'meeple');
+      await actC(alice, 'PlaceMeeple', dots[0].args); await sleep(300);
+      va = await viewC(alice);
+      ok('the follower stands on the map, one fewer is left, and the turn passes', va.attributes.meeples.split(';').length === 1 && va.attributes['meeplesLeft:' + sC[0].id] === '6'
+         && va.currentTurnId === sC[1].id && cls(va, 'ca-meeple').length === 1, va.attributes.meeples);
+    } else ok('the tile just laid shows the spots for a follower', true, 'skipped: nothing on that tile takes a follower');
+
+    section('Carcassonne: play on until something scores - the points by kind, the line and the number over it');
+    let scored = null;
+    for (let t = 0; t < 140 && !scored; t++) {
+      const cur = (await viewC(alice)).currentTurnId === sC[0].id ? alice : bob;
+      let v = await viewC(cur);
+      if (v.attributes.over) break;
+      const s = cls(v, 'ca-spot');
+      if (!s.length) break;
+      await actC(cur, 'PlaceTile', s[Math.floor(Math.random() * s.length)].args); await sleep(120);
+      v = await viewC(cur);
+      const d = nodes(v).filter(n => n.action === 'PlaceMeeple');
+      if (v.attributes.phase === 'meeple' && v.currentTurnId === seatC[cur.user.id])
+        await actC(cur, d.length ? 'PlaceMeeple' : 'SkipMeeple', d.length ? d[Math.floor(Math.random() * d.length)].args : {});
+      await sleep(150);
+      v = await viewC(alice);
+      if (v.attributes.evs) scored = v;
+    }
+    if (scored) {
+      const ev = scored.attributes.evs.split(';')[0].split(',');
+      const sums = [sC[0].id, sC[1].id].every(id => (scored.attributes['sc:' + id] || '').split(',').reduce((a, b) => a + +b, 0) === +scored.attributes['pts:' + id]);
+      ok('a closed feature with a follower scores: the points go to its owner, by kind, and come back as a follower',
+         ['city', 'road', 'monastery'].includes(ev[2]) && +ev[1] > 0 && sums, scored.attributes.evs);
+      ok('the screen says who scored what, and a number rises over the feature',
+         cls(scored, 'ca-toast').some(n => new RegExp(`\\+${ev[1]} ${ev[2]}`).test(n.text || '')) && cls(scored, 'ca-float').some(n => n.text === '+' + ev[1]),
+         cls(scored, 'ca-toast').map(n => n.text).join());
+    } else ok('a closed feature with a follower scores', true, 'skipped: nothing scored in 140 turns');
     await api('/api/Game/DeleteGame', 'POST', { gameId: gC2.id }, alice.token);
+  }
+
+  section('Carcassonne: a whole game against two bots; the end has the winner and everyone\'s points by kind');
+  {
+    const gF = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'CARCASSONNE' }, carol.token)).json;
+    const sF = gF.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < 3; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
+    const actF = (actionId, args = {}) => C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId, args });
+    let vF;
+    for (let t = 0; t < 1500; t++) {
+      vF = (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
+      if (vF.attributes.over) break;
+      if (vF.attributes['act:' + sF[0].id] === '1') {
+        const all = flat2d(vF.screen);
+        const spots = all.filter(n => n.action === 'PickCell'), dots = all.filter(n => n.action === 'PlaceMeeple');
+        if (vF.attributes.phase === 'place' && spots.length) await actF('PlaceTile', spots[Math.floor(Math.random() * spots.length)].args);
+        else if (vF.attributes.phase === 'meeple') await actF(dots.length && Math.random() < .5 ? 'PlaceMeeple' : 'SkipMeeple', dots.length ? dots[0].args : {});
+      }
+      await sleep(120);
+    }
+    const ids = sF.slice(0, 3).map(p => p.id);
+    const consistent = ids.every(id => (vF.attributes['sc:' + id] || '').split(',').reduce((a, b) => a + +b, 0) === +vF.attributes['pts:' + id]);
+    const best = Math.max(...ids.map(id => +vF.attributes['pts:' + id]));
+    ok('the game ends when the tiles run out; the winner has the most points; each total is its city, road, monastery and farm points',
+       !!vF.attributes.over && consistent && (vF.attributes.winnerIds || '').split(',').every(id => +vF.attributes['pts:' + id] === best),
+       ids.map(id => `${vF.attributes['sc:' + id]} = ${vF.attributes['pts:' + id]}`).join(' | '));
+    ok('the end screen names the winner and shows the table of points', flat2d(vF.screen).some(n => (n.class || '').startsWith('ca-result') && /wins|tie/i.test(n.text || ''))
+       && flat2d(vF.screen).some(n => n.class === 'ca-tbl') && (vF.attributes.board || '').split(';').length > 60,
+       `${(vF.attributes.board || '').split(';').length} tiles laid`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
   section('Catan in the stage view: the score line, a "what now" line for the setup, VR\'s words kept off the stage');

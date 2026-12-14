@@ -41,6 +41,10 @@
          asset folder would otherwise be built into the server (and can even add a second entry
          point). Assets are shipped as Content by the two lines below. -->
     <Compile Remove="GameContent\**" />
+    <!-- tools/ holds dev tools with projects of their own (tools/dev/carc-fields): never part of the server. -->
+    <Compile Remove="tools\**" />
+    <Content Remove="tools\**" />
+    <None Remove="tools\**" />
     <Content Remove="GameContent\**" />
     <Content Include="GameContent\**" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
   </ItemGroup>

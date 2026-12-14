@@ -49,7 +49,7 @@ namespace MG.Server.GameFlows
         // it also opens in VR; English only) or 2D (plain HTML drawn from GameData.Screen; three
         // languages). The server still decides everything in both.
         // ---------------------------------------------------------------------
-        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK };
+        private static readonly HashSet<string> Games2D = new() { GameTypeEnum.RESISTANCE, GameTypeEnum.AVALON, GameTypeEnum.ONE_NIGHT_WEREWOLF, GameTypeEnum.DURAK, GameTypeEnum.CARCASSONNE };
         public static string ModeOf(string? gameType)
             => gameType != null && Games2D.Contains(gameType) ? GameModeEnum.D2 : GameModeEnum.D3;
         public bool Is2D => ModeOf(GameData.GameType) == GameModeEnum.D2;
@@ -57,7 +57,7 @@ namespace MG.Server.GameFlows
         // The 3D games that the HTML stage view can draw as well (Client/src/app/bl/mg.stage.ts): the
         // same scene, as HTML elements in 3D space, for a phone or a computer screen. A game goes in
         // here once every kind of item it uses is drawn there.
-        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CARCASSONNE, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
+        private static readonly HashSet<string> GamesWithStage = new() { GameTypeEnum.REVERSI, GameTypeEnum.CHESS, GameTypeEnum.TIK_TAK_TOE, GameTypeEnum.GOMOKU, GameTypeEnum.CHECKERS, GameTypeEnum.SPLENDOR, GameTypeEnum.CATAN, GameTypeEnum.SMALL_WORLD, GameTypeEnum.DND };
         public static bool HasStage(string? gameType) => gameType != null && GamesWithStage.Contains(gameType);
 
         /// <summary>2D: the game's stylesheet, relative to the games asset base.</summary>
@@ -713,7 +713,7 @@ namespace MG.Server.GameFlows
                 // entirely, so mutations already applied were NEITHER broadcast NOR saved and the
                 // clients silently diverged from server memory. Contain it: log, then let
                 // AfterAction run so everyone re-syncs to whatever the real state now is.
-                // (Bad args are easy to reach — Carcassonne:191 int.Parse's a raw arg, and
+                // (Bad args are easy to reach — an int.Parse of a raw arg, and
                 // BaseData.GetNumberAttribute Convert.ToDouble's whatever string it finds.)
                 try
                 {

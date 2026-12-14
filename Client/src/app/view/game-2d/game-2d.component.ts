@@ -1,4 +1,4 @@
-import {ChangeDetectionStrategy, Component, NgZone, OnDestroy, OnInit, ViewEncapsulation} from '@angular/core';
+import {ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewEncapsulation} from '@angular/core';
 import {ActivatedRoute, Router} from '@angular/router';
 import {SignalrService} from '../../services/SignalrService';
 import {UnsubscriberService} from '../../services/unsubscriber.service';
@@ -21,7 +21,17 @@ import type {UiNode} from '../../bl/mg.panel3d';
 //
 // One node -> one element with the classes "t-<type>", "s-<keyword>" for each Style keyword, and
 // the node's own Class. Entities/UiNode.cs lists what a node may carry.
+//
+// A MAP THAT MOVES: an element with the class "ui-pan" is a window onto its first child (a map the
+// server sized), which the viewer may drag, pinch and wheel-zoom. It is view state only: the server
+// is not told. Until the viewer moves it, the map is fitted to the window (again after each update);
+// "@fit" fits it again; an element with the class "ui-focus" that appears in it is zoomed onto, and
+// when it goes the map fits again (unless the viewer moved it meanwhile). A drag swallows its click.
 // =====================================================================================
+
+/** Where one moving map stands: its scale and offset, and who decides them now. */
+interface Pan { mode: 'fit' | 'focus' | 'user'; s: number; x: number; y: number; focus: string; }
+const PAN_MAX_FIT = 1.25, PAN_MIN = 0.15, PAN_MAX = 3;
 @Component({
     selector: 'app-game-2d',
     templateUrl: './game-2d.component.html',
@@ -49,8 +59,11 @@ export class Game2dComponent implements OnInit, OnDestroy {
               private voice: VoiceService,
               public i18n: I18nService,
               private alerts: TurnAlertService,
-              private dal: DALService) {
+              private dal: DALService,
+              private host: ElementRef<HTMLElement>) {
   }
+
+  private onResize = () => this.layout();
 
   ngOnInit() {
     this.gameId = this.route.snapshot.paramMap.get('id') || '';
@@ -67,6 +80,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
     });
     // Updates sent while the socket was down are gone: fetch the state again.
     this.unsubscriber.takeUntilDestroy(this.signalR.reconnected$).subscribe(() => this.fetch());
+    window.addEventListener('resize', this.onResize);
 
     this.fetch();
   }
@@ -77,6 +91,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
     this.signalR.unwatchGame(this.gameId);
     this.voice.leave();
     this.cssLink?.remove();
+    window.removeEventListener('resize', this.onResize);
   }
 
   private fetch() {
@@ -106,9 +121,96 @@ export class Game2dComponent implements OnInit, OnDestroy {
       this.cssLink = document.createElement('link');
       this.cssLink.rel = 'stylesheet';
       this.cssLink.href = GAMES_BASE + game.css;
-      this.cssLink.onload = this.cssLink.onerror = () => this.zone.run(() => this.cssReady = true);
+      this.cssLink.onload = this.cssLink.onerror = () => this.zone.run(() => { this.cssReady = true; setTimeout(() => this.layout()); });
       document.head.appendChild(this.cssLink);
     }
+    setTimeout(() => this.layout());   // after Angular has drawn the update
+  }
+
+  // ---- maps that move (see the header) ----
+  private pans = new Map<string, Pan>();
+  private bound = new WeakSet<HTMLElement>();
+
+  private layout() {
+    this.host.nativeElement.querySelectorAll<HTMLElement>('.ui-pan').forEach(win => {
+      const key = win.className;
+      let p = this.pans.get(key);
+      if (!p) this.pans.set(key, p = {mode: 'fit', s: 1, x: 0, y: 0, focus: ''});
+      if (!this.bound.has(win)) { this.bound.add(win); this.bind(win, p); }
+      this.place(win, p);
+    });
+  }
+
+  /** Fit the map, or zoom onto its focus, as its mode says; then draw it where it stands. */
+  private place(win: HTMLElement, p: Pan, animate = true) {
+    const map = win.firstElementChild as HTMLElement | null;
+    if (!map) return;
+    const W = win.clientWidth, H = win.clientHeight, w = map.offsetWidth, h = map.offsetHeight;
+    if (!W || !H || !w || !h) return;
+    const fit = Math.min(W / w, H / h, PAN_MAX_FIT);
+    const focus = map.querySelector<HTMLElement>('.ui-focus');
+    const key = focus ? focus.getAttribute('style') || 'focus' : '';
+    if (focus && key !== p.focus) { p.focus = key; p.mode = 'focus'; }
+    if (!focus && p.focus) { p.focus = ''; if (p.mode === 'focus') p.mode = 'fit'; }
+    if (p.mode === 'fit') {
+      p.s = fit; p.x = (W - w * fit) / 2; p.y = (H - h * fit) / 2;
+    } else if (p.mode === 'focus' && focus) {
+      const fw = focus.offsetWidth, fh = focus.offsetHeight;
+      p.s = Math.max(fit, Math.min(PAN_MAX, W * 0.6 / fw, H * 0.6 / fh));
+      p.x = W / 2 - (focus.offsetLeft + fw / 2) * p.s;
+      p.y = H / 2 - (focus.offsetTop + fh / 2) * p.s;
+    }
+    map.style.transition = animate ? 'transform .35s ease' : 'none';
+    map.style.transform = `translate(${p.x}px, ${p.y}px) scale(${p.s})`;
+  }
+
+  private zoomAt(p: Pan, k: number, mx: number, my: number) {
+    const s = Math.min(PAN_MAX, Math.max(PAN_MIN, p.s * k));
+    p.x = mx - (mx - p.x) * s / p.s;
+    p.y = my - (my - p.y) * s / p.s;
+    p.s = s;
+    p.mode = 'user';
+  }
+
+  /** Drag with one finger or the mouse, pinch with two, zoom with the wheel; a drag swallows the click that ends it. */
+  private bind(win: HTMLElement, p: Pan) {
+    const down = new Map<number, {x: number, y: number}>();
+    let from = {x: 0, y: 0}, moved = false;
+    win.addEventListener('pointerdown', e => {
+      down.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (down.size === 1) { from = {x: e.clientX, y: e.clientY}; moved = false; }
+    });
+    win.addEventListener('pointermove', e => {
+      const prev = down.get(e.pointerId);
+      if (!prev) return;
+      if (down.size === 1) {
+        if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 6) return;
+        moved = true;
+        p.mode = 'user';
+        p.x += e.clientX - prev.x;
+        p.y += e.clientY - prev.y;
+      } else {
+        const other = [...down.entries()].find(([id]) => id !== e.pointerId)![1];
+        const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+        const r = win.getBoundingClientRect();
+        if (d0 > 0) this.zoomAt(p, d1 / d0, (e.clientX + other.x) / 2 - r.left, (e.clientY + other.y) / 2 - r.top);
+        moved = true;
+      }
+      down.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      this.place(win, p, false);
+    });
+    const up = (e: PointerEvent) => down.delete(e.pointerId);
+    win.addEventListener('pointerup', up);
+    win.addEventListener('pointercancel', up);
+    win.addEventListener('pointerleave', up);
+    win.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+    new ResizeObserver(() => this.place(win, p, false)).observe(win);   // the window grows or shrinks (the parts round it change)
+    win.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = win.getBoundingClientRect();
+      this.zoomAt(p, e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+      this.place(win, p, false);
+    }, {passive: false});
   }
 
   /** The seat this user holds in the game, if any. */
@@ -161,6 +263,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
       case '@back':  this.router.navigate([RouteNames.GamesList]); break;
       case '@invite': this.inviting = true; break;
       case '@tv': this.tvs = true; break;
+      case '@fit': this.pans.forEach(p => { if (p.mode === 'user') p.mode = 'fit'; }); this.layout(); break;
       case '@join':  this.dal.joinGame(this.gameId, args['seat'], user, 'HUMAN').subscribe(); break;
       case '@ai':    this.dal.joinGame(this.gameId, args['seat'], null, 'AI').subscribe(); break;
       case '@leave': this.dal.joinGame(this.gameId, args['seat'], null, 'EMPTY_SEAT').subscribe(); break;

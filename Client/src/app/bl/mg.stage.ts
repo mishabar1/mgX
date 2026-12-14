@@ -29,7 +29,7 @@ import {GAMES_BASE} from './mg.three';
 // cards) is not in the world: its items are drawn flat in a row across the bottom of the screen, in the
 // order the server gave them, and only for the holder's owner. Other anchors are not drawn here yet.
 // While there is such a row, the scene is drawn in the part of the screen above it.
-// An item with a "label" attribute that this seat can click (Carcassonne's "Rotate tile") is a button: it is
+// An item with a "label" attribute that this seat can click is a button: it is
 // drawn in the scene, and also given to the page (onButtons) to show as a real button.
 // The world's axes are three.js's (x right, y up, z towards the viewer); CSS's y points down, so a
 // height is negated, and so are the turns about x and z.
