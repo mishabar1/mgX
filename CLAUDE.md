@@ -60,7 +60,7 @@ The server decides everything in both.
   own `Class`. The look is the game's own stylesheet (`BaseGameFlow.Css`, a file under
   `GameContent/games/<game>/`); a game without one gets the plain look. `Vars` become CSS custom
   properties; a node with `Toggle` opens and closes the node with that `Id` (view state only; closing
-  `x` also closes `x.<anything>`; ids `<group>/<x>` open one of the group at a time - a chess piece's moves; a move - a
+  `x` also closes `x.<anything>`; ids `<group>/<x>` open one of the group at a time - a chess or checkers piece's moves; a move - a
   game action - closes every open one, unless its button has the class `ui-stay`, a + to tap again).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
@@ -89,7 +89,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Reversi, Tic-Tac-Toe, Gomoku, Checkers, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Reversi, Tic-Tac-Toe, Gomoku, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -223,8 +223,8 @@ card and what that card showed it, and hears nothing of the day's talk.
    counted -, cards, development cards, Knights, Longest Road, Largest Army), the board - a `ui-pan` of the tile art,
    with the numbers, harbours, robber, roads and buildings - and green spots where the player may tap: the setup's
    corners and sides (the board zooms onto the settlement for its road), the robber's hexes, and in a turn the spots of
-   the building chosen on the bar below (Road, Settlement, City; Development card buys - each with its cost, a count
-   green where the player has enough and red where short). At the bottom the player's cards,
+   the building chosen on the bar below (Road, Settlement, City; Development card buys - each with its cost written out,
+   "1 Lumber" a line, green where the player has enough and red where short). At the bottom the player's cards,
    "what now", Roll / Trade / End turn, Undo while the turn has steps (a roll, a card drawn, a trade with a player are
    not undone). Sheets: the development cards, the trade (each resource named, with how many the player has; what is
    given and wanted: the bank at its rates, or an offer
@@ -237,6 +237,12 @@ card and what that card showed it, and hears nothing of the day's talk.
    becomes. The board is an attribute (64 characters) and the rules are `ChessRules`; the header of `ChessGameFlow.cs`
    lists the state and the ends (mate, resignation, stalemate, repetition, fifty moves, a dead position, an agreed draw);
    `tools/dev/chess-rules` checks them in set-up positions.
+   Checkers is 2D (`checkers/ui.css`) on the same pattern: the bars (pieces left, kings), the board from the player's
+   own side (a dark square in each one's left corner), "what now", Undo / Offer a draw / Resign. A tap on one's own
+   piece opens its steps (`pick/<c,r>`; a ring on a piece it would take; when a capture is a must only those pieces
+   can be tapped, ringed). A move is played a step at a time: a jump that can go on keeps the turn (`jump`), and the
+   jumping piece's next jumps are open without a tap. The rules are `CheckersRules` (American); the header of
+   `CheckersGameFlow.cs` lists the state and the ends; `tools/dev/checkers-rules` checks them in set-up positions.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one

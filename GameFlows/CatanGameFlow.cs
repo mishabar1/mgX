@@ -1300,8 +1300,8 @@ namespace MG.Server.GameFlows
                 return hand;
             }
 
-            // each kind with its cost: the resource pictures as in my hand with how many it takes, green when I have
-            // enough of it, red when I am short
+            // each kind with its cost: a line a resource, how many it takes and its name, green when I have enough of it,
+            // red when I am short
             private UiNode BuildBar()
             {
                 string seat = me!, mode = g.Attr("mode:" + seat);
@@ -1311,7 +1311,7 @@ namespace MG.Server.GameFlows
                     var b = Btn("ct-build" + (mode == kind ? " on" : ""), label, action ?? nameof(SetMode), action == null ? new() { { "kind", kind } } : null, !may);
                     var c = B("ct-cost");
                     for (int r = 0; r < 5; r++)
-                        if (cost[r] > 0) c.Add(B("ct-bit " + (res[r] >= cost[r] ? "ok" : "miss"), null, Art(r, "ct-art xs"), UiNode.T("ct-bit-n", cost[r].ToString())));
+                        if (cost[r] > 0) c.Add(UiNode.T("ct-need " + (res[r] >= cost[r] ? "ok" : "miss"), $"{cost[r]} {ResName(r)}"));
                     return b.Add(c);
                 }
                 return B("ct-buildbar", null,

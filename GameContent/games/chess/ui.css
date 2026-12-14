@@ -64,7 +64,7 @@
 .ch-now.mine { background: #6b4a1a; font-weight: 700; }
 .ch-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .ch-btns:empty { display: none; }
-.ui.ch .ch-btns .ui-btn { flex: 1 1 0; min-width: 90px; width: auto; max-width: 240px; padding: 11px 8px !important; font-size: 12px; }
+.ui.ch .ch-btns .ui-btn { flex: 1 1 0; min-width: 90px; width: auto; max-width: 240px; padding: 11px 5px !important; font-size: 12px; letter-spacing: .03em; }
 .ch-sheet .ui-sheet { max-width: 420px; margin: 0 auto; }
 .ch-promos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .ui .ch-promo { aspect-ratio: 1; padding: 0; border-radius: 12px; background: var(--light); display: grid; place-items: center; border: 2px solid #5a3f26; }

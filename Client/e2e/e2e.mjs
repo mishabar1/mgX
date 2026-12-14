@@ -565,7 +565,7 @@ async function main() {
   section('two modes: a 2D game is one screen per viewer, in the viewer\'s language');
   const typeList = (await api('/api/Game/GameTypes')).json;
   ok('the catalog names each game\'s mode',
-     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
+     typeList.find(t => t.type === 'RESISTANCE')?.mode === '2D' && typeList.find(t => t.type === 'CHESS')?.mode === '2D' && typeList.find(t => t.type === 'CHECKERS')?.mode === '2D' && typeList.find(t => t.type === 'DND')?.mode === '3D');
   ok('the games list names it too',
      (await api('/api/Game/GetGamesList', 'GET', null, alice.token)).json.find(r => r.id === gR.id)?.mode === '2D');
   ok('the catalog says how many play each game, read from the game itself',
@@ -635,8 +635,8 @@ async function main() {
     for (const [id, u] of [[t1, alice], [t3, alice], [other, alice], [bobs, bob]]) await api('/api/Game/DeleteGame', 'POST', { gameId: id }, u.token);
   }
 
-  section('Tic-Tac-Toe, Gomoku and Checkers open in the stage view, with a "what now" line');
-  for (const [type, help] of [['TIK_TAK_TOE', 'Tap an empty square.'], ['GOMOKU', 'Tap an empty point to place your mark.'], ['CHECKERS', 'Tap a piece, then one of its marked squares.']]) {
+  section('Tic-Tac-Toe and Gomoku open in the stage view, with a "what now" line');
+  for (const [type, help] of [['TIK_TAK_TOE', 'Tap an empty square.'], ['GOMOKU', 'Tap an empty point to place your mark.']]) {
     const gB = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: type }, alice.token)).json;
     await seatAndStart(gB.id, alice, 1);
     const v = (await api('/api/Game/GetGameByID?GameId=' + gB.id, 'GET', null, alice.token)).json;
@@ -713,6 +713,84 @@ async function main() {
     va = await viewK(alice);
     ok('accepted: a draw', va.attributes.over === '1' && va.attributes.end === 'agreed' && !va.attributes.winnerColor);
     await api('/api/Game/DeleteGame', 'POST', { gameId: gK.id }, alice.token);
+  }
+
+  section('Checkers: a 2D game for two; a capture is a must; a jump that goes on keeps the turn; Undo, a draw; a whole game against the bot');
+  {
+    const gK = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHECKERS' }, alice.token)).json;
+    const sK = gK.players, black = sK.find(p => p.attributes.type === 'black'), red = sK.find(p => p.attributes.type === 'red');
+    ok('checkers is a 2D game with a black and a red seat', gK.mode === '2D' && !!black && !!red);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: black.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gK.id, playerId: red.id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gK.id }, alice.token);
+    const seatK = { [alice.user.id]: black.id, [bob.user.id]: red.id };
+    const connK = who => who === alice ? A2 : B;
+    const viewK = async who => (await api(`/api/Game/GetGameByID?GameId=${gK.id}`, 'GET', null, who.token)).json;
+    const move = async (who, from, to) => { await connK(who).c.invoke('ExecuteAction', { gameId: gK.id, playerId: seatK[who.user.id], itemId: '', actionId: 'Move', args: { from, to } }); await sleep(120); };
+    const nodesK = v => flat2d(v.screen);
+    const clsK = (v, c) => nodesK(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connK(who).c.invoke('WatchGame', gK.id);
+    let va = await viewK(alice), vb = await viewK(bob);
+    const firstMan = v => clsK(v, 'ck-man').find(n => !n.class.includes('sm'))?.class || '';
+    ok('each sees the other\'s men at the top; only Black has pieces to tap: its 4 front men, 7 squares to go to',
+       / r( |$)/.test(firstMan(va)) && / b( |$)/.test(firstMan(vb)) && clsK(va, 'ck-pick').length === 4 && clsK(vb, 'ck-pick').length === 0
+       && nodesK(va).filter(n => n.action === 'Move').length === 7, `${firstMan(va)} / ${firstMan(vb)}`);
+    await move(bob, '0,5', '1,4'); await move(alice, '1,2', '1,3'); await move(alice, '1,2', '3,4');
+    ok('Red cannot move on Black\'s turn, nor Black straight ahead or two squares', (await viewK(alice)).attributes.board === va.attributes.board);
+    // an opening that leaves Red a double jump: 1,2-0,3 0,5-1,4 2,1-1,2 6,5-7,4 1,0-2,1 7,6-6,5 3,2-2,3
+    await move(alice, '1,2', '0,3'); await move(bob, '0,5', '1,4'); await move(alice, '2,1', '1,2'); await move(bob, '6,5', '7,4');
+    await move(alice, '1,0', '2,1'); await move(bob, '7,6', '6,5'); await move(alice, '3,2', '2,3');
+    vb = await viewK(bob);
+    ok('Red must take: one piece ringed, one square to jump to, and its screen says so',
+       clsK(vb, 'ck-pick').length === 1 && clsK(vb, 'must').length === 1 && nodesK(vb).filter(n => n.action === 'Move').length === 1 && clsK(vb, 'ck-hit').length === 1
+       && clsK(vb, 'ck-now').some(n => /must take/.test(n.text)));
+    await move(bob, '6,5', '5,4');
+    ok('...a plain move is refused', (await viewK(bob)).attributes.turn === 'red' && (await viewK(bob)).attributes.board[6 + 8 * 5] === 'w');
+    await move(bob, '1,4', '3,2');
+    vb = await viewK(bob); va = await viewK(alice);
+    ok('the first jump: the man taken, Red still to move with the same piece - its next jump open at once, nothing for Black',
+       vb.attributes.jump === '3,2' && vb.attributes.turn === 'red' && vb.attributes.board[2 + 8 * 3] === '.'
+       && clsK(vb, 'ck-moves').some(n => n.class.includes(' on')) && nodesK(vb).filter(n => n.action === 'Move').length === 1 && !nodesK(va).some(n => n.action === 'Move'));
+    await move(bob, '3,2', '1,0');
+    vb = await viewK(bob); va = await viewK(alice);
+    ok('the second jump onto Black\'s back row: two taken, a king; Black\'s turn; both are told',
+       !vb.attributes.jump && vb.attributes.turn === 'black' && vb.attributes.board[1] === 'W' && vb.attributes.evs === 'take|red|2|1' && vb.attributes.path === '1,4;3,2;1,0'
+       && clsK(va, 'ck-now').some(n => /Red took 2\. Red: a new king!/.test(n.text)), vb.attributes.evs);
+    ok('Undo is Red\'s now (its own last move), not Black\'s', nodesK(vb).some(n => n.action === '@undo') && !nodesK(va).some(n => n.action === '@undo'));
+    await api('/api/Game/UndoGame', 'POST', { gameId: gK.id }, bob.token); await sleep(200);
+    vb = await viewK(bob);
+    ok('undone: one step back - Red in the middle of the jump again', vb.attributes.jump === '3,2' && vb.attributes.turn === 'red' && vb.attributes.board[1] === '.');
+    await connK(bob).c.invoke('ExecuteAction', { gameId: gK.id, playerId: red.id, itemId: '', actionId: 'OfferDraw', args: {} }); await sleep(200);
+    va = await viewK(alice);
+    ok('a draw offered: the other side must answer', va.attributes.drawOffer === 'red' && nodesK(va).some(n => n.action === 'AnswerDraw'));
+    await connK(alice).c.invoke('ExecuteAction', { gameId: gK.id, playerId: black.id, itemId: '', actionId: 'AnswerDraw', args: { yes: '1' } }); await sleep(200);
+    va = await viewK(alice);
+    ok('accepted: a draw', va.attributes.over === '1' && va.attributes.end === 'agreed' && !va.attributes.winnerColor && clsK(va, 'ck-result').length === 1);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gK.id }, alice.token);
+    // a whole game against the bot: Black taps any of its steps until the end
+    const gA = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'CHECKERS' }, alice.token)).json;
+    const bA = gA.players.find(p => p.attributes.type === 'black'), rA = gA.players.find(p => p.attributes.type === 'red');
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: bA.id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gA.id, playerId: rA.id, user: null, type: 'AI' }, alice.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gA.id }, alice.token); await sleep(200);
+    const viewA = async () => (await api(`/api/Game/GetGameByID?GameId=${gA.id}`, 'GET', null, alice.token)).json;
+    let jumpsOn = 0, steps = 0;
+    for (let t = 0; t < 3000; t++) {
+      va = await viewA();
+      if (va.attributes.over) break;
+      if (va.attributes.turn !== 'black') { await sleep(60); continue; }
+      if (va.attributes.jump) jumpsOn++;
+      const opts = nodesK(va).filter(n => n.action === 'Move');
+      if (!opts.length) { await sleep(60); continue; }
+      const o = opts[Math.floor(Math.random() * opts.length)];
+      await connK(alice).c.invoke('ExecuteAction', { gameId: gA.id, playerId: bA.id, itemId: '', actionId: 'Move', args: o.args }); steps++;
+      await sleep(30);
+    }
+    va = await viewA();
+    ok('a whole game against the bot ends: no pieces or no move left for one side, or a draw; the end screen says it',
+       va.attributes.over === '1' && ['taken', 'blocked', 'repetition', 'forty'].includes(va.attributes.end) && clsK(va, 'ck-result').some(n => n.text.length > 10),
+       `${va.attributes.end}, winner ${va.attributes.winnerColor || '-'}, ${steps} steps of mine, ${jumpsOn} in a jump that went on`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gA.id }, alice.token);
   }
 
   section('Splendor: a 2D game for 2-4; the piles hidden; the rows, the bank and the gems on my screen');
