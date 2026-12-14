@@ -252,6 +252,8 @@ export class Game2dComponent implements OnInit, OnDestroy {
     }
     if (!n.action || n.disabled) return;
     ev.stopPropagation();
+    // a move closes the open popups (the sheet it came from), unless its button says "ui-stay" (a + to tap again)
+    if (!n.action.startsWith('@') && !(n.class || '').split(' ').includes('ui-stay')) this.opened.clear();
     if (n.action.startsWith('@')) this.platform(n.action, n.args || {});
     else if (this.mySeat) this.signalR.executeActionArgs(this.gameId, this.mySeat, n.action, n.args || {});
   }
@@ -264,6 +266,7 @@ export class Game2dComponent implements OnInit, OnDestroy {
       case '@invite': this.inviting = true; break;
       case '@tv': this.tvs = true; break;
       case '@fit': this.pans.forEach(p => { if (p.mode === 'user') p.mode = 'fit'; }); this.layout(); break;
+      case '@undo': this.dal.undoGame(this.gameId).subscribe(); break;   // the game says when (a button it shows)
       case '@join':  this.dal.joinGame(this.gameId, args['seat'], user, 'HUMAN').subscribe(); break;
       case '@ai':    this.dal.joinGame(this.gameId, args['seat'], null, 'AI').subscribe(); break;
       case '@leave': this.dal.joinGame(this.gameId, args['seat'], null, 'EMPTY_SEAT').subscribe(); break;

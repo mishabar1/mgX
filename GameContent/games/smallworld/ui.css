@@ -1,0 +1,127 @@
+/* Small World - the platform's look (../common/ui.css) round the map, made for a phone held upright: the players across
+   the top, the map in the middle (a "ui-pan": it fits itself; drag and pinch move it), the player's combo and what to do
+   at the bottom. The server sends the screen (SmallWorldGameFlow.cs); the root is "ui sw". */
+@import url(../common/ui.css);
+
+.ui.sw { --amber: #f0b44c; background: #0e0b08; }
+.ui.sw .ui-frame { background:
+    radial-gradient(rgba(255, 255, 255, .025) 1px, transparent 1.2px) 0 0 / 12px 12px,
+    radial-gradient(110% 60% at 50% 40%, #4a3520, #2a1d12 62%, #160f09); }
+.ui.sw .ui-sheet { background: #2a1e14; }
+
+.ui.sw .sw-frame { max-width: 1400px; height: 100dvh; min-height: 0; padding: 6px 8px 8px; gap: 5px; }
+@media (min-width: 520px) { .ui.sw .sw-frame { height: calc(100dvh - 32px); min-height: 0; } }
+
+.sw-top { min-height: 36px; }
+.sw-top .ui-backbtn { top: 1px; }
+.sw-top .ui-tvbtn { inset-inline-end: 0; top: 1px; }
+.sw-round { font-weight: 800; font-size: 15px; letter-spacing: .04em; }
+
+/* a race's face: the round portrait on the right of its banner */
+.sw-face { display: block; width: 22px; height: 22px; border-radius: 50%; object-fit: cover; object-position: 84% 50%; flex: none; }
+.sw-face.dec { filter: grayscale(1); opacity: .8; }
+.sw-badge { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; object-position: 30% 70%; flex: none; }
+
+/* ---- the players ---- */
+.sw-pls { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
+.sw-pl { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; border-radius: 10px; background: rgba(0, 0, 0, .35);
+  border: 1.5px solid transparent; border-inline-start: 4px solid var(--c); min-width: 0; max-width: 46%; }
+.sw-pls.n4 .sw-pl, .sw-pls.n5 .sw-pl { max-width: 31%; }
+.sw-pl.turn { border-color: var(--amber); border-inline-start-color: var(--c); box-shadow: 0 0 12px rgba(240, 180, 76, .45); }
+.sw-pl-n { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-pl.me .sw-pl-n { font-weight: 900; }
+.sw-pl-r, .sw-pl-n2 { display: flex; align-items: center; gap: 4px; }
+.sw-pl-n2 { font-size: 11.5px; font-weight: 700; color: var(--mute); }
+.sw-coin { color: var(--amber); }
+
+/* ---- the map ---- */
+.sw-map { flex: 1; min-height: 0; border-radius: 12px; background: #1b2a33; box-shadow: inset 0 0 30px rgba(0, 0, 0, .55); }
+.sw-board { width: 560px; aspect-ratio: var(--ar); }
+/* a wide map (2-3 players) on a screen held upright: the map turned a quarter, in a box of its turned size (the moving
+   map fits the box); the stacks on it stay upright */
+.sw-turn { position: relative; width: 560px; height: calc(560px / var(--ar)); }
+.sw-turn > .sw-board { position: absolute; left: 0; top: 0; }
+@media (orientation: portrait) {
+  .sw-turn { width: calc(560px / var(--ar)); height: 560px; }
+  .sw-turn > .sw-board { transform: translateX(calc(560px / var(--ar))) rotate(90deg); transform-origin: 0 0; }
+  .ui .sw-turn .sw-rg { rotate: -90deg; }
+}
+.sw-mapimg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sw-regions { position: absolute; inset: 0; }
+.sw-rg, .ui .sw-rg { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; display: flex; flex-direction: column; align-items: center; gap: 2px; z-index: 1; }
+.ui .sw-rg.act { z-index: 2; }
+.ui .sw-rg.act > span { min-width: 30px; padding: 3px 8px; border-radius: 999px; background: #1f8a4c; color: #fff; font-weight: 900; font-size: 18px;
+  box-shadow: 0 0 0 2px #fff, 0 3px 8px rgba(0, 0, 0, .6); animation: sw-pulse 1s ease-in-out infinite alternate; }
+.ui .sw-rg.act.more > span { background: #2b6fd9; }
+.ui .sw-rg.act.leave > span { min-width: 0; padding: 0 6px; font-size: 13px; background: rgba(40, 40, 40, .85); box-shadow: 0 0 0 1px #aaa; animation: none; }
+@keyframes sw-pulse { to { box-shadow: 0 0 0 4px #fff, 0 3px 12px rgba(0, 0, 0, .6); } }
+.sw-stack { display: flex; align-items: center; gap: 3px; }
+.sw-stack:empty { display: none; }
+.sw-tok { display: flex; align-items: center; gap: 2px; padding: 2px 6px 2px 2px; border-radius: 999px; background: rgba(0, 0, 0, .78);
+  border: 2px solid var(--c); box-shadow: 0 2px 6px rgba(0, 0, 0, .6); }
+.sw-tok .sw-face { width: 28px; height: 28px; }
+.sw-tok.dec { border-style: dashed; opacity: .9; }
+.sw-n { font-weight: 900; font-size: 16px; color: #fff; }
+.sw-lt { padding: 1px 6px; border-radius: 999px; background: rgba(0, 0, 0, .7); font-size: 15px; }
+.sw-marks { padding: 0 5px; border-radius: 999px; background: rgba(0, 0, 0, .6); font-size: 16px; }
+.ui .sw-fit { position: absolute; inset-inline-end: 8px; bottom: 8px; z-index: 6; width: 40px; height: 40px; display: grid; place-items: center;
+  border-radius: 50%; background: rgba(0, 0, 0, .62); border: 1px solid var(--line); color: #fff; font-size: 20px; }
+
+/* what the last step did: a line over the map */
+.sw-toast { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 10; display: flex; flex-direction: column; gap: 3px; width: max-content; max-width: 90%;
+  padding: 7px 14px; border-radius: 12px; background: rgba(0, 0, 0, .82); pointer-events: none; opacity: 0; }
+.sw-toast.a { animation: sw-toast-a 3s ease both; }
+.sw-toast.b { animation: sw-toast-b 3s ease both; }
+@keyframes sw-toast-a { 0% { opacity: 0; translate: -50% -10px; } 10% { opacity: 1; translate: -50% 0; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes sw-toast-b { 0% { opacity: 0; translate: -50% -10px; } 10% { opacity: 1; translate: -50% 0; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.sw-toast-line { font-weight: 800; font-size: 14.5px; text-align: center; }
+.sw-toast-line.score { color: var(--amber); font-size: 20px; }
+.sw-toast-line.die { color: #9ad8ff; }
+
+/* ---- the bottom ---- */
+.sw-act { display: flex; flex-direction: column; gap: 6px; }
+.sw-me { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sw-combo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sw-banner { height: 44px; width: auto; border-radius: 6px; }
+.sw-badge.big { width: 44px; height: 44px; border-radius: 8px; object-position: 50% 50%; }
+.sw-hand { font-weight: 900; font-size: 18px; }
+.ui .sw-combosbtn { padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; color: var(--mute); }
+.sw-now { padding: 6px 12px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 14px; text-align: center; }
+.sw-now.mine { background: #7a4a1a; font-weight: 700; }
+.sw-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.sw-btns:empty { display: none; }
+.ui.sw .sw-btns .ui-btn { flex: 1 1 0; min-width: 96px; width: auto; max-width: 240px; padding: 11px 8px !important; font-size: 12px; }
+
+/* a region's sheet, the combos, the Diplomat's choice */
+.sw-sheet .ui-sheet { max-width: 440px; margin: 0 auto; }
+.sw-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui.sw .sw-acts .ui-btn { flex: 1 1 40%; width: auto; padding: 12px 8px !important; }
+.sw-combos { display: flex; flex-direction: column; gap: 6px; }
+.sw-crow { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 10px; background: rgba(0, 0, 0, .3); }
+.sw-crow .sw-banner { height: 40px; }
+.sw-crow .sw-badge { width: 40px; height: 40px; border-radius: 8px; object-position: 50% 50%; }
+.sw-ctext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sw-cname { font-weight: 800; font-size: 13px; }
+.sw-cdesc { font-size: 11px; color: var(--mute); }
+.sw-cnums { font-size: 12px; font-weight: 700; color: var(--amber); }
+.ui.sw .sw-take { width: auto; padding: 9px 12px !important; flex: none; }
+.sw-force { position: absolute; inset: 0; z-index: 40; padding: 90px 18px 18px; background: rgba(8, 5, 2, .75); backdrop-filter: blur(3px); }
+.sw-force .ui-sheet { max-width: 420px; margin: 0 auto; }
+
+/* the end */
+.sw-result { padding: 8px 16px; border-radius: 12px; background: rgba(0, 0, 0, .35); font-size: 20px; font-weight: 800; text-align: center; }
+.sw-result.win { background: rgba(240, 180, 76, .2); color: var(--amber); }
+.sw-tbl { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); width: 100%; max-width: 420px; margin: 0 auto; font-size: 13px; }
+.sw-tr { display: contents; }
+.sw-td { padding: 3px 2px; text-align: center; }
+.sw-td.n { text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-tr.head .sw-td { color: var(--mute); font-size: 11px; }
+.sw-td.sum { font-weight: 800; color: #fff; }
+.sw-tr.me .sw-td { font-weight: 700; color: #fff; }
+
+/* a TV: the frame is drawn larger (common/ui.css), so the column is shorter; nothing to press */
+.tv .ui.sw .sw-frame { height: calc(100dvh / 1.35); }
+.tv .sw-btns, .tv .sw-fit, .tv .sw-combosbtn { display: none !important; }
+/* a TV is wide: a bigger map (the moving map does not blow a map up past 1.25) */
+.tv .sw-board, .tv .sw-turn { width: 900px; }
+.tv .sw-turn { height: calc(900px / var(--ar)); }

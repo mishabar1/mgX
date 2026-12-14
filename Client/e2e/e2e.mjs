@@ -807,10 +807,12 @@ async function main() {
          dots.length > 0 && cls(va, 'ui-focus').length === 1 && nodes(va).some(n => n.action === 'SkipMeeple'), `${dots.length} spots`);
       await actC(alice, 'PlaceMeeple', { kind: 'X', key: '0' }); await sleep(200);
       ok('a follower on something the tile does not have is refused', (await viewC(alice)).attributes.phase === 'meeple');
-      await actC(alice, 'PlaceMeeple', dots[0].args); await sleep(300);
+      await actC(alice, 'PlaceMeeple', (dots.find(d => d.args.kind === 'F') || dots[0]).args); await sleep(300);
       va = await viewC(alice);
-      ok('the follower stands on the map, one fewer is left, and the turn passes', va.attributes.meeples.split(';').length === 1 && va.attributes['meeplesLeft:' + sC[0].id] === '6'
-         && va.currentTurnId === sC[1].id && cls(va, 'ca-meeple').length === 1, va.attributes.meeples);
+      const stands = (va.attributes.meeples || '').split(';').filter(Boolean).length;
+      ok('the follower stands on the map, one fewer is left (or it scored at once and came back), and the turn passes',
+         (stands === 1 && va.attributes['meeplesLeft:' + sC[0].id] === '6' || stands === 0 && va.attributes['meeplesLeft:' + sC[0].id] === '7')
+         && va.currentTurnId === sC[1].id && cls(va, 'ca-meeple').length === stands, va.attributes.meeples);
     } else ok('the tile just laid shows the spots for a follower', true, 'skipped: nothing on that tile takes a follower');
 
     section('Carcassonne: play on until something scores - the points by kind, the line and the number over it');
@@ -891,20 +893,78 @@ async function main() {
     await api('/api/Game/DeleteGame', 'POST', { gameId: gK2.id }, alice.token);
   }
 
-  section('Small World in the stage view: the map in its own proportions, the score line, "what now"');
+  section('Small World: a 2D game for 2-5; each player sees only their own coins; the combos on my screen');
   {
-    const gW2 = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SMALL_WORLD' }, alice.token)).json;
-    await seatAndStart(gW2.id, alice, 1);
-    const flatW = t => { const out = [], w = l => { for (const it of l || []) { out.push(it); w(it.items); } }; w(t?.items); return out; };
-    const v = (await api('/api/Game/GetGameByID?GameId=' + gW2.id, 'GET', null, alice.token)).json;
-    const mine = v.players.find(p => p.user?.id === alice.user.id);
-    const board = flatW(v.table).find(i => i.attributes?.board === '1');
-    ok('Small World: the stage view draws it; the map\'s scale lets its picture keep its proportions (it came out half its height)',
-       v.stage === true && board?.scale.x === board?.scale.z && /^Round 1\/\d+   ·   .+ 5c   ·   .+ 5c$/.test(v.attributes['score'] || ''),
-       `${JSON.stringify(board?.scale)} | ${v.attributes['score']}`);
-    ok('Small World: the first player is told to choose a race and a power, in the panel',
-       v.attributes['now:' + mine.id] === 'Your turn: choose a race and a special power.' && (mine.screen || []).length > 0, v.attributes['now:' + mine.id]);
-    await api('/api/Game/DeleteGame', 'POST', { gameId: gW2.id }, alice.token);
+    const gW = (await api('/api/Game/CreateGame', 'POST', { userId: alice.user.id, gameType: 'SMALL_WORLD' }, alice.token)).json;
+    ok('Small World is a 2D game with five seats', gW.mode === '2D' && gW.players.length === 5, `mode ${gW.mode}, seats ${gW.players.length}`);
+    const sW = gW.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gW.id, playerId: sW[0].id, user: alice.user, type: 'HUMAN' }, alice.token);
+    await api('/api/Game/JoinGame', 'POST', { gameId: gW.id, playerId: sW[1].id, user: bob.user, type: 'HUMAN' }, bob.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gW.id }, alice.token);
+    const seatW = { [alice.user.id]: sW[0].id, [bob.user.id]: sW[1].id };
+    const connW = who => who === alice ? A2 : B;   // alice's connection since the reconnect section
+    const viewW = async who => (await api(`/api/Game/GetGameByID?GameId=${gW.id}`, 'GET', null, who.token)).json;
+    const actW = (who, actionId, args = {}) => connW(who).c.invoke('ExecuteAction', { gameId: gW.id, playerId: seatW[who.user.id], itemId: '', actionId, args });
+    const nodesW = v => flat2d(v.screen);
+    const clsW = (v, c) => nodesW(v).filter(n => (' ' + (n.class || '') + ' ').includes(' ' + c + ' '));
+    for (const who of [alice, bob]) await connW(who).c.invoke('WatchGame', gW.id);
+    let va = await viewW(alice), vb = await viewW(bob);
+    ok('5 coins each - and each sees only their own', va.attributes['coins:' + sW[0].id] === '5' && va.attributes['coins:' + sW[1].id] === undefined
+       && vb.attributes['coins:' + sW[1].id] === '5' && vb.attributes['coins:' + sW[0].id] === undefined);
+    ok('the map, its regions and six combos; only the player on turn can take one', clsW(va, 'sw-map').length === 1 && clsW(va, 'sw-rg').length > 20
+       && clsW(va, 'sw-crow').length === 6 && nodesW(va).filter(n => n.action === 'PickCombo').length === 6 && nodesW(vb).filter(n => n.action === 'PickCombo').length === 0);
+    await actW(alice, 'PickCombo', { idx: '0' }); await sleep(300);
+    va = await viewW(alice); vb = await viewW(bob);
+    const race = va.attributes['race:' + sW[0].id];
+    ok('a combo taken: a race and a power, a hand of tokens, the regions with their cost to tap; bob sees the line', !!race && +va.attributes['hand:' + sW[0].id] > 0
+       && nodesW(va).some(n => n.action === 'Conquer') && !nodesW(vb).some(n => n.action === 'Conquer') && clsW(vb, 'sw-toast-line').some(n => n.class.includes('pick')),
+       race);
+    const tap = nodesW(va).find(n => n.action === 'Conquer' && (n.class || '').includes('sw-rg'));
+    await actW(alice, 'Conquer', tap.args); await sleep(300);
+    va = await viewW(alice);
+    ok('a region conquered; Undo is offered', va.attributes['own:' + tap.args.rid] === sW[0].id && nodesW(va).some(n => n.action === '@undo'));
+    await api('/api/Game/UndoGame', 'POST', { gameId: gW.id }, alice.token); await sleep(300);
+    va = await viewW(alice);
+    ok('undone: the region is free again, the tokens back in hand', va.attributes['own:' + tap.args.rid] === undefined && !nodesW(va).some(n => n.action === '@undo'));
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gW.id }, alice.token);
+  }
+
+  section('Small World: a whole game against two bots; at the end everyone\'s coins are shown, and the winner');
+  {
+    const gF = (await api('/api/Game/CreateGame', 'POST', { userId: carol.user.id, gameType: 'SMALL_WORLD' }, carol.token)).json;
+    const sF = gF.players;
+    await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[0].id, user: carol.user, type: 'HUMAN' }, carol.token);
+    for (let i = 1; i < 3; i++) await api('/api/Game/JoinGame', 'POST', { gameId: gF.id, playerId: sF[i].id, user: null, type: 'AI' }, carol.token);
+    await api('/api/Game/StartGame', 'POST', { gameId: gF.id }, carol.token);
+    const actF = (actionId, args = {}) => C.c.invoke('ExecuteAction', { gameId: gF.id, playerId: sF[0].id, itemId: '', actionId, args });
+    let vF, hidden = true;
+    const kinds = new Set();
+    for (let t = 0; t < 4000; t++) {
+      vF = (await api(`/api/Game/GetGameByID?GameId=${gF.id}`, 'GET', null, carol.token)).json;
+      if (vF.attributes.over) break;
+      if (vF.attributes['coins:' + sF[1].id] !== undefined) hidden = false;
+      (vF.attributes.evs || '').split(';').forEach(e => kinds.add(e.split('|')[0]));
+      const all = flat2d(vF.screen);
+      if (all.some(n => (n.class || '').includes('sw-now mine'))) {
+        const live = all.filter(n => n.type === 'button' && n.action && !n.disabled);
+        const phase = vF.attributes.phase;
+        const pick = live.find(n => n.action === 'PickCombo') || live.find(n => n.action === 'ChooseAlly')
+          || (phase === 'retreat' ? live.find(n => n.action === 'DropToken') : null)
+          || live.find(n => n.action === 'Conquer' && (n.class || '').includes('sw-rg'))
+          || live.find(n => n.action === 'DoneConquering') || live.find(n => n.action === 'EndTurnAction' && !n.args?.decline)
+          || live.find(n => n.action === 'PassTurn');
+        if (pick) await actF(pick.action, pick.args || {});
+      }
+      await sleep(80);
+    }
+    const ids = sF.slice(0, 3).map(p => p.id), coins = id => +vF.attributes['coins:' + id];
+    const best = Math.max(...ids.map(coins)), winners = (vF.attributes.winnerIds || '').split(',');
+    ok('the game ends after its last round; the others\' coins stayed hidden till then; the winner has the most coins',
+       !!vF.attributes.over && +vF.attributes.round === 10 && hidden && ids.every(id => !isNaN(coins(id))) && winners.every(id => coins(id) === best),
+       ids.map(coins).join(' | '));
+    ok('the end screen names the winner and shows the table', flat2d(vF.screen).some(n => (n.class || '').startsWith('sw-result') && /wins|tie/i.test(n.text || ''))
+       && flat2d(vF.screen).some(n => n.class === 'sw-tbl'), `moves seen: ${[...kinds].filter(Boolean).join(',')}`);
+    await api('/api/Game/DeleteGame', 'POST', { gameId: gF.id }, carol.token);
   }
 
   section('D&D in the stage view: the DM loads a scene, takes a hero and drops it where the map was tapped, "what now"');

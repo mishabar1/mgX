@@ -65,63 +65,42 @@ This file is the hand-over between work sessions (any account, any machine). Rea
   and a face-down reserve (from the others: "x<tier>"). A watcher/TV gets pictures, not buttons. The bot aims at a card.
   `tools/dev/spl-rules` checks the rules in set-up positions (25 passed). UI checked: phone (English, Hebrew; 2, 3, 4
   players), desktop (a whole game), TV.
+- Small World (prod 0.0.142): a phone-first 2D game, 2–5 players, all 14 races and 20 powers with their full rules (see the
+  header of `SmallWorldGameFlow.cs`). Ready troops at the start of a turn, abandoning a region, the die, decline
+  (Ghouls whole, Spirit's second race, Stout after scoring), the defender places back their own retreating tokens after
+  the attacker's turn (phase retreat; a bot does it itself), coins hidden (each sees only their own; all at the end), a
+  tie to most tokens on the board. Screen: chips (race, power, races in decline, tokens, own coins), the map as a
+  `ui-pan` - a wide map (2–3 players) is turned a quarter on a screen held upright - with stacks and markers, in the
+  player's turn a badge on each region they may act on (the cost: a tap conquers; blue: a sheet - die, Dragon, convert,
+  leave; ⤺ leave only; ± in redeployment), the combos sheet, Decline / Roll / Done conquering / End turn (+ decline for
+  Stout), the Diplomat's forced sheet, Undo while the turn has steps (a pick and a die roll are not undoable). Toasts by
+  name, "+N coins" to the player only. The bot plays every race and power. `tools/dev/sw-rules` checks the rules in
+  set-up positions (90 passed). The 2D client: a move closes the open popups unless its button has `ui-stay` (Small
+  World's +/−); `@undo`. e2e 329 passed; persistence 9. UI checked: phone (English 3 players, Hebrew 2 players), desktop
+  (5 players), TV.
 - Waiting on Misha: Tic-Tac-Toe X's were invisible on his Android phone in the stage view; the likely fix (`--lift`)
   is shipped but he has not confirmed it on his phone.
 - On prod there is an old Durak game of "миша" from the 3D version; it will not play under 2D. His — leave it.
 
-## NOW — Small World as a 2D phone game (plan APPROVED 2026-12-14; not built yet)
-His answers to all four questions: yes. 2D; all 14 races and 20 powers of the base game with their full rules; victory
-coins hidden (each player sees only their own; all revealed at the end); the defender redeploys their own tokens at the
-end of the attacker's turn (a bot does it by itself).
-Current code: `GameFlows/SmallWorldGameFlow.cs` (3D, ~1060 lines): regions from `GameContent/games/smallworld/regions_N.json`
-(id, terrain, water, cx/cy in % of `map_N.webp`, symbols MINE/MAGIC/CAVERN/TRIBE…, adj, isBorder); state keys listed in its
-"state helpers" block (order, map, round, phase pick|conquer|redeploy|over, cq/cqc combos and their coins, race:/power:,
-drace:/dpower:, coins:, hand:, own:/tok:, dwn:/dtk:, lt:, conq:/conqOcc:, died:, firstConq). Pictures: races/<key>.webp
-and <key>_declined.webp, powers/<key>.webp (Russian edition art).
-Bugs to fix: no "ready troops" (from the 2nd turn the hand is empty); no abandoning a region; the bot ignores both.
-Plan:
-- 2D like Carcassonne: top (back, "Round 3/9", TV), a chip per player (colour, active race + power, declined race,
-  tokens; coins only one's own), the map as a `ui-pan` with a stack on each region (race picture + count; declined grey;
-  lost tribe; lairs, fortresses, encampments, holes, heroes, dragon), in my turn each conquerable region shows its cost;
-  tap = conquer; in redeploy a tap on my region opens − / +; bottom: my combo (race + power pictures, tokens in hand),
-  "what now", buttons: choose a combo (a sheet: the 6 combos with tokens, coins on them, price), Decline, Done
-  conquering, End turn, Undo the last step of my turn. Toasts: who conquered what and who lost a token, the die
-  rolling, "+N coins" (to the player only). The end: everyone's coins revealed, a table.
-- Rules to add/fix: ready troops at turn start (all but one per region to hand), abandon a region, defender's retreat
-  by the defender at the end of the attacker's turn, hidden coins (RedactFor), tie → most tokens on the board.
-- Banner / badge numbers (read off the pictures): races Amazons 6 (+4 for conquest only), Dwarves 3, Elves 6, Ghouls 5,
-  Giants 6, Halflings 6, Humans 5, Orcs 5, Ratmen 8, Skeletons 6, Sorcerers 5, Tritons 6, Trolls 5, Wizards 5; powers
-  Alchemist 4, Berserk 4, Bivouacking 5, Commando 4, Diplomat 5, Dragon Master 5, Flying 5, Forest 4, Fortified 3,
-  Heroic 5, Hill 4, Merchant 2, Mounted 5, Pillaging 5, Seafaring 5, Spirit 5, Stout 4, Swamp 4, Underworld 5, Wealthy 4.
-- New races: Amazons (+4 tokens at the start of each turn for conquest, removed at redeployment); Ghouls (stay whole in
-  decline and conquer first in their player's turn); Halflings (first conquest anywhere; a Hole-in-the-Ground on each of
-  their first 2 conquests: immune; gone on decline); Sorcerers (once per opponent per turn: replace a lone active enemy
-  token in an adjacent region by one of yours; encampments protect it).
-- New powers: Berserk (the die before each conquest); Bivouacking (5 encampments placed at redeployment, +1 defence each,
-  gone on decline); Diplomat (at turn end name a player you did not attack: they cannot attack your active race until
-  your next turn); Dragon Master (once a turn conquer with 1 token whatever defends; the dragon's region is immune;
-  gone on decline); Fortified (once a turn a fortress in a region, max 6, +1 defence, +1 coin while active); Heroic (2
-  heroes at turn end in 2 regions: immune; gone on decline); Seafaring (seas and the lake can be conquered, as empty
-  regions; kept in decline); Spirit (its declined race is a second declined race, not removed by a later decline);
-  Stout (may decline at the end of a turn with conquests, after scoring); Wealthy (+7 coins once, end of the first turn).
-- Tests: `tools/dev/sw-rules` (like spl-rules) for every race and power, costs, scoring, decline, ready troops,
-  retreat, the end; e2e for hidden coins and a whole game against bots; UI on phone, desktop, TV, Hebrew; a 2D driver
-  in place of `tools/dev/sw.js`; docs; push; prod check.
+## NOW - nothing queued
+Carcassonne, Splendor and Small World - the three he asked for, in his order - are done and on prod. Ask Misha which game
+is next; each game gets its own plan, approved before work starts.
 
 ## Tools — `tools/dev/` (run `npm install` there once)
 - `run.ps1 [-Client] [-Start] [-E2e] [-All] [-Llm] [-NoBuild]`: builds, (re)starts the local server on
   http://127.0.0.1:5199 with a fresh database in `$env:MGX_WORK` (default `%TEMP%\mgx-work`), runs the suites.
-  If `-E2e` hangs, start with `-Start` and run `cd Client; npm run e2e` yourself (last: 303 passed).
+  If `-E2e` hangs, start with `-Start` and run `cd Client; npm run e2e` yourself (last: 329 passed).
   Persistence: `cd Client; npm run e2e:persistence` (9 passed).
 - UI drivers (puppeteer-core + the installed Chrome; env `MGX_BASE` = site, `MGX_SHOTS` = screenshots folder,
   `CHROME` = Chrome path; on prod set `MGX_BASE=https://mg.mishabar.com` and `STAGE_USER=E2E_Claude`, bots only):
   `dk.js [players] [throw|transfer] [phone|desk] [moves]` (Durak), `look.js <TYPE> [players] [desk,phone]`
   (any 3D stage game: what is drawn, off-screen, console), `carc.js [players] [phone|desk] [turns] [lang]` (Carcassonne
   2D, played by tapping), `ttt.js`, `catan.js`, `splendor.js [players] [phone|desk] [turns] [lang]` (Splendor 2D, played by
-  tapping), `sw.js` (Small World), `dnd.js`, `tv.js` (a TV follows a
-  3D table, then a 2D one: TV_2D, default CARCASSONNE, e.g. SPLENDOR). Shared helpers in `ui-lib.js`.
+  tapping), `sw.js [players] [phone|desk] [turns] [lang]` (Small World 2D, played by tapping), `dnd.js`, `tv.js` (a TV follows a
+  3D table, then a 2D one: TV_2D, default CARCASSONNE, e.g. SPLENDOR, SMALL_WORLD). Shared helpers in `ui-lib.js`.
 - `carc-fields/`: Carcassonne's feature model checked on the built server (`dotnet run` in that folder).
 - `spl-rules/`: Splendor's rules checked in set-up positions on the built server (`dotnet run` in that folder).
+- `sw-rules/`: Small World's rules, the same way.
 - Prod: `node prodlist.mjs` lists the games, `node prodlist.mjs clean` deletes E2E_Claude's; `node peek.mjs <gameId>`
   reads one game (GET only); `powershell -File waitver.ps1 0.0.NNN` waits until prod's bundle carries that version.
 - Asset pictures for 3D models: `node tools/model-pictures/make.mjs`.

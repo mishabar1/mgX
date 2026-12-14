@@ -60,10 +60,12 @@ The server decides everything in both.
   own `Class`. The look is the game's own stylesheet (`BaseGameFlow.Css`, a file under
   `GameContent/games/<game>/`); a game without one gets the plain look. `Vars` become CSS custom
   properties; a node with `Toggle` opens and closes the node with that `Id` (view state only; closing
-  `x` also closes `x.<anything>`).
+  `x` also closes `x.<anything>`; a move - a game action - closes every open one, unless its button has the class
+  `ui-stay`, a + to tap again).
   A button sends its `[GameAction]` like a panel button does; an action that starts with `@` is
   the platform's: `@join` / `@ai` / `@leave` (`Args["seat"]`), `@start`, `@restart`, `@voice`
-  (`Args["on"]`), `@back`, `@invite` (the invite sheet), and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
+  (`Args["on"]`), `@back`, `@invite` (the invite sheet), `@tv` (the table on a TV), `@fit` (a moving map, below),
+  `@undo` (the last move taken back; the game shows the button when it may be), and `@option` (`Args["name"]`, `Args["value"]`): one of the game's own options, set
   in its waiting room - the flow's `SetOption` decides, and keeps it in an attribute that begins `opt:`
   (those survive the setup). A `voice` node is where the platform's voice-chat controls sit on the screen.
   Every viewer of a 2D game gets a payload of their own (`DataRepository.ViewFor`).
@@ -87,7 +89,7 @@ The server decides everything in both.
   camera; Above: straight down on the table, the seat's side at the bottom), undo, the score (if the game
   keeps one), "what now", and a settings sheet (confirm moves, turn alerts, the host's "Add a TV", the 3D view).
   A picture lying flat (a board, a square, a piece drawn from above) is lifted a hair by its place among its
-  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Catan, Small World, D&D.
+  siblings, so no two are in one plane (a phone's browser drew those in any order). Its games: Chess, Reversi, Tic-Tac-Toe, Gomoku, Checkers, Catan, D&D.
   The camera comes closer than the server's while what is drawn on the table (decor aside) takes only a part of the
   scene's view, and looks at its middle: measured on the screen. It follows the table (a panel comes or goes, the
   things spread much wider or deeper) until the person moves it. A tap sends the point of the table under it
@@ -208,6 +210,15 @@ card and what that card showed it, and hears nothing of the day's talk.
    back gems of their choice, and of two nobles chooses one: both are sheets the player must answer (`phase`). The
    piles' order is hidden from everyone; a card reserved face down is hidden from the others (`RedactFor`: to them it is
    "x<tier>"). A watcher (a TV) gets pictures, not buttons. `tools/dev/spl-rules` checks the rules in set-up positions.
+   Small World is 2D and phone-first (`smallworld/ui.css`): the players' chips across the top (race, power, races in
+   decline, tokens on the board; coins only one's own - `RedactFor` hides the others' until the end), the map in the
+   middle - a `ui-pan`; a wide map (2-3 players) stands turned a quarter on a screen held upright - with each region's
+   stacks, Lost Tribes and markers, and in the player's turn a badge on each region they may act on: the cost to tap
+   and conquer, or a sheet when there is more than one thing to do (the die, the Dragon, a convert, leave it; +/- in
+   redeployment). At the bottom the player's combo, "what now", the combos sheet and the phase's buttons, Undo while the
+   turn has steps to take back (a pick and a die roll are not). All 14 races and 20 powers; the defender places back
+   their retreating tokens after the attacker's turn (`phase` retreat). The header of `SmallWorldGameFlow.cs` lists
+   its rules and state; `tools/dev/sw-rules` checks them in set-up positions.
 
 A game on another game's rules: Avalon (`AvalonGameFlow : ResistanceGameFlow`) is The Resistance's teams,
 votes and quests, plus characters who know things (`char:<seat>`), the host's choice of them (`opt:`, one
